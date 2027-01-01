@@ -2433,7 +2433,7 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				if infer != nil {
 					unify(field.Type, got, infer.from)
 				}
-				if !c.behind(f.X, ft, got, true) {
+				if !c.behind(f.X, ft, got, true) && !c.fixedBehind(f.X, ft, got, field.Name) {
 					c.assign(f.X, ft, got, "field `"+field.Name+"`")
 				}
 				if got == IntLit {
@@ -2523,7 +2523,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		}
 		c.filled = f.X
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
-		if !arg && c.behind(f.X, m.Type, got, true) {
+		if !arg && (c.behind(f.X, m.Type, got, true) || c.fixedBehind(f.X, m.Type, got, m.Name)) {
 			return got, m.Obj
 		}
 		if !arg && c.lendsOther(f.X, m.Type, got) {
@@ -2702,6 +2702,7 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 		}
 	}
 	c.entries(x)
+	c.noMap(x, inner)
 	for i, other := range x.Spread {
 		spread := c.gives(other, want)
 		if s, ok := c.base(spread).(*Map); !ok {

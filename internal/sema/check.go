@@ -1396,10 +1396,16 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 			has := func(p *syntax.Param) bool { return c.isContext(p, ret.(*Named)) }
 			if o, _ := c.local("ctx"); o == nil && !has(d.Receiver) && !slices.ContainsFunc(d.Params, has) {
 				var t Type
-				if ctx := c.pkg.Lookup("Context"); ctx != nil && ctx.Kind == StructObj {
+				ctx := c.pkg.Lookup("Context")
+				if ctx != nil && ctx.Kind == StructObj {
 					t = named(ctx, nil)
 				}
-				c.magic("ctx", t, nil)
+				if ctx != nil { // V does not look for another name
+					c.magic("ctx", t, nil)
+				}
+			}
+			if !has(d.Receiver) {
+				c.answers(d, has)
 			}
 		}
 		if len(d.Contracts) > 0 {

@@ -686,8 +686,11 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 		}
 		return sel
 	}
+	var alone syntax.Expr // what it gives is not for anything
 	syntax.Walk(body, func(n syntax.Node) bool {
 		switch n := n.(type) {
+		case *syntax.ExprStmt:
+			alone = n.X
 		case *syntax.FnLit, *syntax.Match:
 			m, ok := n.(*syntax.Match)
 			return ok && !m.Comptime
@@ -711,9 +714,12 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 			return false
 		case *syntax.Call:
 			if c.field.of.Kind == MethodObj {
-				c.callsEach(n, in, told)
+				c.callsEach(n, in, told, syntax.Expr(n) != alone)
 			}
 		case *syntax.AssignStmt:
+			if len(n.Lhs) == 1 && len(n.Rhs) == 1 && path(n.Lhs[0]) == "_" {
+				alone = n.Rhs[0]
+			}
 			if len(n.Lhs) != len(n.Rhs) || c.field.of.Kind == MethodObj {
 				break
 			}
@@ -754,9 +760,9 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 	})
 }
 
-// callsEach reports the call x if it is for all the methods of the struct in, and c.field is one that takes
-// more or less than what it gives.
-func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type) {
+// callsEach reports the call x if it is for all the methods of the struct in, and c.field is one that does not
+// take what it gives. used tells that something is done with what it returns.
+func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type, used bool) {
 	sel, ok := x.Fn.(*syntax.ComptimeSelector)
 	fn, _ := c.w.typeOf(c.field.of, nil).(*Fn)
 	if _, again := told[x]; !ok || again || fn == nil || path(sel.Name) != c.field.name || len(c.field.of.TypeParams()) > 0 {
@@ -769,19 +775,73 @@ func (c *checker) callsEach(x *syntax.Call, in *Named, told map[syntax.Node]Type
 		return
 	}
 	want, got := len(fn.Params), len(x.Args)
-	if want == got || fn.Variadic {
+	least := want
+	for least > 0 && isOption(c.under(fn.Params[least-1].Type)) { // V puts a `none` in the options that are not given
+		least--
+	}
+	if !fn.Variadic && (got > want || got < least) {
+		told[x] = nil
+		c.errorf(x, "count", "this calls all the methods, and `"+c.field.of.Name+"` expects "+count(want, "argument")+", not "+strconv.Itoa(got))
 		return
 	}
-	if least := want; got < want { // V puts a `none` in the options that are not given
-		for least > 0 && isOption(c.under(fn.Params[least-1].Type)) {
-			least--
-		}
-		if got >= least {
-			return
+	if used && fn.Ret == Void {
+		told[x] = nil
+		c.rule(x, Error, "no-value", "this calls all the methods, and `"+c.field.of.Name+"` returns nothing: ask first, as in `$if "+c.field.name+".return_type is string`")
+	}
+	if fn.Variadic {
+		want--
+	}
+	for i, a := range x.Args[:min(want, got)] {
+		if p := &fn.Params[i]; c.unlikeEach(a, p, i+1) {
+			told[x] = nil
 		}
 	}
-	told[x] = nil
-	c.errorf(x, "count", "this calls all the methods, and `"+c.field.of.Name+"` expects "+count(want, "argument")+", not "+strconv.Itoa(got))
+}
+
+// unlikeEach reports the argument a, the one at pos of a call to all the methods, if the one that c.field is takes
+// for p something else. V lets what it has no way to convert through, and then the C that it writes is wrong.
+func (c *checker) unlikeEach(a *syntax.Arg, p *Param, pos int) bool {
+	at, name := c.info.typeOf(a.X), c.field.of.Name
+	if ptr, ok := p.Type.(*Pointer); ok && p.Mut && known(ptr) {
+		if !a.Mut && !isAddress(c.under(at)) || isA[*syntax.Unary](bare(a.X)) {
+			c.needsMut(a.X, at, name, p)
+			return true
+		}
+		return c.withoutSlot(a, ptr, at, c.field.of)
+	}
+	if l, ok := c.under(at).(*Array); ok && c.under(l.Elem) == String && !isA[*syntax.ArrayLit](bare(a.X)) && !c.assignable(p.Type, at) {
+		c.rule(a, Error, "mismatch", "`"+name+"` expects `"+c.fmt(p.Type)+"`: to give each element as an argument, write `..."+c.text(a.X)+"`")
+		return true
+	}
+	to, from := c.shape(p.Type), c.shape(at)
+	if to == 0 || from == 0 || to == from && (!a.Mut || c.assignable(p.Type, at)) || c.assignable(p.Type, at) {
+		return false
+	}
+	c.misfit(a.X, p.Type, at, name, p, pos)
+	return true
+}
+
+// shape tells apart the types that C does not convert into each other: numbers, strings, structs and lists. It is 0 for
+// any other.
+func (c *checker) shape(t Type) int {
+	switch u := c.under(t).(type) {
+	case *Basic:
+		switch {
+		case u == String:
+			return 1
+		case isNumber(u) || u == Bool:
+			return 2
+		}
+	case *Named:
+		if o := c.w.decl(c.pkg, u); o != nil && o.Kind == StructObj && o.Lang == "" {
+			return 3
+		}
+	case *Array:
+		return 4
+	case *Map:
+		return 5
+	}
+	return 0
 }
 
 // always reports whether x is the same for all the fields: a literal, or a variable with one that never changes.

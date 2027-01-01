@@ -245,6 +245,10 @@ func (c *checker) varies(x syntax.Expr) (why string) {
 	switch y := x.(type) {
 	case *syntax.Builtin:
 		return ""
+	case *syntax.ComptimeCall:
+		if y.Name.Name == "env" {
+			return "only `$d()` can give it while the program is compiled"
+		}
 	case *syntax.Ident:
 		if o := c.lookup(Plain(y.Name)); o != nil && o.Kind == ConstObj {
 			spec, _ := o.Node.(*syntax.ConstSpec)

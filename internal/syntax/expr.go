@@ -369,6 +369,9 @@ func (p *parser) structLit(typ Expr) Expr {
 				sure := last == LBrace || last == Comma || endsLine(last) // or V goes on with the value before
 				a := p.arg()
 				s.Fields = append(s.Fields, a)
+				if _, named := a.X.(*ComptimeSelector); named && a.Spread {
+					p.errorAt(a.P, a.E, "V does not take the fields of what is named while it compiles: keep it in a variable before")
+				}
 				if _, isMap := typ.(*MapType); p.k() == Colon && !p.nl() && sure && len(p.loose) == let && a.Name == nil && !s.Fields[0].Spread && !isMap {
 					p.unexpected("`,`")
 					p.next()
@@ -1913,6 +1916,9 @@ func (p *parser) interpolation(from, to int) (x Expr, format int) {
 	// What follows a colon is a format such as `08.2f`, not V.
 	if q.k() != Colon && q.k() != EOF {
 		q.unexpected("`}`")
+	}
+	if i := slices.IndexFunc(q.toks[:q.i], func(t Token) bool { return t.Kind == Dollar }); i >= 0 && len(q.errs) == 0 {
+		q.errorAt(q.toks[i].Pos, q.toks[i].End, "V takes no `$` inside of `${ }`: keep this in a variable before")
 	}
 	for _, e := range append(l.errs, q.errs...) {
 		if q.k() == Colon && e.Pos > q.pos() {

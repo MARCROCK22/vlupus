@@ -4734,3 +4734,221 @@ fn main() {
 	println(typeof(list).size()) // ERROR what `typeof` gives has no `size`: it has `name`, `idx`, `typ`, `unaliased_typ` and `indirections`
 	println('${other} ${first} ${typeof(point).name.len} ${typeof(point).idx}')
 }
+-- empty_braces_where_no_map_goes.v --
+struct Point {
+	x int
+}
+
+struct Shape {
+	origin Point
+	all    []Point
+	next   &Point = unsafe { nil }
+	name   string
+	known  map[string]Point
+}
+
+type Spot = Point | int
+
+fn draw(p Point) {
+	println(p)
+}
+
+fn origin() Point {
+	return {} // ERROR `{}` is an empty map, and this has to be `Point`: use `Point{}`
+}
+
+fn main() {
+	draw({}) // ERROR `{}` is an empty map, and this has to be `Point`: use `Point{}`
+	shape := Shape{
+		origin: {} // ERROR `{}` is an empty map, and this has to be `Point`: use `Point{}`
+		all:    {} // ERROR `{}` is an empty map, and this has to be `[]Point`: use `[]`
+		name:   {} // ERROR `{}` is an empty map, and this has to be `string`
+		known:  {}
+	}
+	mut points := [Point{1}]
+	points << {} // ERROR `{}` is an empty map, and this has to be `Point`: use `Point{}`
+	mut first := points[0]
+	first = {} // ERROR `{}` is an empty map, and this has to be `Point`: use `Point{}`
+	mut spot := Spot(1)
+	spot = {} // ERROR `{}` is an empty map, and this has to be `Spot`
+	println('${shape} ${first} ${spot} ${origin()}')
+}
+-- what_has_no_next_one.v --
+struct Pairs {}
+
+fn (p Pairs) next() ?(string, int) {
+	return none
+}
+
+struct Endless {}
+
+fn (e Endless) next() int {
+	return 1
+}
+
+struct Failing {}
+
+fn (f Failing) next() !int {
+	return 1
+}
+
+fn main() {
+	for x in Pairs{} { // ERROR the method `next` of this gives several values, and a `for` takes one: put them in a struct
+		println(x)
+	}
+	for x in Endless{} { // ERROR the method `next` of this has to give an option, as `?int`, so that the loop ends
+		println(x)
+	}
+	for x in Failing{} { // ERROR the method `next` of this has to give an option, as `?int`, so that the loop ends
+		println(x)
+	}
+}
+-- casts_to_what_is_not_whole.v --
+type Maybe[T] = T | string
+
+struct Box[T] {
+	value T
+}
+
+interface Reader[R] {
+	read(from R) R
+}
+
+fn main() {
+	println(Maybe('a')) // ERROR `Maybe` needs its type parameters: `Maybe[T]`, or types in their place
+	println(Maybe[int]('a'))
+	box := Box[int]{1}
+	println(Box(box)) // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+	println(Box[int](box))
+}
+-- numbers_of_several_enums.v --
+enum Color {
+	red
+	green
+}
+
+enum Light {
+	green
+	red
+}
+
+fn main() {
+	println(int(.red)) // ERROR `.red` is a value of an enum, and this has to be `int`
+	println(u8(.blue)) // ERROR `.blue` is a value of an enum, and this has to be `u8`
+	println(int(Color.red))
+	println(Light.red)
+}
+-- sizes_that_come_from_outside.v --
+struct Buffer {
+	bytes [$env('SIZE')]u8 // ERROR the size of the array must be a constant integer: only `$d()` can give it while the program is compiled
+	words [$d('words', 3)]int = [1, 2, 3]! // ERROR this cannot be here, as `-d` can give the array another size
+	other [$d('other', 3)]int
+}
+
+fn main() {
+	other := [$env('SIZE')]int{} // ERROR the size of the array must be a constant integer: only `$d()` can give it while the program is compiled
+	println('${Buffer{}} ${other}')
+}
+-- references_to_arrays_of_a_size.v --
+struct Hash {
+mut:
+	bytes [4]u8
+}
+
+fn main() {
+	one := Hash{}
+	two := Hash{
+		bytes: &one.bytes // ERROR field `bytes`: expected `[4]u8`, not `&[4]u8`: give the value, without `&`
+	}
+	mut three := Hash{}
+	three.bytes = &one.bytes
+	println('${two} ${three}')
+}
+-- methods_called_for_each_wrong.v --
+struct Counter {
+mut:
+	n int
+}
+
+struct Tool {
+	name string
+}
+
+fn (t Tool) say(what string) {
+	println(t.name + what)
+}
+
+fn (t Tool) ask(what string) string {
+	return what
+}
+
+struct Task {
+	id int
+}
+
+fn (t Task) run(mut c Counter) {
+	c.n += t.id
+}
+
+struct Swap {
+	id int
+}
+
+fn (s Swap) run(mut c &Counter) {
+	c.n = s.id
+}
+
+fn main() {
+	tool := Tool{'a'}
+	words := ['a']
+	$for method in Tool.methods {
+		tool.$method('a')
+		tool.$method(1) // ERROR `say` expects `string` for `what`, not `int`
+		tool.$method(words) // ERROR `say` expects `string`: to give each element as an argument, write `...words`
+		tool.$method(...words)
+		println(tool.$method('a')) // ERROR this calls all the methods, and `say` returns nothing: ask first, as in `$if method.return_type is string`
+		answer := tool.$method('b') // ERROR this calls all the methods, and `say` returns nothing: ask first, as in `$if method.return_type is string`
+		println(answer)
+		$if method.return_type is string {
+			println(tool.$method('a'))
+		}
+	}
+	mut counter := Counter{}
+	mut text := 'a'
+	task := Task{1}
+	$for method in Task.methods {
+		task.$method(mut counter)
+		task.$method(mut text) // ERROR `run` expects `Counter` for `c`, not `string`
+	}
+	swap := Swap{1}
+	$for method in Swap.methods {
+		swap.$method(mut counter) // ERROR `run` changes which `&Counter` this is, and this is no reference: keep `&counter` in a `mut` variable, and pass that
+		swap.$method(&counter) // ERROR `run` changes this argument, so pass it as `mut &counter`
+		mut to := &counter
+		swap.$method(mut to)
+	}
+}
+-- texts_that_a_query_looks_for.v --
+struct Person {
+	id   int @[primary]
+	name string
+	nick ?string
+}
+
+fn find(db voidptr, text string, n int) ! {
+	a := sql db {
+		select from Person where name like text && nick like 'a%'
+	}!
+	b := sql db {
+		select from Person where id like 'a%' // ERROR `like` compares texts, and this is a `int`
+	}!
+	c := sql db {
+		select from Person where name like 10 // ERROR `like` compares texts, and this is a `int`
+	}!
+	d := sql db {
+		select from Person where name ilike n // ERROR `ilike` compares texts, and this is a `int`
+	}!
+	println('${a} ${b} ${c} ${d}')
+}
+
+fn main() {}

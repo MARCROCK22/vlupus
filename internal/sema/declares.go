@@ -152,6 +152,11 @@ func (c *checker) fieldTypeRules(f *syntax.Field, t Type) {
 	if t == None {
 		bad("`none` is not the type of a field")
 	}
+	if a, ok := f.Type.(*syntax.ArrayType); ok && a.Len != nil && f.Default != nil {
+		if d, ok := a.Len.(*syntax.ComptimeCall); ok && d.Name.Name == "d" {
+			c.rule(f.Default, Error, "size", "this cannot be here, as `-d` can give the array another size")
+		}
+	}
 	if p, ok := f.Type.(*syntax.PrefixType); ok && p.Op == syntax.Question && p.X != nil {
 		if inner := c.typeWritten(p.X); inner != nil {
 			if _, named := inner.(*Named); named {

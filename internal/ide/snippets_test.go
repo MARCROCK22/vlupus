@@ -17,8 +17,8 @@ import (
 
 // TestSnippets looks at pieces of code that V was asked about, most of them wrong or not finished.
 // Each line of the file has the first error, or `-`, a tab and the code: what goes in main, or a
-// whole file after `@@`, with ⏎ and ⇥ for the ends of its lines and its tabs. V refuses all those
-// with an error, and no other.
+// whole file after `@@`, with ⏎ and ⇥ for the ends of its lines and its tabs. V refuses those with an
+// error, or takes them for something else without a word, and compiles the others.
 func TestSnippets(t *testing.T) {
 	root := os.Getenv("VROOT")
 	if root == "" {

@@ -1652,6 +1652,8 @@ func (p *parser) interfaceDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		for i, m := range methods {
 			if len(m.TypeParams) > 0 && len(d.TypeParams) == 0 {
 				p.errorAt(m.TypeParams[0].P-1, m.TypeParams[0].E, "a method with type parameters needs that the interface has them too")
+			} else if len(m.TypeParams) > 0 && slices.ContainsFunc(d.TypeParams, func(t *Ident) bool { return t.Name == m.TypeParams[0].Name }) {
+				p.errorAt(m.TypeParams[0].P-1, m.TypeParams[0].E, "the interface has `"+m.TypeParams[0].Name+"` already: its methods go without it")
 			}
 			if slices.ContainsFunc(methods[:i], func(o *FnDecl) bool { return o.Name.Name == m.Name.Name }) {
 				p.errorAt(m.Name.P, m.Name.E, "there is already a method `"+m.Name.Name+"` in this interface")

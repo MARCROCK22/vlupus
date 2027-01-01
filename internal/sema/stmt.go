@@ -1563,6 +1563,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 				key, made = Int, true
 				if fn, ok := m.Type.(*Fn); ok {
 					val, _ = unwrap(fn.Ret)
+					c.iterates(s.X, fn)
 				}
 			} else if f == absent {
 				c.notIterable(s.X, t)
@@ -1593,6 +1594,17 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	c.blockIn(s.Body, place{loop: true, unseen: c.place.unseen})
+}
+
+// iterates reports x, whose method `next` is fn, if that is not one that a `for` can go through.
+func (c *checker) iterates(x syntax.Expr, fn *Fn) {
+	opt, ok := fn.Ret.(*Option)
+	switch {
+	case fn.Ret != nil && !ok && (fn.Ret == Void || known(fn.Ret)):
+		c.rule(x, Error, "for", "the method `next` of this has to give an option, as `?int`, so that the loop ends")
+	case ok && isA[*Tuple](opt.Elem):
+		c.rule(x, Error, "for", "the method `next` of this gives several values, and a `for` takes one: put them in a struct")
+	}
 }
 
 // pointsTo reports whether x, of type t, is a pointer that was written as one,

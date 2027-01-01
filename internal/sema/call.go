@@ -178,6 +178,11 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if c.decidesAlone(a.X, w) {
 				w = nil
 			}
+			if v, ok := bare(a.X).(*syntax.EnumVal); ok && isNumber(c.under(t.T)) {
+				if e := c.onlyEnumWith(v.Name.Name); e != nil {
+					w = e
+				}
+			}
 			c.byItself(a.X)
 			at := c.gives(a.X, w)
 			if n == 1 {
@@ -199,7 +204,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
 			} else if r, fails := at.(*Result); fails && n == 1 && known(t.T) {
 				c.mustUnwrap(a.X, r)
-			} else if told := c.told(); n == 1 && !c.badCast(a.X, t.T, at) {
+			} else if told := c.told(); n == 1 && !c.withoutArgs(x.Fn, t.T) && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
 				if o, ok := t.T.(*Option); c.told() == told && ok {
 					c.castOption(a.X, o, at)
@@ -334,6 +339,20 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 	}
 }
 
+// withoutArgs reports x, the type t that something is cast to, if it lacks its type parameters.
+func (c *checker) withoutArgs(x syntax.Expr, t Type) bool {
+	n, ok := t.(*Named)
+	if !ok || len(n.Args) > 0 {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj && o.Kind != StructObj || o.Lang != "" || o.Unsure || len(o.TypeParams()) == 0 {
+		return false
+	}
+	c.needsArgs(x, o)
+	return true
+}
+
 // wraps reports whether t is a struct with a field `value` of type of and nothing else.
 func (c *checker) wraps(t, of Type) bool {
 	n := c.under(t).(*Named)
@@ -372,6 +391,31 @@ func (c *checker) isContext(p *syntax.Param, page *Named) bool {
 	}
 	context := &Named{Pkg: page.Pkg, Mod: page.Mod, Name: "Context"}
 	return identical(c.base(o.Type), context) || c.embeds(o.Type, context, false, map[*Object]bool{})
+}
+
+// answers reports the parameters of d, which answers requests, that veb cannot give. isContext tells which
+// is the context of the request.
+func (c *checker) answers(d *syntax.FnDecl, isContext func(*syntax.Param) bool) {
+	for _, p := range d.Params {
+		if p.Name == nil || p.Type == nil {
+			continue
+		}
+		o, _ := c.local(Plain(p.Name.Name))
+		if o == nil || !known(o.Type) {
+			continue
+		}
+		if isContext(p) {
+			if !p.Mut {
+				c.rule(p.Name, Error, "parameter", "the context of a request has to be `mut`, as in `mut "+p.Name.Name+" "+c.fmt(deref(o.Type))+"`")
+			}
+			continue
+		}
+		u := c.under(o.Type)
+		if u == String || u == Bool || isNumber(u) && !isFloat(u) && u != Rune && u != Char || c.interfaceOf(o.Type) != nil {
+			continue
+		}
+		c.rule(p.Type, Error, "parameter", "veb gives `"+p.Name.Name+"` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `"+c.fmt(o.Type)+"`")
+	}
 }
 
 // mutableReceiver reports a call that changes a variable declared without `mut`.

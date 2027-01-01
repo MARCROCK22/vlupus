@@ -208,6 +208,47 @@ func (c *checker) without(x syntax.Expr) {
 	}
 }
 
+// noMap reports the `{}` x where a value of type t, which is no map, has to be.
+func (c *checker) noMap(x *syntax.MapLit, t Type) {
+	if len(x.Keys)+len(x.Spread) > 0 || t == nil || !known(t) || !c.ruled() {
+		return
+	}
+	use := ""
+	switch u := c.base(t).(type) {
+	case *Map, *TypeParam:
+		return
+	case *Array:
+		use = ": use `[]`"
+	case *Basic:
+		if isRawPointer(u) || u == Nil || u == None || u == Void {
+			return
+		}
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o == nil || o.Unsure || o.Kind == InterfaceObj {
+			return
+		}
+		switch {
+		case o.Kind == SumObj:
+			if slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return isA[*Map](c.under(v)) }) {
+				return
+			}
+		case u.Name == inlineStruct:
+			use = ": use `struct{}`"
+		case o.Kind != StructObj:
+		case isA[*Pointer](c.under(t)):
+			use = ": use `&" + c.fmt(u) + "{}`"
+		default:
+			use = ": use `" + c.fmt(u) + "{}`"
+		}
+	}
+	what := "`" + c.fmt(t) + "`"
+	if use == ": use `struct{}`" {
+		what = "a struct"
+	}
+	c.rule(x, Error, "mismatch", "`{}` is an empty map, and this has to be "+what+use)
+}
+
 // strict reports whether every look into a map of this file needs an `or`.
 func (c *checker) strict() bool {
 	m := c.unit.File.Module

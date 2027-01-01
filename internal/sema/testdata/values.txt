@@ -1517,7 +1517,7 @@ fn assigned(n int, b u8, w i64, f f64, r rune, e Color) {
 	h.u = w
 	h.u = `a`
 	h.u = e // ERROR assignment: expected `u8`, not `Color`
-	h.n = .red
+	h.n = .red // ERROR `.red` is a value of an enum, and this has to be `int`
 	h.f = n // ERROR assignment: expected `f32`, not `int`
 	h.f = 1
 	h.f = few

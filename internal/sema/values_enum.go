@@ -342,6 +342,29 @@ func (c *checker) noEnum(x *syntax.EnumVal, t Type) {
 	c.rule(x, Error, "enum-value", "`."+x.Name.Name+"` is a value of an enum, and this has to be `"+c.fmt(settle(t))+"`")
 }
 
+// onlyEnumWith returns the one enum of the program that has a value called name. V takes `u8(.name)`
+// for the first that it finds, or for a 0: what it does has a meaning only if there is no other.
+func (c *checker) onlyEnumWith(name string) Type {
+	if name == "" {
+		return nil
+	}
+	var only Type
+	for _, p := range append(c.w.reach(c.pkg).pkgs, c.w.Builtin) {
+		for ; p != nil; p = p.Base {
+			for _, o := range p.names {
+				if o.Kind != EnumObj || o.Lang != "" || !slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool { return f.Name == name }) {
+					continue
+				}
+				if only != nil {
+					return nil
+				}
+				only = named(o, nil)
+			}
+		}
+	}
+	return only
+}
+
 // whichEnum reports the `.name` that x is where nothing tells the enum that it is of. V makes it a 0.
 func (c *checker) whichEnum(x syntax.Expr) {
 	switch x := bare(x).(type) {

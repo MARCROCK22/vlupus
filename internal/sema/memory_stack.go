@@ -192,6 +192,17 @@ func (c *checker) behind(x syntax.Expr, to, t Type, field bool) bool {
 	return true
 }
 
+// fixedBehind reports x, a reference of type t, that is given for a field of type to, if both are arrays of a fixed size. V takes one
+// for a field of any other type.
+func (c *checker) fixedBehind(x syntax.Expr, to, t Type, name string) bool {
+	p, ok := t.(*Pointer)
+	if !ok || !isA[*Fixed](c.under(to)) || !isA[*Fixed](c.under(p.Elem)) || !known(p) || !known(to) {
+		return false
+	}
+	c.rule(x, Error, "mismatch", "field `"+name+"`: expected `"+c.fmt(to)+"`, not `"+c.fmt(t)+"`: give the value, without `&`")
+	return true
+}
+
 // sumElsewhere reports whether t is a sum type of a module other than `main`, for which V takes a reference too.
 func (c *checker) sumElsewhere(t Type) bool {
 	n, ok := c.under(t).(*Named)

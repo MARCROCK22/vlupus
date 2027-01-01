@@ -2148,7 +2148,7 @@
 -	@@struct Aa {}⏎fn (a Aa) sa(n int) {}⏎fn main() { $for method in Aa.methods { Aa{}.$method(5) } }
 3:19 undefined name `sa`	@@struct Aa {}⏎fn (a Aa) sa(n int) {}⏎fn main() { Aa{}.$sa(5) }
 -	@@struct Aa {}⏎fn (a Aa) sa(n int) {}⏎fn main() { x := 'sa'⏎ Aa{}.$x(5) }
--	@@struct Aa {}⏎fn (a Aa) sa() {}⏎fn main() { $for method in Aa.methods { x := Aa{}.$method()⏎ println(x) } }
+3:46 this calls all the methods, and `sa` returns nothing: ask first, as in `$if method.return_type is string`	@@struct Aa {}⏎fn (a Aa) sa() {}⏎fn main() { $for method in Aa.methods { x := Aa{}.$method()⏎ println(x) } }
 3:8 `x` is `mut`, so its value is not known while the program is compiled	mut x := 1⏎$match x { 1 { println('1') } $else { println('2') } }
 -	x := 1⏎$match x { 1 { println('1') } $else { println('2') } }
 3:12 a `$match` is decided while the program is compiled: leave the `mut` out	y := 1⏎$match mut y { 1 { println('1') } $else { println('2') } }
@@ -3080,12 +3080,12 @@
 -	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { _ = f.unaliased_typ⏎ _ = f.is_shared⏎ _ = f.is_atomic⏎ _ = f.is_chan⏎ _ = f.is_enum⏎ _ = f.is_struct⏎ _ = f.is_alias⏎ _ = f.is_map⏎ _ = f.is_embed } }
 4:30 undefined name `nope`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(nope) } }
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
--	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m('a') } }
+4:30 `a` expects `int` for `x`, not `string`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m('a') } }
 4:25 this calls all the methods, and `a` expects 1 argument, not 0	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m() } }
 4:25 this calls all the methods, and `a` expects 1 argument, not 2	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1, 2) } }
 5:25 this calls all the methods, and `b` expects 0 arguments, not 1	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn (s St) b() {}⏎fn main() { s := St{}⏎ $for m in St.methods { s.$m(1) } }
 -	@@struct St { b string }⏎fn (s St) a(x int) int { return x }⏎fn main() { s := St{}⏎ $for m in St.methods { y := s.$m(1)⏎ println(y) } }
--	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { y := s.$m(1)⏎ println(y) } }
+4:30 this calls all the methods, and `a` returns nothing: ask first, as in `$if m.return_type is string`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ $for m in St.methods { y := s.$m(1)⏎ println(y) } }
 4:5 undefined name `a`	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ s.$a(1) }
 -	@@struct St { b string }⏎fn (s St) a(x int) {}⏎fn main() { s := St{}⏎ m := 'a'⏎ s.$m(1) }
 -	@@type Su = int | string⏎fn main() { s := Su(1)⏎ $for v in Su.variants { if s is v { println(s) } } }
@@ -3220,3 +3220,143 @@
 -	x := 1⏎y := typeof(x).name⏎{⏎	println(y)⏎}
 -	@@fn zero[T](x T) T { return typeof(x){} }⏎fn main() { println(zero(1)) }
 -	@@fn zero[T](x []T) T { return typeof(x).element_type{} }⏎fn main() { println(zero([1])) }
+3:22 the method `next` of this gives several values, and a `for` takes one: put them in a struct	@@struct Ts {}⏎fn (t Ts) next() ?(string, int) { return 'a', 1 }⏎fn main() { for x in Ts{} { println(x) } }
+3:25 the method `next` of this gives several values, and a `for` takes one: put them in a struct	@@struct Ts {}⏎fn (t Ts) next() ?(string, int) { return 'a', 1 }⏎fn main() { for x, y in Ts{} { println(x) println(y) } }
+3:22 the method `next` of this has to give an option, as `?int`, so that the loop ends	@@struct Ts {}⏎fn (t Ts) next() string { return 'a' }⏎fn main() { for x in Ts{} { println(x) } }
+3:22 the method `next` of this has to give an option, as `?int`, so that the loop ends	@@struct Ts {}⏎fn (t Ts) next() !string { return 'a' }⏎fn main() { for x in Ts{} { println(x) } }
+3:22 the method `next` of this has to give an option, as `?int`, so that the loop ends	@@struct Ts {}⏎fn (t Ts) next() {}⏎fn main() { for x in Ts{} { println(x) } }
+-	@@struct Ts {}⏎fn (t Ts) next(a int) ?string { return 'a' }⏎fn main() { for x in Ts{} { println(x) } }
+-	@@struct Ts {}⏎fn (mut t Ts) next() ?string { return none }⏎fn main() { t := Ts{}⏎for x in t { println(x) } }
+3:27 `{}` is an empty map, and this has to be a struct: use `struct{}`	@@struct An { foo int⏎ anon struct { bar int } }⏎fn main() { println(An{5, {}}) }
+3:38 `{}` is an empty map, and this has to be a struct: use `struct{}`	@@struct An { foo int⏎ anon struct { bar int } }⏎fn main() { println(An{foo: 5, anon: {}}) }
+-	@@struct An { foo int⏎ anon struct { bar int } }⏎fn main() { println(An{foo: 5, anon: struct{}}) }
+-	@@struct An { foo int⏎ anon struct { bar int } }⏎fn main() { println(An{foo: 5, anon: struct{bar: 1}}) }
+4:35 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎struct An { foo int⏎ b Bo }⏎fn main() { println(An{foo: 5, b: {}}) }
+4:27 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎struct An { foo int⏎ b Bo }⏎fn main() { println(An{5, {}}) }
+1:25 the interface has `R` already: its methods go without it	@@interface Ex[R] { accept[R](v R) R }⏎fn main() {}
+1:22 a method with type parameters needs that the interface has them too	@@interface Ex { accept[R](v R) R }⏎fn main() {}
+1:31 `U` is not a type parameter of this interface	@@interface Ex[R] { accept[U](v U) R }⏎fn main() {}
+2:21 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { println(Pa('a')) }
+-	@@type Pa[T] = T | string⏎fn main() { println(Pa[int]('a')) }
+-	@@type Pa[T] = T | string⏎fn f(p Pa) {}⏎fn main() {}
+3:9 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { x := 'a'⏎println(Pa(x)) }
+-	@@type Pa[T] = []T⏎fn main() { println(Pa([1])) }
+3:9 `Bo` needs its type parameters: `Bo[T]`, or types in their place	@@struct Bo[T] { a T }⏎fn main() { x := Bo[int]{1}⏎println(Bo(x)) }
+4:19 field `arr`: expected `Arr`, not `&Arr`: give the value, without `&`	@@type Arr = [8]u8⏎struct Or { arr Arr }⏎fn main() { o := Or{}⏎ println(Or{ arr: &o.arr }) }
+5:4 `f` expects `Arr` for `a`, not `&Arr`	@@type Arr = [8]u8⏎struct Or { arr Arr }⏎fn f(a Arr) {}⏎fn main() { o := Or{}⏎ f(&o.arr) }
+4:4 field `arr` is immutable: declare it after `mut:` in `Or`	@@type Arr = [8]u8⏎struct Or { arr Arr }⏎fn main() { mut o := Or{}⏎ o.arr = &o.arr⏎println(o) }
+3:19 field `arr`: expected `[8]u8`, not `&[8]u8`: give the value, without `&`	@@struct Or { arr [8]u8 }⏎fn main() { o := Or{}⏎ println(Or{ arr: &o.arr }) }
+-	@@type Arr = []u8⏎struct Or { arr Arr }⏎fn main() { o := Or{}⏎ println(Or{ arr: &o.arr }) }
+-	@@struct Or { arr []u8 }⏎fn main() { o := Or{}⏎ println(Or{ arr: &o.arr }) }
+1:18 the size of the array must be a constant integer: only `$d()` can give it while the program is compiled	@@struct St { fsa [$env('size')]int }⏎fn main() {}
+-	@@struct St { fsa [$d('size', 3)]int }⏎fn main() {}
+1:38 this cannot be here, as `-d` can give the array another size	@@struct St { fsa [$d('size', 3)]int = [1,2,3]! }⏎fn main() {}
+1:19 the size of the array must be a constant integer: only `$d()` can give it while the program is compiled	@@fn main() { x := [$env('size')]int{}⏎println(x) }
+-	@@fn main() { x := [$d('size', 3)]int{}⏎println(x) }
+3:51 V does not take the fields of what is named while it compiles: keep it in a variable before	@@struct Bb { a int }⏎struct Aa { b Bb }⏎fn f[U](v U) { $for fi in U.fields { _ = struct { ...v.$(fi.name) } } }⏎fn main() { f(Aa{}) }
+4:33 V does not take the fields of what is named while it compiles: keep it in a variable before	@@struct Bb { a int }⏎struct Aa { b Bb }⏎fn main() { v := Aa{}⏎$for fi in Aa.fields { x := Bb{ ...v.$(fi.name) }⏎println(x) } }
+3:15 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎fn f(b Bo) {}⏎fn main() { f({}) }
+3:15 `f` expects `Bo` for `b`, not `map[unknown]int`	@@struct Bo { a int }⏎fn f(b Bo) {}⏎fn main() { f({a: 1}) }
+3:15 `f` expects `Bo` for `b`, not `map[string]int`	@@struct Bo { a int }⏎fn f(b Bo) {}⏎fn main() { f({'a': 1}) }
+4:15 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@@[params]⏎struct Bo { a int }⏎fn f(b Bo) {}⏎fn main() { f({}) }
+3:15 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎fn f(b ?Bo) {}⏎fn main() { f({}) }
+3:15 `{}` is an empty map, and this has to be `&Bo`: use `&Bo{}`	@@struct Bo { a int }⏎fn f(b &Bo) {}⏎fn main() { f({}) }
+3:15 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎fn f(b ...Bo) {}⏎fn main() { f({}) }
+2:20 `{}` is an empty map, and this has to be `Bo`: use `Bo{}`	@@struct Bo { a int }⏎fn f() Bo { return {} }⏎fn main() { f() }
+2:20 return value: expected `Bo`, not `map[unknown]int`	@@struct Bo { a int }⏎fn f() Bo { return {a: 1} }⏎fn main() { f() }
+3:27 field `b`: expected `Bo`, not `map[unknown]int`	@@struct Bo { a int }⏎struct An { b Bo }⏎fn main() { println(An{b: {a: 1}}) }
+2:27 `{}` is an empty map, and this has to be `int`	@@struct An { b int }⏎fn main() { println(An{b: {}}) }
+2:27 `{}` is an empty map, and this has to be `string`	@@struct An { b string }⏎fn main() { println(An{b: {}}) }
+-	@@struct An { b map[string]int }⏎fn main() { println(An{b: {}}) }
+-	@@struct An { b ?map[string]int }⏎fn main() { println(An{b: {}}) }
+4:27 `{}` is an empty map, and this has to be `So`	@@struct Bo { a int }⏎type So = Bo | int⏎struct An { b So }⏎fn main() { println(An{b: {}}) }
+-	@@interface In {}⏎struct An { b In }⏎fn main() { println(An{b: {}}) }
+2:43 this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`	@@struct Bo { a int }⏎fn main() { b := if true { Bo{1} } else { {} }⏎ println(b) }
+3:27 this `or` block must end with a value of type `Bo`, or leave with `return`, `continue`, `break` or `panic()`	@@struct Bo { a int }⏎fn f() !Bo { return Bo{} }⏎fn main() { b := f() or { {} }⏎ println(b) }
+3:37 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('${d.$(m.name)}') } }
+3:39 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('a ${d.$(m.name)} b') } }
+3:37 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println("${d.$(m.name)}") } }
+3:44 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('${typeof(d.$(m.name)).name}') } }
+3:37 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('${d.$(m.name):s}') } }
+3:38 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('${(d.$(m.name))}') } }
+3:38 V takes no `$` inside of `${ }`: keep this in a variable before	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println('${[d.$(m.name)]}') } }
+-	@@struct Du { a string }⏎fn main() { d := Du{}⏎ $for m in Du.fields { println(d.$(m.name)) } }
+2:12 V takes no `$` inside of `${ }`: keep this in a variable before	println('${$env('HOME')}')
+-	println('${@FN}')
+2:12 `$res` is what the function returns, for a `defer` block	println('${$res}')
+-	x := 'a'⏎println('${x}$')
+-	x := 'a'⏎println('$${x}')
+-	x := 'a'⏎println('$x')
+3:13 unexpected `$`, expected `}`	x := 'a'⏎println('${x$}')
+-	@@comptime fn f() int { return 1 }⏎fn main() { println($f()) }
+4:24 the context of a request has to be `mut`, as in `mut ctx Cx`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(ctx Cx) veb.Result { return veb.no_result() }⏎fn main() {}
+-	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx Cx) veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx Cx, id int, name string, b bool, u u64) veb.Result { return ctx.text('a') }⏎fn main() {}
+4:38 veb gives `f` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `f64`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx Cx, f f64) veb.Result { return ctx.text('a') }⏎fn main() {}
+4:38 veb gives `f` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `[]string`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx Cx, f []string) veb.Result { return ctx.text('a') }⏎fn main() {}
+4:38 veb gives `f` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `?string`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx Cx, f ?string) veb.Result { return ctx.text('a') }⏎fn main() {}
+5:38 veb gives `f` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `Pa`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎struct Pa { a int }⏎pub fn (app &Ap) index(mut ctx Cx, f Pa) veb.Result { return ctx.text('a') }⏎fn main() {}
+5:34 veb gives `f` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `Pa`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎struct Pa { a int }⏎fn (app &Ap) index(mut ctx Cx, f Pa) veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Cx { veb.Context }⏎struct Pa { a int }⏎pub fn (mut ctx Cx) index(f Pa) veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Cx { veb.Context }⏎struct Pa { a int }⏎fn index(ctx Cx, f Pa) veb.Result { return veb.no_result() }⏎fn main() {}
+3:24 the context of a request has to be `mut`, as in `mut ctx veb.Context`	@@import veb⏎pub struct Ap {}⏎pub fn (app &Ap) index(ctx veb.Context) veb.Result { return veb.no_result() }⏎fn main() {}
+3:24 the context of a request has to be `mut`, as in `mut ctx veb.Context`	@@import veb⏎pub struct Ap {}⏎pub fn (app &Ap) index(ctx &veb.Context) veb.Result { return veb.no_result() }⏎fn main() {}
+-	@@import veb⏎pub struct Ap {}⏎pub fn (app &Ap) index(mut ctx veb.Context) veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Ap {}⏎type Id = int⏎enum En { a }⏎pub fn (app &Ap) index(mut ctx veb.Context, i Id) veb.Result { return ctx.text('a') }⏎fn main() {}
+4:47 veb gives `i` from the text of the request, so it can be a `string`, an integer or a `bool`, and not `En`	@@import veb⏎pub struct Ap {}⏎enum En { a }⏎pub fn (app &Ap) index(mut ctx veb.Context, i En) veb.Result { return ctx.text('a') }⏎fn main() {}
+4:46 undefined name `ctx`	@@import veb⏎pub struct Cx { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Ap {}⏎fn helper(ctx veb.Context) veb.Result { return veb.no_result() }⏎fn main() {}
+5:50 `like` compares texts, and this is a `int`	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ println(sql db { select from Us where name like 10 }!) }
+5:40 `like` compares texts, and this is a `int`	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ println(sql db { select from Us where id like 'a' }!) }
+-	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ println(sql db { select from Us where name like 'a' }!) }
+-	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name ?string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ println(sql db { select from Us where name like 'a' }!) }
+6:49 `like` compares texts, and this is a `int`	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ x := 1⏎println(sql db { select from Us where name like x }!) }
+-	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ x := 'a'⏎println(sql db { select from Us where name like x }!) }
+-	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ x := 'a'⏎println(sql db { select from Us where name ilike x + 'b' && id == 1 }!) }
+6:50 `ilike` compares texts, and this is a `int`	@@import db.sqlite⏎struct Us { id int @[primary]⏎ name string }⏎fn main() { db := sqlite.connect(':memory:')!⏎ x := 'a'⏎println(sql db { select from Us where name ilike 3 && id == 1 }!) }
+5:33 this calls all the methods, and `s1` returns nothing: ask first, as in `$if m.return_type is string`	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { println(d.$m('a')) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m('a') } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { _ = d.$m('a') } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { if d.$m('a') == 1 {} } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(...['a']) } }
+6:6 `s1` expects `string`: to give each element as an argument, write `...x`	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { x := ['a']⏎d.$m(x) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { x := ['a']⏎d.$m(...x) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(voidptr(0)) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { if m.name == 's2' { println(d.$m('a')) } } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { if m.name == 's2' { x := d.$m('a')⏎println(x) } } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { $if m.name == 's2' { println(d.$m('a')) } } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { $if m.return_type is int { println(d.$m('a')) } } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) {}⏎fn (d Du) s2(f string) int { return 1 }⏎fn main() { d := Du{}⏎ $for m in Du.methods { $if m.typ is fn (string) int { println(d.$m('a')) } } }
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(mut c) } }⏎
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(c) } }⏎
+7:34 `s1` expects `Cx` for `c`, not `string`	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(mut s) } }⏎
+7:34 `s1` expects `Cx` for `c`, not `Ap`	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(mut a) } }⏎
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(mut Cx{}) } }⏎
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { a.$m(&c) } }⏎
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎mut s := 'a'⏎ $for m in Ap.methods { mut p := &c⏎a.$m(mut p) } }⏎
+6:30 `s1` changes which `&Cx` this is, and this is no reference: keep `&c` in a `mut` variable, and pass that	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c &Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎ $for m in Ap.methods { a.$m(mut c) } }⏎
+6:30 `s1` changes this argument, so pass it as `mut c`	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c &Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎ $for m in Ap.methods { a.$m(c) } }⏎
+6:30 `s1` changes this argument, so pass it as `mut &c`	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c &Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎ $for m in Ap.methods { a.$m(&c) } }⏎
+-	@@struct Cx { mut: v int }⏎struct Ap {}⏎fn (a Ap) s1(mut c &Cx) {}⏎fn main() { a := Ap{}⏎mut c := Cx{}⏎ $for m in Ap.methods { mut p := &c⏎a.$m(mut p) } }⏎
+-	@@struct Du {}⏎fn (d Du) s1(f string) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(voidptr(0)) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(none) } }
+-	@@struct Du {}⏎fn (d Du) s1(f string) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(nil) } }
+-	@@struct Du {}⏎fn (d Du) s1(f int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(1.5) } }
+-	@@struct Du {}⏎fn (d Du) s1(f int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(u8(1)) } }
+-	@@struct Du {}⏎fn (d Du) s1(f int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(...['5']) } }
+-	@@struct Du {}⏎fn (d Du) s1(f int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(true) } }
+-	@@struct Du {}⏎fn (d Du) s1(f int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(&d) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f So) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(1) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f ?int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(1) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f f64) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(1) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f []int) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m([1]) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f []So) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m([1]) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f &Du) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(d) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f Du) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(&d) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f bool) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(1) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f voidptr) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(&d) } }
+-	@@type So = int | string⏎struct Du {}⏎fn (d Du) s1(f &Du) { println(f) }⏎fn main() { d := Du{}⏎ $for m in Du.methods { d.$m(&d) } }
+3:46 undefined name `ctx`	@@import veb { Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎type Context = veb.Context⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
+3:46 undefined name `ctx`	@@import veb⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@import veb⏎pub struct Context { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}

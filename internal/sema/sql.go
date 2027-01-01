@@ -381,6 +381,11 @@ func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dyn
 		return
 	}
 	src, table := c.unit.File.Src, tables[0]
+	if b.X != nil && b.Y != nil && b.X.End() < b.Y.Pos() {
+		if op := strings.ToLower(strings.TrimSpace(src[b.X.End():b.Y.Pos()])); op == "like" || op == "ilike" {
+			c.looksLike(b, op, table)
+		}
+	}
 	if x, ok := b.X.(*syntax.Ident); ok && c.lacks(table, Plain(x.Name)) {
 		before := strings.TrimRight(src[:x.Pos()], " \t\r\n")
 		after := func(s string) bool { return strings.HasSuffix(before, s) }
@@ -412,6 +417,26 @@ func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dyn
 			c.errorf(id, "undefined", "V does not see the constant `"+id.Name+"` here: it only looks for variables")
 			c.mute++
 		}
+	}
+}
+
+// looksLike reports what is not a text on the sides of a `like`, in a query about table.
+func (c *checker) looksLike(b *syntax.Binary, op string, table Type) {
+	bad := func(x syntax.Expr, t Type) {
+		if u, _ := unwrap(t); !known(u) || c.under(u) == String {
+			return
+		}
+		c.mute--
+		c.rule(x, Error, "operand", "`"+op+"` compares texts, and this is a `"+c.fmt(settle(t))+"`")
+		c.mute++
+	}
+	if id, ok := b.X.(*syntax.Ident); !ok {
+		bad(b.X, c.typeQuietly(b.X))
+	} else if m := c.columnOf(table, Plain(id.Name)); m.Type != nil {
+		bad(b.X, m.Type)
+	}
+	if isA[*syntax.Lit](b.Y) || c.variable(b.Y) != nil {
+		bad(b.Y, c.typeQuietly(b.Y))
 	}
 }
 

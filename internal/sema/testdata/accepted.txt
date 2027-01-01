@@ -4309,3 +4309,87 @@ fn main() {
 	}
 	println(zero(2))
 }
+-- a_number_of_the_only_enum.v --
+enum Form as u16 {
+	alone = 3
+	last
+}
+
+fn find(form u16) u16 {
+	return form
+}
+
+fn main() {
+	println(find(u16(.last)))
+	println(int(.alone) + 1)
+}
+-- empty_braces_as_a_map.v --
+interface Any {}
+
+type Data = int | map[string]int
+
+struct Table {
+	rows  map[string]int
+	more  ?map[string]int
+	other Any
+}
+
+fn count(rows map[string]int) int {
+	return rows.len
+}
+
+fn rows() map[string]int {
+	return {}
+}
+
+fn main() {
+	table := Table{
+		rows:  {}
+		more:  {}
+		other: {}
+	}
+	mut all := [rows()]
+	all << {}
+	data := Data({})
+	println('${count({})} ${table} ${all} ${data}')
+}
+-- methods_called_for_each_right.v --
+struct Sink {
+mut:
+	n int
+}
+
+type Amount = int | string
+
+struct Tool {
+	name string
+}
+
+fn (t Tool) add(mut sink Sink, n int, rate f64, label ?string) int {
+	sink.n += n
+	return sink.n
+}
+
+fn (t Tool) set(mut sink Sink, n int, rate f64) int {
+	return n
+}
+
+struct Other {}
+
+fn (o Other) take(amount Amount, list []int, tool &Tool, on bool) {
+	println('${amount} ${list} ${tool} ${on}')
+}
+
+fn main() {
+	tool := Tool{'a'}
+	mut sink := Sink{}
+	$for method in Tool.methods {
+		println(tool.$method(mut sink, 1, 2))
+		_ = tool.$method(mut sink, u8(1), 2.5)
+	}
+	other := Other{}
+	$for method in Other.methods {
+		other.$method(1, [1], tool, true)
+		other.$method('a', [2], &tool, false)
+	}
+}
