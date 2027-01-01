@@ -17,7 +17,7 @@ func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
 		return isNumber(u) && c.badNumber(x, u, to, from)
 	case *Fn, *Named:
 	case *Option:
-		if o, both := c.under(from).(*Option); both || o != nil || from == None {
+		if _, both := c.under(from).(*Option); both || from == None {
 			return false
 		}
 		if _, isFn := c.under(u.Elem).(*Fn); !isFn && !c.isKind(u.Elem, SumObj) && !(isNumber(c.under(from)) && c.isKind(u.Elem, StructObj)) {

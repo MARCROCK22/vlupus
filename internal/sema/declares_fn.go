@@ -194,7 +194,7 @@ func (c *checker) methodRules(d *syntax.FnDecl, ret Type) {
 			c.rule(d.Name, Error, "redefined", "`"+o.Name+"` has a field `"+name+"` that can be called already")
 		}
 	}
-	if !isWord(name[0]) {
+	if name != "" && !isWord(name[0]) {
 		c.operatorRules(d, name, t, n, o, ret)
 	}
 }

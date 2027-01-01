@@ -33,7 +33,7 @@ func (c *checker) unnamed(x *syntax.Selector, t Type, o *Object, name string) {
 // lowered reports whether V gives the field name of a value of type t although it has none: in C, a
 // sum type has one for each variant and the number of the one that it is.
 func (c *checker) lowered(t Type, name string) bool {
-	return (name == "typ" || isCapital(name[0])) && c.isSum(deref(t))
+	return (name == "typ" || capitalized(name)) && c.isSum(deref(t))
 }
 
 // methodOfSum reports x, the method name of a value of type t, if t is a sum type: V only finds it

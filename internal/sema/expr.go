@@ -738,7 +738,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no variant `"+name+"`")
 			case call:
 				c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no static function `"+name+"`")
-			case isCapital(name[0]) && c.ruled() && !o.Unsure:
+			case capitalized(name) && c.ruled() && !o.Unsure:
 				c.unnamed(x, t.T, o, name)
 			}
 		}

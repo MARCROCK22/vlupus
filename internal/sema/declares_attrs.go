@@ -13,7 +13,7 @@ import (
 // knownAttrs are the attributes that V and its library read.
 var knownAttrs = func() map[string]bool {
 	m := map[string]bool{}
-	for _, name := range strings.Fields(`
+	for name := range strings.FieldsSeq(`
 		_allow_multiple_values _constructor _destructor _linker_section _naked _pack _packed aligned alias
 		assert_continues application attribute autostr c callconv c_anon cbor cbor_rename_all cinit comptime
 		comment connect console context_specific c_extern default deprecated deprecated_after delete
@@ -116,7 +116,7 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 			n := syntax.Span{P: a.P + int32(at), E: a.P + int32(at+len(name))}
 			last := name[strings.LastIndexByte(name, '.')+1:]
 			switch {
-			case isCapital(last[0]):
+			case capitalized(last):
 				if !twice && on != "type" && !slices.ContainsFunc(a.Uses, func(use *syntax.StructLit) bool {
 					if use.Type.Pos() != n.Pos() {
 						return false

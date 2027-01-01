@@ -63,12 +63,12 @@ func (c *checker) onlyWith(a, b Type) bool {
 				return false
 			}
 		}
-		switch {
-		case o.Kind == StructObj:
+		switch o.Kind {
+		case StructObj:
 			return bo == nil || bo != o && bo.Kind != InterfaceObj
-		case o.Kind == SumObj:
+		case SumObj:
 			return bo == nil || bo != o
-		case o.Kind == InterfaceObj:
+		case InterfaceObj:
 			return bo == nil && !c.assignable(a, b)
 		}
 	}

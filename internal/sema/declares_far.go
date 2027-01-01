@@ -35,7 +35,7 @@ func (c *checker) unknownC(name string) bool {
 // as in `list[0].field`.
 func (c *checker) notInAll(x *syntax.Selector, t Type, name string) {
 	o := c.below(deref(t))
-	if o == nil || o.Kind != SumObj || o.Unsure || isCapital(name[0]) || !isNamed(x.X) || !c.ruled() || len(c.tparams) > 0 {
+	if o == nil || o.Kind != SumObj || o.Unsure || capitalized(name) || !isNamed(x.X) || !c.ruled() || len(c.tparams) > 0 {
 		return
 	}
 	n, ok := c.under(deref(t)).(*Named)

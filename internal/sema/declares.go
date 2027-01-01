@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -88,13 +89,7 @@ func (c *checker) bareGeneric(t Type) (o *Object, inside bool) {
 
 // needsArgs reports that the type o is written without its type parameters.
 func (c *checker) needsArgs(n syntax.Node, o *Object) {
-	args := ""
-	for i, p := range o.TypeParams() {
-		if i > 0 {
-			args += ", "
-		}
-		args += p
-	}
+	args := strings.Join(o.TypeParams(), ", ")
 	c.rule(n, Error, "type-parameter", "`"+o.Name+"` needs its type parameters: `"+o.Name+"["+args+"]`, or types in their place")
 }
 

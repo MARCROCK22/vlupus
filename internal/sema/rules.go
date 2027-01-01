@@ -63,6 +63,9 @@ func snake(name string) string {
 
 func isCapital(b byte) bool { return b >= 'A' && b <= 'Z' }
 
+// capitalized is for names that may not be written yet.
+func capitalized(name string) bool { return name != "" && isCapital(name[0]) }
+
 // capital reports the name of a type that does not begin with a capital letter.
 func (c *checker) capital(id *syntax.Ident, what string) {
 	if f := c.unit.File; f.Generated || f.Translated || id == nil {

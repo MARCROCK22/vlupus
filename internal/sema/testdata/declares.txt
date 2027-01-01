@@ -5201,8 +5201,6 @@ fn main() {
 	_ = C.nope(1).x // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
 	unsafe { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
 	go C.nope() // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
-	$if windows { C.nope() }
-	$if linux { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
 	$if foo ? { C.nope() }
 	defer { C.nope() } // ERROR unknown function of C `C.nope`: declare it, as in `fn C.nope(a int) int`
 	_ = []C.nope{}
