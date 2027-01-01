@@ -1,0 +1,223 @@
+package sema
+
+import (
+	"slices"
+	"strconv"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// entries looks at what is written in a map, before its types are known.
+func (c *checker) entries(x *syntax.MapLit) {
+	if len(x.Keys) == 0 {
+		return
+	}
+	none := true
+	for _, v := range x.Vals {
+		if none = isNone(v); !none {
+			break
+		}
+	}
+	if none {
+		c.mistake(x.Vals[0], "no-type", "`none` does not tell what the map holds: write its type, as in `?int(none)`")
+	}
+	switch x.Keys[0].(type) {
+	case *syntax.Lit, *syntax.StringLit:
+	default:
+		return
+	}
+	if len(x.Keys) == 1 {
+		return
+	}
+	seen := make(map[string]bool, len(x.Keys))
+	for _, k := range x.Keys {
+		key := ""
+		switch k := k.(type) {
+		case *syntax.StringLit:
+			if k.Prefix != 0 || len(k.Parts) > 0 {
+				continue
+			}
+			key = c.source(k)
+			key = key[1 : len(key)-1]
+		case *syntax.Lit:
+			if k.Kind != syntax.Number {
+				continue
+			}
+			key = k.Text
+			if n, huge, ok := integerOf(key); ok && !huge {
+				key = strconv.FormatUint(n, 10)
+			}
+		default:
+			continue
+		}
+		if seen[key] {
+			c.mistake(k, "duplicate", "the key `"+c.source(k)+"` is twice in this map")
+		}
+		seen[key] = true
+	}
+}
+
+// slot looks at x, of type from, which is a key or a value of a map where one of type to goes, and
+// tells whether V takes it. V does not convert what is written in a map.
+func (c *checker) slot(x syntax.Expr, to, from Type, what string) {
+	bad := false
+	if l, ok := x.(*syntax.Lit); ok {
+		bad = l.Kind == syntax.Rune && from == Rune && isNumber(c.under(to)) && c.under(to) != Rune ||
+			what == "value" && from == FloatLit && l.Kind == syntax.Number && c.under(to) == F32
+	}
+	if !bad && what == "value" && isOption(to) && from != nil && from != None && known(to) {
+		_, wrapped := unwrap(from)
+		_, inside := x.(*syntax.Paren)
+		bad = !wrapped && !inside && c.assignable(to, from)
+	}
+	if !bad {
+		c.assign(x, to, from, what)
+	} else if !c.unit.File.Translated {
+		c.mistake(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+	}
+}
+
+// hashable reports the map in t whose key V cannot look for: a struct, a list or a map. at is
+// what t is written in.
+func (c *checker) hashable(at syntax.Node, t Type) {
+	if m, ok := c.under(t).(*Map); ok {
+		if r, ok := c.under(m.Val).(*Result); ok {
+			c.mistake(at, "invalid", "a map cannot hold results: use `?"+c.fmt(r.Elem)+"`")
+			return
+		}
+	}
+	if key := c.keyless(t, nil, 0); key != nil {
+		c.mistake(at, "key", "`"+c.fmt(key)+"` cannot be the key of a map: only numbers, strings, enums and the like can")
+	}
+}
+
+// keyless returns the key of the first map in t that V does not have. in holds the structs that
+// t is in: those with arguments can have a map of any of them.
+func (c *checker) keyless(t Type, in []*Object, depth int) Type {
+	if depth > 8 { // as `type A = []A`
+		return nil
+	}
+	switch u := c.under(t).(type) {
+	case *Map:
+		if key := c.badKey(u.Key); key != nil {
+			return key
+		}
+		return c.keyless(u.Val, in, depth+1)
+	case *Array:
+		return c.keyless(u.Elem, in, depth+1)
+	case *Fixed:
+		return c.keyless(u.Elem, in, depth+1)
+	case *Option:
+		return c.keyless(u.Elem, in, depth+1)
+	case *Named:
+		if len(u.Args) == 0 {
+			return nil
+		}
+		o := c.w.decl(c.pkg, u)
+		if o == nil || o.Kind != StructObj || slices.Contains(in, o) {
+			return nil
+		}
+		args := typeArgs(o.TypeParams(), u.Args)
+		for _, f := range c.w.info(o).fields {
+			if key := c.keyless(subst(f.Type, args), append(in, o), depth+1); key != nil {
+				return key
+			}
+		}
+	}
+	return nil
+}
+
+func (c *checker) badKey(t Type) Type {
+	switch u := c.under(t).(type) {
+	case *Array, *Map:
+		return t
+	case *Fixed:
+		if _, nested := c.under(u.Elem).(*Fixed); !nested {
+			return c.badKey(u.Elem)
+		}
+	case *Named:
+		if c.nature(u) == aStruct {
+			return t
+		}
+	}
+	return nil
+}
+
+// looksUp reports x, which takes a value out of the map m and does not say what to do if there is
+// none, where V wants to know: a reference would be to nothing.
+func (c *checker) looksUp(x *syntax.Index, m *Map) {
+	why := ""
+	switch {
+	case c.strict():
+		why = "this file is `@[strict_map_index]`, and the key may be missing"
+	case c.unsafe > 0:
+		return
+	case c.nature(m.Val) == aSum, c.nature(m.Val) == aFn:
+		why = "there is no `" + c.fmt(m.Val) + "` for a key that is missing"
+	case c.refers(m.Val, nil, 0):
+		why = "a value for a key that is missing would point to nothing"
+	default:
+		return
+	}
+	c.mistake(x, "key", why+": say what to do then, as in `m[key] or { ... }`")
+}
+
+// oldMap reports `map{}`, which only a few modules of V can still write.
+func (c *checker) oldMap(x syntax.Expr) {
+	switch c.unit.Module {
+	case "builtin", "os", "strconv", "sync":
+	default:
+		c.errorf(x, "invalid", "write the type of the map, as in `map[string]int{}`")
+	}
+}
+
+// without reports x if it is a `{}` where nothing tells what the map holds.
+func (c *checker) without(x syntax.Expr) {
+	if m, ok := x.(*syntax.MapLit); ok && len(m.Keys) == 0 && m.Spread == nil {
+		c.mistake(m, "no-type", "nothing tells what `{}` holds: write its type, as in `map[string]int{}`")
+	}
+}
+
+// strict reports whether every look into a map of this file needs an `or`.
+func (c *checker) strict() bool {
+	m := c.unit.File.Module
+	return m != nil && hasAttr(m.Attrs, c.unit.File.Src, "strict_map_index")
+}
+
+// refers reports whether a value of type t has a reference in it that this module can see. in
+// holds the structs that t is in.
+func (c *checker) refers(t Type, in []*Object, depth int) bool {
+	if depth > 8 {
+		return false
+	}
+	switch u := c.under(t).(type) {
+	case *Pointer:
+		return true
+	case *Basic:
+		return u == Voidptr || u == Byteptr || u == Charptr || u == Nil
+	case *Array:
+		return c.refers(u.Elem, in, depth+1)
+	case *Fixed:
+		return c.refers(u.Elem, in, depth+1)
+	case *Map:
+		return c.refers(u.Key, in, depth+1) || c.refers(u.Val, in, depth+1)
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		if o == nil || o.Kind != StructObj || slices.Contains(in, o) {
+			return false
+		}
+		in = append(in, o)
+		args, info := typeArgs(o.TypeParams(), u.Args), c.w.info(o)
+		for _, f := range info.fields {
+			if (f.Pub || o.Pkg == c.pkg || o.Lang != "") && c.refers(subst(f.Type, args), in, depth+1) {
+				return true
+			}
+		}
+		for _, e := range info.embeds {
+			if c.refers(subst(e, args), in, depth+1) {
+				return true
+			}
+		}
+	}
+	return false
+}

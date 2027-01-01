@@ -131,11 +131,14 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.literal(x)
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
+			c.typeless(p)
 			t := c.value(p, nil)
 			if r, ok := t.(*Result); ok {
 				c.dropped(p, r)
 			} else if t == Void {
 				c.noValue(p)
+			} else {
+				c.shown(p, t)
 			}
 		}
 		for _, w := range x.Formats { // V only looks at a name, and goes without the rest
@@ -643,6 +646,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		return nil, nil
 	}
+	c.typeless(x.X)
 	name := Plain(x.Sel.Name)
 	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
 		m := &moduleRef{Key: c.pkg.Key}
@@ -1283,7 +1287,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 }
 
 func (c *checker) index(x *syntax.Index) Type {
+	asked := c.asked == x
 	c.typeArgs, c.recvArgs = x, nil
+	c.typeless(x.X)
 	xt := c.expr(x.X, nil)
 	fixed := c.recvArgs
 	c.typeArgs, c.recvArgs = nil, nil
@@ -1385,10 +1391,16 @@ func (c *checker) index(x *syntax.Index) Type {
 		}
 	case *Map:
 		key, elem = t.Key, t.Val
+		if isRange {
+			c.unindexed(x, xt, true)
+		} else if !asked {
+			c.looksUp(x, t)
+		}
 	case *Pointer:
 		elem = c.w.unaliased(c.pkg, t.Elem)
 		if isRange {
 			elem = nil
+			c.unindexed(x, xt, true)
 		}
 	case *Basic:
 		switch {
@@ -1400,6 +1412,8 @@ func (c *checker) index(x *syntax.Index) Type {
 			elem = nil
 			if t != Voidptr {
 				elem = U8
+			} else if !c.unit.File.Translated {
+				c.mistake(x, "index", "a `voidptr` cannot be indexed: V does not know how big its elements are")
 			}
 		case isNumber(t) || t == Bool:
 			c.errorf(x, "index", "`"+c.fmt(settle(xt))+"` cannot be indexed")
@@ -1418,22 +1432,37 @@ func (c *checker) index(x *syntax.Index) Type {
 				elem = f.Ret
 				if len(f.Params) == 1 {
 					key = f.Params[0].Type
+					c.indexesOwn(x, key, isRange)
 				}
 			}
+		} else {
+			c.unindexed(x, xt, isRange)
 		}
 	default:
 		key = nil
+		c.unindexed(x, xt, isRange)
 	}
-	if _, own := u.(*Named); !own && elem != nil && len(x.Args) > 1 {
+	_, own := u.(*Named)
+	if !own && elem != nil && len(x.Args) > 1 {
 		c.errorf(x.Args[1], "count", "expected 1 index, got "+strconv.Itoa(len(x.Args)))
 	}
 	for _, a := range x.Args {
+		if r, ok := a.(*syntax.Range); ok && isRange && key == Int && !own {
+			c.cut(x, r, u)
+			continue
+		}
 		at := c.gives(a, key)
 		if _, isMap := u.(*Map); isMap && !isRange {
-			c.assign(a, key, at, "key")
+			if c.under(at) == Rune && isNumber(c.under(key)) && c.under(key) != Rune {
+				c.mistake(a, "mismatch", "key: expected `"+c.fmt(key)+"`, not `rune`")
+			} else {
+				c.assign(a, key, at, "key")
+			}
 		} else if _, isBasic := key.(*Basic); isBasic && !isRange {
 			if _, wrapped := unwrap(at); wrapped {
 				c.unhandled(a, at)
+			} else if !own {
+				c.position(a, at, u, x.Gated, false, false)
 			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) {
 				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
 			}
@@ -1509,7 +1538,9 @@ func (c *checker) accessed(t Type, name string) (Type, bool) {
 
 func (c *checker) postfix(x *syntax.Postfix) Type {
 	told := c.told()
-	c.asked = bare(x.X)
+	if x.Op != syntax.Inc && x.Op != syntax.Dec {
+		c.asked = bare(x.X)
+	}
 	t := c.value(x.X, nil)
 	switch x.Op {
 	case syntax.Inc, syntax.Dec:
@@ -1677,8 +1708,10 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		last := x.Body.Stmts[len(x.Body.Stmts)-1]
 		// The block may also give another option, or an error to return.
 		value, _ := unwrap(bt)
-		if es, ok := last.(*syntax.ExprStmt); ok && value != Void && bt != None && bt != Nil && !c.isError(bt) && !c.assignable(inner, value) {
-			c.assign(es.X, inner, bt, "`or` value")
+		if es, ok := last.(*syntax.ExprStmt); ok && value != Void && bt != None && bt != Nil && !c.isError(bt) {
+			if !c.assignable(inner, value) || !c.converts(es.X, inner, value, "`or` value") {
+				c.assign(es.X, inner, bt, "`or` value")
+			}
 		}
 	}
 	return inner
@@ -1739,6 +1772,9 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 				c.made = generic.X
 			}
 			t = c.madeType(x.Type)
+			if id, ok := x.Type.(*syntax.Ident); ok && id.Name == "map" {
+				c.oldMap(x)
+			}
 		}
 		if sel, ok := x.Type.(*syntax.Selector); ok {
 			if n, ok := t.(*Named); ok {
@@ -1840,6 +1876,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 		}
 		return t
 	case *Array, *Fixed:
+		if l, ok := x.Type.(*syntax.ArrayType); ok {
+			c.madeList(x, l, t)
+		}
 		for _, f := range x.Fields {
 			var ft Type
 			if f.Name != nil {
@@ -1872,6 +1911,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 		}
 		return t
 	case *Map:
+		if x.Type != nil {
+			c.hashable(x.Type, t)
+		}
 		for _, f := range x.Fields {
 			c.value(f.X, u)
 		}
@@ -2147,6 +2189,10 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 	}
 	u := c.base(want)
 	elem := elemOf(u)
+	if len(x.Elems) == 0 && !x.Fixed && c.holdsNone(u) {
+		c.typeless(x)
+		return nil
+	}
 	if n, ok := u.(*Named); ok { // a sum type may hold an array
 		if o := c.w.decl(c.pkg, n); o != nil && o.Kind == SumObj {
 			for _, v := range c.w.info(o).variants {
@@ -2159,9 +2205,15 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 		}
 	}
+	if len(x.Elems) > 0 && isNone(x.Elems[0]) {
+		c.mistake(x.Elems[0], "no-type", "an array cannot begin with `none`: write its type, as in `?int(none)`")
+	}
 	wanted, slice := elem, false
 	var first Type
 	for i, e := range x.Elems {
+		if wanted == nil {
+			c.typeless(e)
+		}
 		t := c.value(e, elem)
 		if _, ok := e.(*syntax.Range); ok { // V says nothing of `[a..b]`, nor what it is
 			slice = true
@@ -2207,8 +2259,11 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
+		case c.alien(e, elem, t), c.lone(elem, t):
+			c.mistake(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
 		case isNumber(elem) && isFloat(t) && elem != F64 && (t != FloatLit || !isFloat(elem)):
 			elem = t
+		case isPointer(elem) && c.isInterface(deref(elem)) && c.assignable(deref(elem), t):
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			if c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
@@ -2262,18 +2317,27 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			m = nil
 		}
 	}
+	c.entries(x)
 	if x.Spread != nil {
-		if s, ok := c.base(c.gives(x.Spread, want)).(*Map); ok && m == nil {
+		spread := c.gives(x.Spread, want)
+		if s, ok := c.base(spread).(*Map); !ok {
+			if n := c.nature(spread); n != unclear || spread == IntLit {
+				c.mistake(x.Spread, "mismatch", "only a map can be spread in a map, not `"+c.fmt(settle(spread))+"`")
+			}
+		} else if m == nil {
 			key, val = s.Key, s.Val
 			m = s
 		}
 	}
 	for i := range x.Keys {
+		if val == nil && i == 0 {
+			c.typeless(x.Vals[i])
+		}
 		kt := c.value(x.Keys[i], key)
 		vt := c.value(x.Vals[i], val)
 		if m != nil && known(m) { // or else what is wanted depends on it
-			c.assign(x.Keys[i], key, kt, "key")
-			c.assign(x.Vals[i], val, vt, "value")
+			c.slot(x.Keys[i], key, kt, "key")
+			c.slot(x.Vals[i], val, vt, "value")
 			continue
 		}
 		kt, vt = c.entry(x.Keys[i], kt), c.entry(x.Vals[i], vt)
@@ -2281,10 +2345,10 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 			key, val = settle(kt), settle(vt)
 		} else if m == nil {
 			if c.isPlain(key) {
-				c.assign(x.Keys[i], key, kt, "key")
+				c.slot(x.Keys[i], key, kt, "key")
 			}
 			if c.isPlain(val) {
-				c.assign(x.Vals[i], val, vt, "value")
+				c.slot(x.Vals[i], val, vt, "value")
 			}
 		}
 	}
@@ -2294,7 +2358,11 @@ func (c *checker) mapLit(x *syntax.MapLit, want Type) Type {
 	if len(x.Keys) == 0 {
 		return nil
 	}
-	return &Map{key, val}
+	made := &Map{key, val}
+	if c.badKey(key) != nil {
+		c.hashable(x.Keys[0], made)
+	}
+	return made
 }
 
 // isPlain reports whether the first value of a map, of type t, tells what the others are.
@@ -2303,8 +2371,7 @@ func (c *checker) isPlain(t Type) bool {
 	case *Basic:
 		return u != Nil && u != None && u != Void && u != Voidptr
 	case *Named:
-		o := c.w.decl(c.pkg, u)
-		return o != nil && o.Kind != SumObj // V takes any number for one that holds some
+		return c.w.decl(c.pkg, u) != nil
 	}
 	return true
 }

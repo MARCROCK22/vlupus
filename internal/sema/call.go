@@ -569,7 +569,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if at == IntLit && pos <= len(f.Params) && !(obj != nil && obj.Pkg == c.w.Builtin && (obj.Name == "contains" || strings.HasSuffix(obj.Name, "index"))) {
 			c.inRange(a.X, pt, toPass)
 		}
-		c.argument(a, pt, at, name, p, pos)
+		c.unfilled(a.X, pt, "argument")
+		c.argument(a, pt, at, name, p, pos, pos > len(f.Params))
 	}
 	if counts && !spread && !doubt {
 		c.argCount(x, f, name, pos, options != nil && !filled)
@@ -674,7 +675,9 @@ func (c *checker) implement(param, t Type, m map[string]Type) {
 // anyArgument lists the functions of builtin that take a value of any type.
 var anyArgument = map[string]bool{"print": true, "println": true, "eprint": true, "eprintln": true, "panic": true, "copy": true}
 
-func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int) {
+// argument looks at a, of type at, given for the parameter p of the function called name. later
+// tells that it is one of the last values of a variadic function, which V converts more easily.
+func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, pos int, later bool) {
 	if r, ok := at.(*Result); ok && !c.assignable(pt, at) {
 		if c.lets(pt, r, "argument") {
 			c.dropped(a.X, r)
@@ -689,6 +692,16 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	}
 	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") {
 		c.misfit(a.X, pt, at, name, p, pos)
+		return
+	}
+	holds := pt
+	if name == "malloc" {
+		holds = Isize // whatever its declaration says
+	}
+	if !c.converts(a.X, pt, at, "argument") || known(p.Type) && !c.unit.File.Translated && !anyInt(name) && !later && c.mayLose(a.X, holds, at) {
+		if !c.unlimitedBody() {
+			c.misfit(a.X, pt, at, name, p, pos)
+		}
 		return
 	}
 	if p.Mut && !a.Mut {

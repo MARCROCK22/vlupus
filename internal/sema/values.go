@@ -320,7 +320,7 @@ func (c *checker) compare(x *syntax.Binary, lt, rt Type) {
 		return
 	}
 	a, b := c.natureOf(x.X, lt), c.natureOf(x.Y, rt)
-	if a == unclear || b == unclear || a != aStruct && c.defines(lt, x.Op) || b != aStruct && c.defines(rt, x.Op) {
+	if a == unclear || b == unclear || a != aStruct && c.compares(lt, x.Op) || b != aStruct && c.compares(rt, x.Op) {
 		return
 	}
 	equal := x.Op == syntax.Eq || x.Op == syntax.Ne
@@ -333,7 +333,7 @@ func (c *checker) compare(x *syntax.Binary, lt, rt Type) {
 			return
 		}
 	case a == aStruct && b == aStruct:
-		if identical(c.under(lt), c.under(rt)) || !c.defines(lt, x.Op) {
+		if identical(c.under(lt), c.under(rt)) || !c.compares(lt, x.Op) {
 			return
 		}
 	case a <= aChar && b <= aChar, a == aString && b == aString, a == aChan && b == aChan,
@@ -346,15 +346,19 @@ func (c *checker) compare(x *syntax.Binary, lt, rt Type) {
 	c.reject(x, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(rt))+"`")
 }
 
-// defines reports whether t has a method for the operator op, or for the one V gets it from.
-func (c *checker) defines(t Type, op syntax.Kind) bool {
-	name := op.String()
+// compares reports whether t has a method for the operator op, or for the one V gets it from.
+func (c *checker) compares(t Type, op syntax.Kind) bool {
 	switch op {
 	case syntax.Ne:
-		name = "=="
+		op = syntax.Eq
 	case syntax.Le, syntax.Gt, syntax.Ge:
-		name = "<"
+		op = syntax.Lt
 	}
+	return c.defines(t, op.String())
+}
+
+// defines reports whether t, or what it is an alias of, has a method for an operator.
+func (c *checker) defines(t Type, name string) bool {
 	n, ok := t.(*Named)
 	if !ok {
 		return false
@@ -513,7 +517,9 @@ func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
 	a, b := c.natureOf(x.X, t), c.nature(elem)
 	bad := false
 	switch {
-	case a == unclear || b == unclear || a == aSum || b == aSum || a == anInterface || b == anInterface:
+	case a == unclear || b == unclear || a == aSum || a == anInterface || b == anInterface:
+	case b == aSum:
+		bad = a <= aString && !c.assignable(elem, t)
 	case a == aNumber && b == aNumber:
 		decimal, decimals := isFloat(c.under(t)), isFloat(c.under(elem))
 		bad = decimal && !decimals && !isWrittenList(x.Y) || decimals && c.isWord(t)
@@ -736,7 +742,7 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 		op = syntax.OrOr
 	}
 	if n, ok := lt.(*Named); ok {
-		if (a != aStruct || c.isAlias(n)) && c.defines(n, op) || a >= aBool && a <= aString && identical(lt, rt) {
+		if (a != aStruct || c.isAlias(n)) && c.compares(n, op) || a >= aBool && a <= aString && identical(lt, rt) {
 			return // V lets the same alias be on both sides
 		}
 	}

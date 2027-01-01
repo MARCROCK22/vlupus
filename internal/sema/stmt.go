@@ -319,10 +319,11 @@ func (c *checker) fmt(t Type) string {
 // push checks `list << value`, where list has type lt.
 func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	want := arr.Elem
+	var own Type // of a list that is written here
 	if list, isList := x.Y.(*syntax.ArrayLit); isList {
 		one := false // the list is a single element
-		if t := c.typeQuietly(list); known(t) && known(arr.Elem) {
-			one = c.assignable(arr.Elem, t)
+		if own = c.typeQuietly(list); known(own) && known(arr.Elem) {
+			one = c.assignable(arr.Elem, own)
 		} else {
 			one = elemOf(c.under(arr.Elem)) != nil && nested(list) < c.levels(arr)
 		}
@@ -350,9 +351,6 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 		return
 	}
 	if !c.assignable(arr.Elem, rt) && !c.assignable(arr, rt) {
-		if f, isFixed := c.under(rt).(*Fixed); isFixed && c.assignable(arr.Elem, f.Elem) {
-			return
-		}
 		if _, isLit := x.Y.(*syntax.StructLit); !isLit {
 			if p, ok := c.under(arr.Elem).(*Pointer); ok && c.assignable(p.Elem, rt) {
 				return // V may have moved the variable to the heap
@@ -367,8 +365,17 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 				return
 			}
 		}
-		c.errorf(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
+	} else if c.unit.File.Translated {
+		return
+	} else if isTypeless(x.Y) {
+		if !known(own) || c.appends(arr.Elem, own) {
+			return
+		}
+		rt = own
+	} else if c.appends(arr.Elem, rt) {
+		return
 	}
+	c.mistake(x.Y, "mismatch", "cannot append `"+c.fmt(rt)+"` to `"+c.fmt(lt)+"`")
 }
 
 // locksItself reports whether x is a variable with a list of `shared` elements, which V locks to
@@ -527,6 +534,8 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
+			c.typeless(r)
+			c.without(r)
 			t := c.exprValued(r, nil)
 			c.notType(r, t)
 			c.lends(r, s.Vars[i].Mut)
@@ -963,6 +972,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
 			c.assigned = id
 		}
+		if ix, ok := l.(*syntax.Index); ok { // a map takes the key that is missing
+			c.asked = ix
+		}
 		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
 			c.target(l, s.Op)
@@ -979,7 +991,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		t := c.exprValued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
-			c.assign(s.Lhs[i], lts[i], et, "assignment")
+			if c.strays(lts[i], et) || !c.assignable(lts[i], et) { // V converts any number here
+				c.assign(s.Lhs[i], lts[i], et, "assignment")
+			}
 			if s.Op == syntax.Assign {
 				c.rewritten(s.Lhs[i], nil, et, s.End())
 			}
@@ -1006,6 +1020,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			continue
 		}
 		if blank {
+			c.typeless(r)
 			if t, ok := rt.(*Result); ok { // V lets it be
 				c.dropped(r, t)
 			}
@@ -1140,6 +1155,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			if i < len(tup.Elems) {
 				want = tup.Elems[i]
 			}
+			c.typeless(r)
 			t := c.value(r, want)
 			c.returned(r, ret)
 			if len(s.Results) == len(tup.Elems) {
@@ -1268,6 +1284,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		return
 	}
 	told := c.told()
+	c.typeless(s.X)
 	t := c.gives(s.X, nil)
 	failed = c.told() > told
 	var key, val Type // nil when it is not known what is iterated over
@@ -1329,6 +1346,13 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	value(val, byRef)
+	if r, ok := s.X.(*syntax.Range); ok && len(s.Vars) == 1 {
+		if _, ok := c.constInt(r.Lo); ok {
+			if o, _ := c.local(Plain(s.Vars[0].Name.Name)); o != nil {
+				o.count = true
+			}
+		}
+	}
 	_, ptr := c.under(val).(*Pointer)
 	if _, isMap := c.base(t).(*Map); isMap && byRef && !ptr && len(s.Vars) > 0 && !isOption(c.under(val)) {
 		v := s.Vars[len(s.Vars)-1]
@@ -2293,6 +2317,9 @@ func hasError(x syntax.Expr, t Type) bool {
 
 // guard types `a := x` in the condition of an if. It returns the type of x.
 func (c *checker) guard(g *syntax.Guard) Type {
+	if ix, ok := g.X.(*syntax.Index); ok {
+		c.asked = ix
+	}
 	t := c.gives(g.X, nil)
 	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
@@ -2849,7 +2876,8 @@ func (c *checker) isVariant(n *Named, v Type, done map[*Object]bool) bool {
 	args := typeArgs(o.TypeParams(), n.Args)
 	for _, x := range c.w.info(o).variants {
 		x = subst(x, args)
-		if x == nil || identical(x, v) || identical(deref(x), deref(v)) || identical(c.under(x), c.under(v)) {
+		if x == nil || identical(x, v) || identical(deref(x), deref(v)) || identical(c.under(x), c.under(v)) ||
+			(x == Usize || x == Uint) && (v == Usize || v == Uint) { // these are one for V
 			return true
 		}
 		if in, ok := elemOf(c.under(x)).(*Named); ok && in.Name == n.Name && in.Pkg == n.Pkg { // []Any for an Any

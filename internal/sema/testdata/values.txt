@@ -822,3 +822,688 @@ fn generic[T](x T, i int, s string, li []int) {
 fn main() {
 	generic(1, 1, 'a', [1])
 }
+-- texts.v --
+module main
+
+enum Color {
+	red
+	green
+}
+
+struct Point {
+	x int
+}
+
+struct Shown {
+	x int
+}
+
+fn (s Shown) str() string {
+	return 'shown'
+}
+
+fn formats(n int, f f64, s string, b bool, r rune, c char, u u8, p &Point, l []int, e Color) {
+	println('${n} ${n:5} ${n:05} ${n:-5} ${n:+d} ${n:x} ${n:08X} ${n:o} ${n:b} ${n:c}')
+	println('${n:.2f}') // ERROR only a decimal number has a precision, and this is `int`
+	println('${n:s}') // ERROR `s` is not how `int` is shown: use `d`
+	println('${n:e}') // ERROR `e` is not how `int` is shown: use `d`
+	println('${f} ${f:.2f} ${f:10.3f} ${f:-10.3e} ${f:g} ${f:G} ${f:08.2f}')
+	println('${f:d}') // ERROR `d` is not how `f64` is shown: use `e`
+	println('${f:x}') // ERROR `x` is not how `f64` is shown: use `e`
+	println('${f:s}') // ERROR `s` is not how `f64` is shown: use `e`
+	println('${s} ${s:10} ${s:-10} ${s:s} ${s:5s}')
+	println('${s:d}') // ERROR `d` is not how `string` is shown: use `s`
+	println('${s:.2f}') // ERROR only a decimal number has a precision, and this is `string`
+	println('${b} ${b:10}')
+	println('${r} ${r:c} ${u:c} ${u:02x}')
+	println('${c}') // ERROR a `char` cannot go in a string: convert it, as in `u8(c).ascii_str()`
+	println('${p:p} ${l} ${e}')
+	println('${n:q}') // ERROR `q` is not the letter of a format: use one such as `d`, `x`, `f`, `s` or `p`
+}
+
+fn main() {
+	formats(1, 1.5, 's', true, `r`, char(`c`), 2, &Point{}, [1], .red)
+	println('${Shown{}} ${Point{}}')
+	mut xs := ['a', 'b']
+	xs << 'c'
+}
+-- indexes.v --
+module main
+
+enum Level {
+	low
+	high
+}
+
+struct Point {
+	x int
+}
+
+struct Row {
+	cells []int
+}
+
+fn (r Row) [] (i int) int {
+	return r.cells[i]
+}
+
+struct Grid {
+mut:
+	cells []int
+}
+
+fn (g Grid) [] (i int) int {
+	return g.cells[i]
+}
+
+fn (mut g Grid) []= (i int, v int) {
+	g.cells[i] = v
+}
+
+fn what(n int, f f64, b bool, s string, l []int, x [3]int, p Point, e Level, cb fn () int, v voidptr) {
+	_ = n[0] // ERROR `int` cannot be indexed
+	_ = f[0] // ERROR `f64` cannot be indexed
+	_ = b[0] // ERROR `bool` cannot be indexed
+	_ = p[0] // ERROR `Point` cannot be indexed
+	_ = e[0] // ERROR `Level` cannot be indexed
+	_ = v[0] // ERROR a `voidptr` cannot be indexed: V does not know how big its elements are
+	_ = s[0]
+	_ = l[0]
+	_ = x[0]
+	_ = p[1..] // ERROR `Point` cannot be indexed
+	_ = n[..2] // ERROR `int` cannot be indexed
+	_ = cb()
+}
+
+fn where(s string, l []int, x [3]int, m map[string]int, i u8, j i64, f f64, r rune, e Level) {
+	_ = l[i] + l[j] + l[r]
+	_ = l[f] // ERROR an index must be an integer, not `f64`
+	_ = l['a'] // ERROR an index must be an integer, not `string`
+	_ = l[true] // ERROR an index must be an integer, not `bool`
+	_ = l[1.5] // ERROR an index must be an integer, not `f64`
+	_ = l[e]
+	_ = l[-1] // ERROR an index cannot be negative: `#[]` counts from the end
+	_ = l[1..'a'] // ERROR an index must be an integer, not `string`
+	_ = l[f..] // ERROR an index must be an integer, not `f64`
+	_ = l[-2..] // ERROR an index cannot be negative: `#[]` counts from the end
+	_ = l#[-2..]
+	_ = s[-1] // ERROR an index cannot be negative: `#[]` counts from the end
+	_ = s['a'] // ERROR an index must be an integer, not `string`
+	_ = s#[-3..-1]
+	_ = x[2]
+	_ = x[3] // ERROR this array has 3 elements, and the first one is at 0
+	_ = x[-1] // ERROR an index cannot be negative: `#[]` counts from the end
+	_ = x[1..3]
+	_ = x[1..4] // ERROR this array has 3 elements, and the first one is at 0
+	_ = m['a']
+	_ = m[1] // ERROR key: expected `string`, not `int`
+}
+
+fn own(r Row, mut g Grid) {
+	_ = r[0]
+	_ = r['a'] // ERROR an index must be an integer, not `string`
+	r[0] = 1 // ERROR `Row` has no method `[]=`, which writes to its elements // ERROR `r` is immutable: declare it with `mut` to assign to it
+	g[0] = 1
+}
+
+fn main() {
+	what(1, 1.5, true, 's', [1], [1, 2, 3]!, Point{}, .low, fn () int {
+		return 1
+	}, unsafe { nil })
+	where('s', [1], [1, 2, 3]!, {
+		'a': 1
+	}, 1, 2, 1.5, `r`, .high)
+	mut g := Grid{}
+	own(Row{}, mut g)
+}
+-- lists.v --
+module main
+
+struct Point {
+	x int
+}
+
+struct Other {
+	x int
+}
+
+interface Named {
+	name string
+}
+
+struct Cat {
+	name string
+}
+
+struct Dog {
+	name string
+}
+
+enum Color {
+	red
+	green
+}
+
+enum Level {
+	low
+	high
+}
+
+type Num = int | string
+
+const three = 3
+
+fn sizes(n int, f f64) {
+	_ = []int{len: n}
+	_ = []int{len: n, cap: 10}
+	_ = []int{len: -1} // ERROR the `len` of an array cannot be negative
+	_ = []int{cap: -5} // ERROR the `cap` of an array cannot be negative
+	_ = []int{len: 2, len: 3} // ERROR `len` is given twice
+	_ = []int{size: 2} // ERROR an array has no `size` to give, only `len`, `cap` and `init`
+	_ = []int{len: f} // ERROR the `len` of an array must be an integer, not `f64`
+	_ = []int{len: 'a'} // ERROR the `len` of an array must be an integer, not `string`
+	_ = [3]int{}
+	_ = [three]int{}
+	_ = [n]int{} // ERROR the size of the array must be a constant integer: `n` is a variable
+	_ = [-1]int{} // ERROR an array of a fixed size has one element at least, not -1
+	_ = []&Point{len: 2} // ERROR its elements would be references that point to nothing: give the first ones with `init:`, or write it in `unsafe`
+	_ = []&Point{}
+	_ = []&Point{len: 2, init: &Point{}}
+}
+
+fn elements(n int, s string, p Point, o Other, c Cat, d Dog) {
+	_ = [1, 2, 3]
+	_ = [1, 'a'] // ERROR this array holds `int`, not `string`
+	_ = ['a', 1] // ERROR this array holds `string`, not `int`
+	_ = ['a', s, 'c']
+	_ = [1.5, 2]
+	_ = [1, true] // ERROR this array holds `int`, not `bool`
+	_ = [p, p]
+	_ = [p, o] // ERROR this array holds `Point`, not `Other`
+	_ = [p, 1] // ERROR this array holds `Point`, not `int`
+	_ = [Color.red, .green]
+	_ = [Color.red, Level.low] // ERROR this array holds `Color`, not `Level`
+	_ = [[1], [2]]
+	_ = [[1], ['a']] // ERROR element: expected `int`, not `string`
+	_ = [n, s] // ERROR this array holds `int`, not `string`
+	_ = [Named(c), d]
+	_ = [Num(1), 's']
+	_ = [u8(1), 2, 3]
+	_ = [&p, &o] // ERROR this array holds `&Point`, not `&Other`
+	_ = ['a', `b`] // ERROR this array holds `string`, not `rune`
+}
+
+fn without() {
+	a := [] // ERROR nothing tells what `[]` holds: write its type, as in `[]int{}`
+	_ = a
+	b := []int{}
+	_ = b
+	for x in [] { // ERROR nothing tells what `[]` holds: write its type, as in `[]int{}`
+		_ = x
+	}
+	_ = [none] // ERROR an array cannot begin with `none`: write its type, as in `?int(none)`
+	_ = [[]int{}, []] // ERROR nothing tells what `[]` holds: write its type, as in `[]int{}`
+}
+
+fn fixed() {
+	mut a := [2]int{}
+	a = [1, 2]!
+	a = [1, 2] // ERROR assignment: expected `[2]int`, which is written with a `!` at the end: `[...]!`
+	a = [1, 2, 3]! // ERROR assignment: expected `[2]int`, not `[3]int`
+	_ = a
+}
+
+fn main() {
+	sizes(1, 1.5)
+	elements(1, 's', Point{}, Other{}, Cat{}, Dog{})
+	without()
+	fixed()
+}
+-- maps.v --
+module main
+
+struct Point {
+	x int
+}
+
+enum Color {
+	red
+	green
+}
+
+type Num = int | string
+type Ints = map[string]int
+
+struct Held {
+	good map[Color]int
+	bad  map[Point]int // ERROR `Point` cannot be the key of a map: only numbers, strings, enums and the like can
+	list map[string][]int
+	deep map[string]map[Point]int // ERROR `Point` cannot be the key of a map: only numbers, strings, enums and the like can
+	keys map[[]int]string // ERROR `[]int` cannot be the key of a map: only numbers, strings, enums and the like can
+	res  map[string]!int // ERROR a map cannot hold results: use `?int`
+}
+
+fn without() {
+	a := {} // ERROR nothing tells what `{}` holds: write its type, as in `map[string]int{}`
+	mut c := map[string]int{}
+	c = {}
+}
+
+fn literal(n int, s string, f f32, r rune) {
+	_ = {
+		'a': 1
+		'b': 2
+	}
+	_ = {
+		'a': 1
+		'a': 2 // ERROR the key `'a'` is twice in this map
+	}
+	_ = {
+		1:   'a'
+		0x1: 'b' // ERROR the key `0x1` is twice in this map
+	}
+	_ = {
+		'a': 1
+		'b': 'c' // ERROR value: expected `int`, not `string`
+	}
+	_ = {
+		'a': 1
+		2:   3 // ERROR key: expected `string`, not `int`
+	}
+	_ = {
+		'a': none // ERROR `none` does not tell what the map holds: write its type, as in `?int(none)`
+	}
+	_ = {
+		'a': 1
+		'b': `c` // ERROR value: expected `int`, not `rune`
+	}
+	_ = {
+		'a': n
+		'b': r
+	}
+	_ = {
+		'a': f
+		'b': 1
+	}
+	_ = map[string]f32{
+		'a': 1.5 // ERROR value: expected `f32`, not `f64`
+	}
+	_ = map[string]?int{
+		'a': 1 // ERROR value: expected `?int`, not `int`
+	}
+	_ = {
+		...[1] // ERROR only a map can be spread in a map, not `[]int`
+		'a': 2
+	}
+	_ = {
+		...{
+			'a': 1
+		}
+		'b': 2
+	}
+	_ = map[string]!int{} // ERROR a map cannot hold results: use `?int`
+	_ = map[Point]int{} // ERROR `Point` cannot be the key of a map: only numbers, strings, enums and the like can
+}
+
+fn keys(m map[string]int, n map[int]int, c map[Color]int, r rune) {
+	_ = m['a']
+	_ = m[1] // ERROR key: expected `string`, not `int`
+	_ = m[`a`] // ERROR key: expected `string`, not `rune`
+	_ = n[1]
+	_ = n[r] // ERROR key: expected `int`, not `rune`
+	_ = n['a'] // ERROR key: expected `int`, not `string`
+	_ = n[Color.red] // ERROR key: expected `int`, not `Color`
+	_ = c[.red]
+	_ = c[1] // ERROR key: expected `Color`, not `int`
+}
+
+fn missing(p map[string]&Point, f map[string]fn () int, s map[string]Num, n Ints) {
+	_ = p['a'] // ERROR a value for a key that is missing would point to nothing: say what to do then, as in `m[key] or { ... }`
+	_ = p['a'] or { &Point{} }
+	_ = unsafe { p['a'] }
+	if x := p['a'] {
+		_ = x
+	}
+	_ = f['a'] // ERROR there is no `fn () int` for a key that is missing: say what to do then, as in `m[key] or { ... }`
+	_ = s['a'] // ERROR there is no `Num` for a key that is missing: say what to do then, as in `m[key] or { ... }`
+	_ = n['a']
+}
+
+fn main() {
+	without()
+	literal(1, 's', 1.5, `r`)
+	keys({
+		'a': 1
+	}, {
+		1: 1
+	}, {
+		Color.red: 1
+	}, `r`)
+	missing({}, {}, {}, {})
+}
+-- strict.v --
+@[strict_map_index]
+module main
+
+fn main() {
+	mut m := {
+		'a': 1
+	}
+	_ = m['a'] // ERROR this file is `@[strict_map_index]`, and the key may be missing: say what to do then, as in `m[key] or { ... }`
+	_ = m['a'] or { 0 }
+	if x := m['a'] {
+		println(x)
+	}
+	m['b'] = 2
+	m['b'] += 2
+	m['b']++ // ERROR this file is `@[strict_map_index]`, and the key may be missing: say what to do then, as in `m[key] or { ... }`
+	_ = unsafe { m['a'] } // ERROR this file is `@[strict_map_index]`, and the key may be missing: say what to do then, as in `m[key] or { ... }`
+}
+-- sums.v --
+module main
+
+struct Point {
+	x int
+}
+
+type Num = int | f64 | string
+type Whole = i64 | string
+type Small = u8 | bool
+type Bare = string | Point
+type Deep = Num | bool
+
+struct Held {
+mut:
+	num   Num
+	whole Whole
+	bare  Bare
+}
+
+fn take_num(n Num) {}
+
+fn take_whole(n Whole) {}
+
+fn take_bare(n Bare) {}
+
+fn give(n u8) Whole {
+	return n
+}
+
+fn give_bare(n int) Bare {
+	return n // ERROR return value: expected `Bare`, not `int`
+}
+
+fn main() {
+	n := 3
+	f := 1.5
+	b := u8(1)
+	take_num(n)
+	take_num(b)
+	take_num(f)
+	take_num(true) // ERROR `take_num` expects `Num` for `n`, not `bool`
+	take_whole(n)
+	take_whole(f) // ERROR `take_whole` expects `Whole` for `n`, not `f64`
+	take_bare(n) // ERROR `take_bare` expects `Bare` for `n`, not `int`
+	take_bare(Point{})
+	mut h := Held{
+		num:   1
+		whole: 2
+		bare:  3 // ERROR field `bare`: expected `Bare`, not `int`
+	}
+	h.num = b
+	h.whole = n
+	h.whole = f // ERROR assignment: expected `Whole`, not `f64`
+	h.bare = n // ERROR assignment: expected `Bare`, not `int`
+	mut s := Small(true)
+	s = 1
+	mut d := Deep(true)
+	d = Num(1)
+	println(h)
+	println(s)
+	println(d)
+	println(give(b))
+	println(give_bare(n))
+}
+-- into.v --
+module main
+
+type Num = int
+type Dec = f64
+
+enum Color {
+	red
+	green
+}
+
+@[flag]
+enum Perm {
+	read
+	write
+}
+
+struct Held {
+mut:
+	u    u8
+	n    int
+	f    f32
+	d    f64
+	c    char
+	p    Perm
+	l    []u8
+	m    map[string]i64
+	s    string
+	a    [2]f64
+	dots []f64
+}
+
+struct Box[T] {
+mut:
+	x T
+}
+
+fn (mut b Box[T]) put(x T) {
+	b.x = x
+}
+
+fn (h Held) at(i u32) {}
+
+const few = 3
+const typed = int(3)
+const wide = u64(3)
+
+fn take_u8(n u8) {}
+
+fn take_int(n int) {}
+
+fn take_i64(n i64) {}
+
+fn take_f32(n f32) {}
+
+fn take_list(l []u8) {}
+
+fn take_many(n ...u8) {}
+
+fn take_maybe(n ?u8) {}
+
+fn take_chan(c chan u8) {}
+
+fn ints() (int, i64) {
+	return 1, 2
+}
+
+fn dec(n i64) f64 {
+	return n // ERROR return value: expected `f64`, not `i64`
+}
+
+fn dec_int(n int) f64 {
+	return n
+}
+
+fn bytes() []u8 {
+	return [u8(1)]
+}
+
+fn maybe() ?f32 {
+	return none
+}
+
+fn given(n int, b u8, w i64, u u32, f f64, h f32, r rune, c char, e Color, a Num, z usize) {
+	take_u8(b)
+	take_u8(r)
+	take_u8(1)
+	take_u8(few)
+	take_u8(typed)
+	take_u8(int(3))
+	take_u8(n) // ERROR `take_u8` expects `u8` for `n`, not `int`
+	take_u8(w) // ERROR `take_u8` expects `u8` for `n`, not `i64`
+	take_u8(c) // ERROR `take_u8` expects `u8` for `n`, not `char`
+	take_u8(e) // ERROR `take_u8` expects `u8` for `n`, not `Color`
+	take_u8(wide) // ERROR `take_u8` expects `u8` for `n`, not `u64`
+	take_u8(n & 0xff) // ERROR `take_u8` expects `u8` for `n`, not `int`
+	take_u8(b + 1)
+	take_int(b)
+	take_int(a)
+	take_int(w) // ERROR `take_int` expects `int` for `n`, not `i64`
+	take_int(u) // ERROR `take_int` expects `int` for `n`, not `u32`
+	take_int(f) // ERROR `take_int` expects `int` for `n`, not `f64`
+	take_i64(n)
+	take_i64(u)
+	take_i64(z) // ERROR `take_i64` expects `i64` for `n`, not `usize`
+	take_f32(n)
+	take_f32(h)
+	take_f32(f) // ERROR `take_f32` expects `f32` for `n`, not `f64`
+	take_f32(w) // ERROR `take_f32` expects `f32` for `n`, not `i64`
+	take_many(n) // ERROR `take_many` expects `u8` for `n`, not `int`
+	take_maybe(w)
+	take_maybe(e) // ERROR `take_maybe` expects `?u8` for `n`, not `Color`
+	Held{}.at(n) // ERROR `at` expects `u32` for `i`, not `int`
+	for i in 0 .. 10 {
+		take_u8(i)
+		Held{}.at(i)
+	}
+	for i in n .. 10 {
+		take_u8(i) // ERROR `take_u8` expects `u8` for `n`, not `int`
+	}
+	mut box := Box[int]{}
+	box.put(n)
+	box.put(w) // ERROR `box.put` expects `int` for `x`, not `i64`
+	l := [1, 2]
+	take_list(l) // ERROR `take_list` expects `[]u8` for `l`, not `[]int`
+	take_list([1, 2])
+	take_list([]u8{})
+	take_chan(chan int{}) // ERROR `take_chan` expects `chan u8` for `c`, not `chan int`
+}
+
+fn assigned(n int, b u8, w i64, f f64, r rune, e Color) {
+	mut h := Held{}
+	h.u = n
+	h.u = w
+	h.u = `a`
+	h.u = e // ERROR assignment: expected `u8`, not `Color`
+	h.n = .red
+	h.f = n // ERROR assignment: expected `f32`, not `int`
+	h.f = 1
+	h.f = few
+	h.f = f
+	h.d = n
+	h.d = w // ERROR assignment: expected `f64`, not `i64`
+	h.c = 1
+	h.c = b
+	h.c = n // ERROR assignment: expected `char`, not `int`
+	h.c = few // ERROR assignment: expected `char`, not `int`
+	h.p = n
+	h.p = f // ERROR assignment: expected `Perm`, not `f64`
+	h.l = [1, 2]
+	l := [1, 2]
+	h.l = l // ERROR assignment: expected `[]u8`, not `[]int`
+	h.l = l[..1] // ERROR assignment: expected `[]u8`, not `[]int`
+	h.a = [1, 2]!
+	a := [1, 2]!
+	h.a = a // ERROR assignment: expected `[2]f64`, not `[2]int`
+	h.dots = l // ERROR assignment: expected `[]f64`, not `[]int`
+	h.f, h.u = ints()
+	h.s, h.u = ints() // ERROR assignment: expected `string`, not `int`
+	m := {
+		'a': 1
+	}
+	h.m = m // ERROR assignment: expected `map[string]i64`, not `map[string]int`
+	h.m = {
+		'a': 1
+	}
+	h.d = maybe() or { n } // ERROR `or` value: expected `f32`, not `int`
+	h.f = maybe() or { 2 }
+}
+
+fn held(n int, w i64, a Num, d Dec, e Color, l []int) {
+	_ = Held{
+		u: n
+		n: w
+		f: n
+		d: w
+	}
+	_ = Held{
+		n: a
+		d: d
+	}
+	_ = Held{
+		u: a // ERROR field `u`: expected `u8`, not `Num`
+		f: d // ERROR field `f`: expected `f32`, not `Dec`
+	}
+	_ = Held{
+		n: e // ERROR field `n`: expected `int`, not `Color`
+		l: l // ERROR field `l`: expected `[]u8`, not `[]int`
+	}
+}
+
+fn pushed(n int, w i64, e Color, l []int, r rune) {
+	mut a := []u8{}
+	a << 1
+	a << n
+	a << w
+	a << `a`
+	a << e // ERROR cannot append `Color` to `[]u8`
+	a << l // ERROR cannot append `[]int` to `[]u8`
+	a << [1, 2] // ERROR cannot append `[]int` to `[]u8`
+	a << [u8(1), 2]
+	a << [u8(1), 2]! // ERROR cannot append `[2]u8` to `[]u8`
+	a << bytes()
+	mut b := []f64{}
+	b << n
+	b << l
+	b << [1, 2]
+	b << r // ERROR cannot append `rune` to `[]f64`
+	mut c := [`a`]
+	c << [`b`]
+	c << bytes() // ERROR cannot append `[]u8` to `[]rune`
+}
+
+fn any[T](x T, l []T) {
+	mut a := []u8{}
+	a << x
+	a << l
+	take_u8(x)
+}
+
+fn main() {
+	given(1, 2, 3, 4, 1.5, 2.5, `r`, char(`c`), .red, 5, 6)
+	assigned(1, 2, 3, 1.5, `r`, .red)
+	held(1, 2, 3, 1.5, .red, [1])
+	pushed(1, 2, .red, [1], `r`)
+	println(dec(1) + dec_int(2))
+}
+-- oldmaps.v --
+module main
+
+struct Held {
+	m map[string]int
+}
+
+fn main() {
+	a := map{} // ERROR write the type of the map, as in `map[string]int{}`
+	b := map[string]int{}
+	c := Held{
+		m: map{} // ERROR write the type of the map, as in `map[string]int{}` // ERROR field `m`: expected `map[string]int`, not `map`
+	}
+	println(b)
+	println(c)
+}

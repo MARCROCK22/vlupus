@@ -510,6 +510,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						c.typ(spec.Type)
 					}
 					if spec.Value != nil {
+						c.typeless(spec.Value)
 						if c.value(spec.Value, nil) == IntLit {
 							c.tooHigh(spec.Value)
 						}
@@ -528,6 +529,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						t = c.typ(spec.Type)
 					}
 					if spec.Value != nil {
+						if spec.Type == nil {
+							c.typeless(spec.Value)
+						}
 						c.value(spec.Value, t)
 					}
 				})
@@ -774,6 +778,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object) {
 		if i == 0 || f.Type != fields[i-1].Type { // not after the first of `a, b int`
 			defer c.attributes(f.Attrs)
 			t = c.typ(f.Type)
+			if len(objs) == 0 || objs[0].Owner == nil || objs[0].Owner.Kind != InterfaceObj {
+				c.hashable(f.Type, t)
+			}
 		}
 		if f.Name != nil {
 			for _, o := range objs {
