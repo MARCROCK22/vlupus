@@ -229,6 +229,13 @@
           "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:as|in|is)\\b"
         },
         {
+          "match": "(?<![\\w@]|[^.]\\.|^\\.)(bitsof)\\s*\\(\\s*([iu][1-9]\\d*)",
+          "captures": {
+            "1": { "name": "support.function.builtin.v" },
+            "2": { "name": "support.type.builtin.v" }
+          }
+        },
+        {
           "name": "support.function.builtin.v",
           "match": "(?<![\\w@]|[^.]\\.|^\\.)(?:dump|isreftype|sizeof|typeof|__offsetof|_likely_|_unlikely_)\\b"
         },
