@@ -1416,6 +1416,9 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			late = true
 			attrs = append(attrs, p.attrs()...)
 		}
+		if isInterface && len(attrs) > 0 {
+			p.memberAttrs(attrs)
+		}
 		if p.k() == RBrace || p.k() == EOF { // there is no field after them
 			return
 		}
@@ -1431,13 +1434,11 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 		t, n := p.tok(), p.peek(1)
 		named := t.Kind == Name || t.Kind.IsKeyword() && (t.Kind != KwFn || n.Kind != LParen) && (t.Kind != KwStruct || n.Kind != LBrace)
 		switch {
-		case isInterface && named && (n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && !isTypeName(p.text(t)) &&
-			(p.peek(2).Kind == Name || p.peek(2).Kind == Lifetime) && p.peek(3).Kind != Dot):
+		case isInterface && named && p.namesMethod():
 			m := &FnDecl{Attrs: attrs, Pub: true, Mut: mut, Name: p.ident()}
 			p.signature(m, true)
 			m.Sig = p.span(from)
-			m.Attrs = append(m.Attrs, p.attrsInline()...)
-			m.Span = p.span(from)
+			m.Span = m.Sig // the attributes that follow are of the next one
 			methods = append(methods, m)
 			return
 		case named && n.Kind == Comma && !n.NL && !isInterface: // a, b int
@@ -1548,6 +1549,30 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 	}
 	p.within(func() { p.list(RBrace, entry) })
 	return fields, methods
+}
+
+// namesMethod reports whether the word that comes next is a method of an interface.
+func (p *parser) namesMethod() bool {
+	t, n := p.tok(), p.peek(1)
+	return n.Kind == LParen || n.Kind == LBrack && n.Pos == t.End && !isTypeName(p.text(t)) &&
+		(p.peek(2).Kind == Name || p.peek(2).Kind == Lifetime) && p.peek(3).Kind != Dot
+}
+
+// memberAttrs looks at the attributes before what comes next in an interface: there is only
+// one, and only for the methods.
+func (p *parser) memberAttrs(attrs []*Attr) {
+	a := attrs[0]
+	if p.src[a.P] != '@' { // as they were written before, which is reported already
+		return
+	}
+	switch k := p.k(); {
+	case strings.Trim(a.Text(p.src), "@[] \t") != "unsafe":
+		p.errorAt(a.P, a.E, "the only attribute that the members of an interface can have is `@[unsafe]`")
+	case len(attrs) > 1:
+		p.errorAt(attrs[1].P, attrs[1].E, "a method of an interface has only the attribute `@[unsafe]`")
+	case k != Name && !k.IsKeyword() || !p.namesMethod():
+		p.errorAt(a.P, a.E, "`@[unsafe]` goes before a method: the other members of an interface do not have it")
+	}
 }
 
 // endsLine reports whether V ends the line after such a token.

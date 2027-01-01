@@ -88,6 +88,12 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 		return
 	}
 	src := c.unit.File.Src
+	if len(list) > 0 && on == "fn" && hasAttr(list, src, "if") { // V may leave the function out
+		return
+	}
+	if on == "field" && len(list) > 0 && strings.HasSuffix(strings.TrimRight(src[:list[0].P], " \t"), "}") {
+		return // V does not take what follows a value that ends like this for attributes of the field
+	}
 	twice := false // V does not look for others that there are not
 	var uses []*Object
 	var spelled []string
@@ -275,6 +281,10 @@ func (c *checker) placed(n syntax.Span, name, rest, on string, id *syntax.Ident,
 			if text = strings.TrimLeft(text, " \t"); text != "" && (isWord(text[0]) && !strings.HasPrefix(text, "r'") && !strings.HasPrefix(text, `r"`)) {
 				bad("what `deprecated` says is a string: `@[deprecated: 'use other() instead']`")
 			}
+		}
+	case "deprecated_after":
+		if !hasAttr(list, c.unit.File.Src, "deprecated") {
+			c.note(n, Warning, "attribute", "`deprecated_after` does nothing without `deprecated`")
 		}
 	case "export":
 		if on == "fn" && alone {

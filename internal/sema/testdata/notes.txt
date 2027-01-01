@@ -1,0 +1,797 @@
+-- uses/main.v --
+module main
+
+import dep // WARNING `dep` is deprecated: use plain
+import dep.sub // NOTICE `dep.sub` will be deprecated after 2999-01-01: use x
+import dep.gone // ERROR `dep.gone` is deprecated since 2020-01-01, and V does not take it any more: use x
+
+@[must_use]
+fn need() int {
+	return 1
+}
+
+@[must_use]
+fn fails() !int {
+	return 1
+}
+
+@[must_use]
+fn same[T](x T) T {
+	return x
+}
+
+struct Point {
+	x   int
+	old int @[deprecated] // V does not look at the fields of this module
+}
+
+@[must_use]
+fn (p Point) len() int {
+	return p.x
+}
+
+fn (p Point) dropped() int {
+	return p.x
+}
+
+@[deprecated]
+fn (p Point) old_len() int {
+	return p.x
+}
+
+@[deprecated]
+struct Old {
+	n int
+}
+
+@[deprecated: 'use `other`']
+fn old_fn() int {
+	return 1
+}
+
+@[deprecated]
+fn old_same[T](x T) {
+	println(x)
+}
+
+@[deprecated]
+const old_const = 1
+
+@[deprecated]
+enum Kind {
+	a
+	b
+}
+
+@[deprecated]
+type Alias = int
+
+fn take(f fn () int) {
+	f()
+}
+
+fn inside[T](x T) T {
+	need()
+	old_fn()
+	return x
+}
+
+fn last() int {
+	return need()
+}
+
+fn drops(ok bool) ! {
+	need() // WARNING the result of `need` has to be used: assign it to `_` to drop it
+	(need()) // WARNING the result of `need` has to be used: assign it to `_` to drop it
+	_ = need()
+	println(need())
+	fails() or {}
+	fails()!
+	fails() or { return }
+	same(1) // WARNING the result of `same` has to be used: assign it to `_` to drop it
+	same[int](1) // WARNING the result of `same[int]` has to be used: assign it to `_` to drop it
+	p := Point{}
+	p.len() // WARNING the result of `p.len` has to be used: assign it to `_` to drop it
+	p.dropped()
+	if ok {
+		need() // WARNING the result of `need` has to be used: assign it to `_` to drop it
+	}
+	x := if ok {
+		need()
+	} else {
+		2
+	}
+	y := match x {
+		1 { need() }
+		else { 3 }
+	}
+	match y {
+		1 { need() } // WARNING the result of `need` has to be used: assign it to `_` to drop it
+		else {}
+	}
+	for need() < 3 {
+		need()
+		break
+	}
+	unsafe { need() } // WARNING the result of `need` has to be used: assign it to `_` to drop it
+	z := unsafe { need() }
+	println(z)
+	defer {
+		need()
+	}
+	f := fn () int {
+		need()
+		return 1
+	}
+	f()
+	g := need
+	g()
+	dep.pub_need() // WARNING the result of `dep.pub_need` has to be used: assign it to `_` to drop it
+}
+
+fn uses() {
+	println(old_fn()) // WARNING `old_fn` is deprecated: use `other`
+	p := Point{
+		old: 2
+	}
+	println(p.old)
+	println(p.old_len()) // WARNING `old_len` is deprecated
+	old_same(1) // WARNING `old_same` is deprecated
+	old_same[int](1) // WARNING `old_same` is deprecated
+	take(old_fn)
+	f := old_fn
+	f()
+	println(old_const)
+	println(Kind.a)
+	println(Alias(1))
+	println(Old{}) // WARNING `Old` is deprecated
+	println(&Old{ n: 1 }) // WARNING `Old` is deprecated
+	println([]Old{})
+	println(dep.old_fn()) // WARNING `old_fn` is deprecated
+	println(dep.old_const) // WARNING `old_const` is deprecated
+	println(dep.old_a) // WARNING `old_a` is deprecated
+	println(dep.Old{}) // WARNING `Old` is deprecated
+	s := dep.St{
+		n:   1
+		old: 2 // WARNING `old` is deprecated: use n
+	}
+	println(s.old) // WARNING `old` is deprecated: use n
+	println('${s.old}') // WARNING `old` is deprecated: use n
+	s.old_m() // WARNING `old_m` is deprecated: no
+	l := [s]
+	println(l[0].old) // WARNING `old` is deprecated: use n
+	r := &s
+	println(r.old) // WARNING `old` is deprecated: use n
+	mut t := dep.St{}
+	t.old = 3 // WARNING `old` is deprecated: use n
+	println(t)
+	println(dep.Im{}.old)
+	println(dep.Gg[int]{}.old)
+	sub.hi()
+	gone.hi()
+}
+
+fn main() {
+	drops(true)!
+	uses()
+	println(inside(1) + last())
+}
+-- uses/dep/dep.v --
+@[deprecated: 'use plain']
+module dep
+
+@[must_use]
+pub fn pub_need() int {
+	return 1
+}
+
+@[deprecated]
+pub fn old_fn() int {
+	return 1
+}
+
+@[deprecated]
+pub const old_const = 1
+
+@[deprecated]
+pub const (
+	old_a = 1
+	old_b = 2
+)
+
+@[deprecated]
+pub struct Old {
+pub:
+	n int
+}
+
+pub struct St {
+pub mut:
+	n   int
+	old int @[deprecated: 'use n']
+}
+
+@[deprecated: 'no']
+pub fn (s St) old_m() {
+	println(s.old) // WARNING `old` is deprecated: use n
+	pub_need() // WARNING the result of `pub_need` has to be used: assign it to `_` to drop it
+}
+
+pub struct Im {
+	St
+}
+
+pub struct Gg[T] {
+pub:
+	old T @[deprecated]
+}
+-- uses/dep/sub/sub.v --
+@[deprecated: 'use x'; deprecated_after: '2999-01-01']
+module sub
+
+pub fn hi() {
+}
+-- uses/dep/gone/gone.v --
+@[deprecated: 'use x'; deprecated_after: '2020-01-01']
+module gone
+
+pub fn hi() {
+}
+-- dates/main.v --
+module main
+
+@[deprecated_after: '2020-01-01'] // WARNING `deprecated_after` does nothing without `deprecated`
+fn alone() {
+}
+
+@[deprecated]
+@[deprecated_after: '2999-01-01']
+fn later() {
+}
+
+@[deprecated: 'why'; deprecated_after: '2020-01-01']
+fn over() {
+}
+
+@[deprecated: 'x'; deprecated_after: 'nope']
+fn nothing() {
+}
+
+@[deprecated: 'x'; deprecated_after: '0']
+fn zero() {
+}
+
+@[deprecated: "it's \'a\' \"b\""]
+fn quotes() {
+}
+
+@[deprecated: r'a\b']
+fn raw() {
+}
+
+@[deprecated; must_use]
+fn both() int {
+	return 1
+}
+
+@[deprecated]
+fn C.old()
+
+fn main() {
+	alone()
+	later() // NOTICE `later` will be deprecated after 2999-01-01
+	over() // ERROR `over` is deprecated since 2020-01-01, and V does not take it any more: why
+	nothing()
+	zero() // ERROR `zero` is deprecated since 0, and V does not take it any more: x
+	quotes() // WARNING `quotes` is deprecated: it's 'a' "b"
+	raw() // WARNING `raw` is deprecated: a\b
+	both() // WARNING `both` is deprecated // WARNING the result of `both` has to be used: assign it to `_` to drop it
+	C.old()
+}
+-- fields/main.v --
+module main
+
+type Callback = fn (int) int
+
+type Number = int
+
+type Name = string
+
+struct Defaults {
+	a int     = 0 // WARNING `a` is `0` already without writing it
+	b int     = 0x0
+	c int     = -0
+	d u8      = 0 // WARNING `d` is `0` already without writing it
+	e f64     = 0
+	f Number  = 0 // WARNING `f` is `0` already without writing it
+	g string  = '' // WARNING `g` is `''` already without writing it
+	h string  = "" // WARNING `h` is `""` already without writing it
+	i string  = ' '
+	j Name    = '' // WARNING `j` is `''` already without writing it
+	k string  = r'' // WARNING `k` is `r''` already without writing it
+	l bool    = false // WARNING `l` is `false` already without writing it
+	m bool    = !true
+	n ?int    = none // WARNING `n` is `none` already without writing it
+	o ?int    = 0
+	p ?string = none // WARNING `p` is `none` already without writing it
+	q rune    = 0 // WARNING `q` is `0` already without writing it
+	r []int   = []
+	s char    = 0
+pub mut:
+	t int = 0 // WARNING `t` is `0` already without writing it
+}
+
+struct Generic[T] {
+	n int = 0 // WARNING `n` is `0` already without writing it
+	t T
+	f fn (T) int // WARNING calling `f` before it has a value crashes: make it `?fn`, or give it `@[required]` or a value
+}
+
+union Either {
+	a int = 0 // WARNING `a` is `0` already without writing it
+	b fn () // WARNING calling `b` before it has a value crashes: make it `?fn`, or give it `@[required]` or a value
+}
+
+struct Functions {
+	a fn () // WARNING calling `a` before it has a value crashes: make it `?fn`, or give it `@[required]` or a value
+	b fn (int) int // WARNING calling `b` before it has a value crashes: make it `?fn`, or give it `@[required]` or a value
+	c Callback // WARNING calling `c` before it has a value crashes: make it `?fn`, or give it `@[required]` or a value
+	d ?fn ()
+	e fn () @[required]
+	f fn () = unsafe { nil }
+	g []fn ()
+}
+
+@[attribute]
+struct Schema {
+	n int = 0
+	s string = ''
+}
+
+struct Old {
+	a usize // WARNING `usize` is deprecated: use `uint`
+	b []isize // WARNING `isize` is deprecated: use `int`
+	c map[string]usize // WARNING `usize` is deprecated: use `uint`
+	d fn (usize) isize = unsafe { nil } // WARNING `usize` is deprecated: use `uint` // WARNING `isize` is deprecated: use `int`
+}
+
+interface Named {
+	name string
+}
+
+struct Cat {
+	name string
+}
+
+struct Owner {
+	pet   Named
+	other ?Named
+	given Named  = Cat{}
+	same  &Named = unsafe { nil }
+	many  []Named
+}
+
+struct Strict {
+	pet Named @[required]
+}
+
+struct Inside {
+	Owner
+	n int
+}
+
+interface Petted {
+	pet Named
+}
+
+fn pets(p Petted) {
+	println(p.pet.name)
+}
+
+fn main() {
+	_ = Owner{} // NOTICE the interface `pet` of `Owner` has no value here, and using it crashes
+	_ = &Owner{} // NOTICE the interface `pet` of `Owner` has no value here, and using it crashes
+	_ = Owner{
+		pet: Cat{}
+	}
+	_ = []Owner{}
+	_ = Inside{}
+	pets(Owner{})
+	o := Owner{ // NOTICE the interface `pet` of `Owner` has no value here, and using it crashes
+		many: []
+	}
+	_ = Owner{
+		...o
+	}
+	_ = Strict{
+		pet: Cat{}
+	}
+	println(Defaults{})
+	_ = Generic[int]{}
+	_ = Either{}
+	_ = Functions{
+		e: fn () {}
+	}
+	_ = Schema{} // ERROR `Schema` only describes an attribute, as in `@[Schema]`: it has no values
+	_ = Old{}
+	x := usize(3) // WARNING `usize` is deprecated: use `uint`
+	println(x)
+}
+-- parameters/main.v --
+module main
+
+struct Cat {
+	n int
+}
+
+interface Runner {
+	run(x int) int
+}
+
+fn plain(a int) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn one(a int, b int) int { // NOTICE unused parameter `b`: call it `_` or `_b` if it has to be there
+	return a
+}
+
+pub fn open(a int) {
+}
+
+fn hidden(_a int, _ int) {
+}
+
+fn mutable(mut a Cat) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn changed(mut a Cat) {
+	a = Cat{}
+}
+
+fn field(n int) { // NOTICE unused parameter `n`: call it `_` or `_n` if it has to be there
+	c := Cat{
+		n: 1
+	}
+	println(c.n)
+}
+
+fn text(a int) string {
+	return '${a}'
+}
+
+fn no_text(a int) string { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+	return 'a ${1}'
+}
+
+fn captured(a int) {
+	f := fn [a] () int {
+		return a
+	}
+	println(f())
+}
+
+fn same_name(a int) {
+	f := fn (a int) int {
+		return a
+	}
+	println(f(1))
+}
+
+fn other_platform(a int) {
+	$if foo ? {
+		println(a)
+	}
+}
+
+fn generic[T](a T) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn by_type[T](a T) {
+	$if T is int {
+		println('int')
+	}
+}
+
+fn (c Cat) no_receiver() {
+}
+
+fn (c Cat) method(b int) { // NOTICE unused parameter `b`: call it `_` or `_b` if it has to be there
+}
+
+fn (c Cat) run(x int) int { // NOTICE unused parameter `x`: call it `_` or `_x` if it has to be there
+	return 1
+}
+
+fn Cat.new(x int) Cat { // NOTICE unused parameter `x`: call it `_` or `_x` if it has to be there
+	return Cat{}
+}
+
+fn callback(f fn (x int) int) { // NOTICE unused parameter `f`: call it `_` or `_f` if it has to be there
+}
+
+fn several(a ...int) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn comment(a int) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+	// a
+	/* a */
+}
+
+fn message(a int) {
+	assert true, 'a ${a}'
+}
+
+fn fails(a int) ! { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+	return error('a')
+}
+
+@[markused]
+fn kept(a int) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn as_value(a int, b int) int { // NOTICE unused parameter `b`: call it `_` or `_b` if it has to be there
+	return a
+}
+
+fn calls(f fn (int, int) int) int {
+	return f(1, 2)
+}
+
+fn value(a int) Cat {
+	return Cat{
+		n: a
+	}
+}
+
+fn main() {
+	println(calls(as_value))
+	r := Runner(Cat{})
+	println(r.run(1))
+	plain(1)
+	println(one(1, 2))
+	hidden(1, 2)
+	mut c := Cat{}
+	mutable(mut c)
+	changed(mut c)
+	field(1)
+	println(text(1) + no_text(1))
+	captured(1)
+	same_name(1)
+	other_platform(1)
+	generic(1)
+	by_type(1)
+	c.no_receiver()
+	c.method(1)
+	println(Cat.new(1))
+	callback(fn (x int) int {
+		return 1
+	})
+	several(1)
+	comment(1)
+	message(1)
+	fails(1) or {}
+	println(value(1))
+}
+-- hides/v.mod --
+Module {
+	name: 'hides'
+}
+-- hides/main.v --
+module main
+
+import mm
+
+const limit = 1
+const total = 2
+
+fn helper() int {
+	return 1
+}
+
+pub fn open_helper() int {
+	return 1
+}
+
+fn same[T](x T) T {
+	return x
+}
+
+fn parameter(limit int, helper int) int {
+	return limit + helper
+}
+
+fn variables() {
+	limit := 2 // WARNING `limit` is already the name of a constant
+	println(limit)
+	mut total := 1 // WARNING `total` is already the name of a constant
+	total++
+	println(total)
+	helper := 1 // NOTICE `helper` is already the name of a function, which cannot be called where this variable is
+	println(helper)
+	mut open_helper := 2 // NOTICE `open_helper` is already the name of a function, which cannot be called where this variable is
+	open_helper++
+	println(open_helper)
+	println := 1 // NOTICE `println` is already the name of a function, which cannot be called where this variable is
+	_ = println
+	same := 1 // NOTICE `same` is already the name of a function, which cannot be called where this variable is
+	_ = same
+	mm := 1 // ERROR `mm` is already the name of a module that is imported
+	_ = mm
+	inside := mm
+	_ = inside
+}
+
+fn several() {
+	a, helper := 1, 2 // NOTICE `helper` is already the name of a function, which cannot be called where this variable is
+	println(a + helper)
+	if limit := maybe() {
+		println(limit)
+	}
+	f := fn () {
+		helper := 1 // NOTICE `helper` is already the name of a function, which cannot be called where this variable is
+		println(helper)
+	}
+	f()
+}
+
+fn generic[T](x T) {
+	helper := x
+	println(helper)
+	limit := 1
+	println(limit)
+}
+
+fn maybe() ?int {
+	return 1
+}
+
+fn main() {
+	variables()
+	several()
+	generic(1)
+	println(parameter(1, 2) + helper() + open_helper() + same(limit) + total)
+	mm.hi()
+	mm.list(1)
+}
+-- hides/mm/mm.v --
+module mm
+
+pub const limit = 1
+
+pub fn hi() {
+	mm := 1 // ERROR `mm` is the name of this module: use another one
+	println(mm)
+	limit := 1 // WARNING `limit` is already the name of a constant
+	println(limit)
+	total := 1
+	println(total)
+	x, mm := 1, 2 // ERROR `mm` is already defined, use `=` to assign to it // ERROR `mm` is the name of this module: use another one
+	println(x + mm)
+}
+
+pub fn list(mm int) { // ERROR `mm` is the name of this module: use another one
+	println(mm)
+}
+
+pub struct Mm {
+	mm int
+}
+-- unused/main.v --
+module main
+
+const used = 1
+const never = 2 // NOTICE unused constant `never`
+const _hidden = 3
+pub const open = 4
+const (
+	first  = 1
+	second = 2 // NOTICE unused constant `second`
+)
+const in_text = 5
+
+// documented is not used because of this.
+fn documented() { // NOTICE unused function `documented`
+}
+
+// V knows that nothing gets to this one.
+fn by_unused() {
+}
+
+fn caller() { // NOTICE unused function `caller`
+	by_unused()
+}
+
+pub fn open_fn() {
+}
+
+fn generic[T](x T) T { // NOTICE unused function `generic`
+	return x
+}
+
+fn other_platform() {
+}
+
+@[if debug]
+fn when_debug() { // NOTICE unused function `when_debug`
+}
+
+@[inline]
+fn inlined() { // NOTICE unused function `inlined`
+}
+
+fn C.foo()
+
+struct Cat {
+	n int = first
+}
+
+fn (c Cat) method() {
+}
+
+fn Cat.new() {
+}
+
+fn as_value() {
+}
+
+fn testing() { // NOTICE unused function `testing`
+}
+
+fn init() {
+}
+
+fn main() {
+	println(used)
+	println('${in_text}')
+	$if foo ? {
+		other_platform()
+	}
+	f := as_value
+	f()
+	println(Cat{})
+}
+-- library/lib.v --
+module library
+
+const never = 1 // NOTICE unused constant `never`
+const by_other = 1
+
+fn nothing() { // NOTICE unused function `nothing`
+}
+
+fn other_only() {
+}
+
+@[export: 'exported']
+fn exported() {
+}
+
+@[markused]
+fn kept() {
+}
+
+pub fn open() {
+}
+-- library/other.v --
+module library
+
+fn from_other() { // NOTICE unused function `from_other`
+	other_only()
+	println(by_other)
+}
+-- tests/x_test.v --
+const limit = 1
+const never = 1
+
+fn helper() {
+}
+
+fn never_called(a int) { // NOTICE unused parameter `a`: call it `_` or `_a` if it has to be there
+}
+
+fn test_a() {
+	helper := 1
+	println(helper)
+	limit := 1 // WARNING `limit` is already the name of a constant
+	println(limit)
+}

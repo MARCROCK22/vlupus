@@ -708,6 +708,8 @@ func diagnostic(f *cache.File, d sema.Diag) lsp.Diagnostic {
 	out := lsp.Diagnostic{Range: rangeOf(f, d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vlupus", Message: d.Msg}
 	if strings.HasPrefix(d.Code, "unused") {
 		out.Tags = []int{1} // shown faded
+	} else if d.Code == "deprecated" {
+		out.Tags = []int{2} // and this with a line through it
 	}
 	return out
 }

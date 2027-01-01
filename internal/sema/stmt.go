@@ -32,7 +32,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Bare() { // a, b or i++, j++
 			for _, x := range s.Results {
 				told := c.told()
-				if t := c.expr(x, nil); c.told() == told {
+				if t := c.expr(x, nil); !c.failed(told) {
 					c.idle(x, t)
 				}
 			}
@@ -248,7 +248,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
-	} else if c.told() == told {
+	} else if !c.failed(told) {
 		c.idle(x, t)
 	}
 }
@@ -579,7 +579,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.errorf(at, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 		c.doubt = doubt
 	}
-	failed := c.told() > told // that the variable is not used may follow from it
+	failed := c.failed(told) // that the variable is not used may follow from it
 	c.defining = defining
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
@@ -592,6 +592,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
 		c.nameOf(v.Name)
+		if len(s.Rhs) == len(s.Vars) && !c.receiving {
+			c.hidesDeclared(v.Name)
+		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
 		if len(s.Rhs) == len(s.Vars) {
@@ -1265,7 +1268,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	}
 	told := c.told()
 	t := c.gives(s.X, nil)
-	failed = c.told() > told
+	failed = c.failed(told)
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
 	if _, isRange := s.X.(*syntax.Range); isRange {
@@ -2341,7 +2344,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 func (c *checker) condition(x syntax.Expr, where string) {
 	told := c.told()
 	t := c.gives(x, Bool)
-	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
+	if c.failed(told) && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
 	if b, ok := c.under(t).(*Basic); ok && b != Bool && b != Void && b != Nil {
@@ -2548,7 +2551,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if complete {
 			c.exhaustive(x, subject, seen, tested, valued)
 		}
-		if len(x.Branches) == 0 && c.told() == told {
+		if len(x.Branches) == 0 && !c.failed(told) {
 			c.errorf(syntax.Span{P: x.P, E: x.P + int32(len("match"))}, "exhaustive", "this match has no branches")
 		}
 	}

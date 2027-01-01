@@ -139,7 +139,7 @@ func (s *Snapshot) OpenFiles() []*File {
 // Alike reports whether all that is known about a file is the same as in another
 // snapshot.
 func (s *Snapshot) Alike(o *Snapshot, path string) bool {
-	return o != nil && s.state == o.state && s.edited[path] == o.edited[path]
+	return o != nil && s.state == o.state && s.edited[path] == o.edited[path] && s.sameUnused(o, path)
 }
 
 // Holds reports whether a file is as this snapshot has it in f.
@@ -333,15 +333,15 @@ func (s *Snapshot) Problems(path string) []sema.Diag {
 	if in == nil || in.World.Builtin.Lookup("string") == nil {
 		return nil
 	}
-	f := s.edited[path]
-	if f == nil {
-		return in.Diags()
+	out := s.unused(path, in)
+	if f := s.edited[path]; f != nil {
+		in.Problems(f.checked(in), func(u *sema.Unit, d sema.Diag) {
+			d.Span, _ = f.here(u, d.Span)
+			out = append(out, d)
+		})
+	} else {
+		in.Problems(nil, func(_ *sema.Unit, d sema.Diag) { out = append(out, d) })
 	}
-	var out []sema.Diag
-	in.Problems(f.checked(in), func(u *sema.Unit, d sema.Diag) {
-		d.Span, _ = f.here(u, d.Span)
-		out = append(out, d)
-	})
 	slices.SortStableFunc(out, func(a, b sema.Diag) int { return int(a.Span.P - b.Span.P) })
 	return out
 }

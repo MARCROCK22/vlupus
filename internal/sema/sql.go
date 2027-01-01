@@ -98,7 +98,7 @@ func (c *checker) wrong(f func()) (first Diag) {
 	c.mute--
 	f()
 	c.mute++
-	if c.told() > told {
+	if c.failed(told) {
 		first = c.info.diags[told]
 		c.info.diags = c.info.diags[:told]
 	}
@@ -404,7 +404,7 @@ func (c *checker) compared(block *sqlBlock, b *syntax.Binary, tables []Type, dyn
 	c.ident(id)
 	c.mute++
 	c.info.uses = c.info.uses[:uses] // it was read already
-	if c.told() > told {
+	if c.failed(told) {
 		left := src[b.X.Pos():b.X.End()] // in name == name V only looks for the variable
 		if !c.lacks(table, Plain(id.Name)) && left[strings.LastIndexByte(left, '.')+1:] != id.Name {
 			c.info.diags[told].Msg = "V does not compare a column with another one, as `" + id.Name + "`"

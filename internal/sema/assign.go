@@ -72,7 +72,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return true // that of a `mut` parameter is a pointer to a pointer
 	}
 	if f, both := c.under(from).(*Pointer); both && !c.isPtr(p.Elem) && !c.isPtr(f.Elem) && !c.refers(p, f) {
-		return c.unsafe > 0 && what == "assignment" && isNumber(c.under(p.Elem)) && isNumber(c.under(f.Elem))
+		return false
 	}
 	elem := deref(p)
 	if inner, wrapped := unwrap(elem); wrapped {

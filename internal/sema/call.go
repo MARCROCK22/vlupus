@@ -338,6 +338,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if obj.HasAttr("noreturn") || obj.Pkg == c.w.Builtin && (obj.Name == "panic" || obj.Name == "exit") {
 			c.ends = x
 		}
+		c.oldCall(x, obj)
 		if obj.Unsure { // another declaration may be the one in use
 			defer c.namesOnly()()
 			if f.Ret == Void {
@@ -939,7 +940,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	told := c.told()
 	at := c.value(arg, w)
-	if len(c.tparams) == 0 && c.told() == told {
+	if len(c.tparams) == 0 && !c.failed(told) {
 		gives := at
 		if f, ok := at.(*Fn); ok && isLambda {
 			gives = f.Ret

@@ -193,6 +193,9 @@ func (c *checker) refers(a, b *Pointer) bool {
 	if c.isPtr(a.Elem) != c.isPtr(b.Elem) {
 		return c.assignableDepth(a.Elem, b.Elem, 1)
 	}
+	if to, from := c.under(a.Elem), c.under(b.Elem); c.unsafe > 0 && isNumber(to) && isNumber(from) && (isFloat(to) || !isFloat(from)) {
+		return true // it reads the bytes of one as the other
+	}
 	return c.held(a.Elem, b.Elem, byRef) || byteLike(c.under(a.Elem)) && byteLike(c.under(b.Elem))
 }
 

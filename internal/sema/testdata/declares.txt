@@ -5682,3 +5682,136 @@ b() c() } // ERROR each method of an interface goes in its own line: V takes `c`
 fn main() {
 
 }
+
+-- text_as_interface.v --
+interface LongText {
+	len int
+}
+
+interface LongTextToo {
+	len i64
+}
+
+interface NoText {
+	nope int
+}
+
+interface RawText {
+	str &u8
+}
+
+interface TrimmedText {
+	len int
+	trim_space() string
+}
+
+fn long_text() LongText {
+	return 'a'
+}
+
+fn takes_text(s LongText) {
+}
+
+fn texts() {
+	println(LongText('test').len)
+	_ = LongTextToo('a')
+	_ = NoText('a') // ERROR `string` does not implement `NoText`: it has no field `nope`
+	_ = RawText('a')
+	_ = TrimmedText('a')
+	_ = LongText({
+		'a': 1
+	})
+	_ = LongText(1) // ERROR `int` does not implement `LongText`
+	takes_text('a')
+	mut s := LongText('a')
+	s = 'b'
+	println(s)
+	println(long_text())
+}
+
+-- unsafe_references.v --
+fn takes_wide(p &u64) u64 {
+	return unsafe { *p }
+}
+
+fn takes_real(p &f64) f64 {
+	return unsafe { *p }
+}
+
+fn wide_references() {
+	small := u8(1)
+	unsafe {
+		println(takes_wide(&small))
+		println(takes_real(&small))
+	}
+	println(unsafe { takes_wide(&small) })
+	println(takes_wide(&small)) // ERROR `takes_wide` expects `&u64` for `p`, not `&u8`
+	mut p := &u64(unsafe { nil })
+	p = &small // ERROR assignment: expected `&u64`, not `&u8` // ERROR `small` is immutable: declare it with `mut` to have a `mut` reference to it
+	println(p)
+}
+
+-- attributes_left_out.v --
+struct KeptAttributes {
+	a int = 1 @[what1] // ERROR unknown attribute `what1`: a struct with `@[attribute]` declares one
+	b int @[what2] // ERROR unknown attribute `what2`: a struct with `@[attribute]` declares one
+	f fn () int = fn () int {
+		return 1
+	} @[what3]
+	g []int = [1] @[what4] // ERROR unknown attribute `what4`: a struct with `@[attribute]` declares one
+}
+
+@[if debug]
+@[what5]
+fn left_out() {
+}
+
+@[if debug; what6]
+fn left_out_too() {
+}
+
+@[if linux]
+fn left_out_below() {
+}
+
+@[what8] // ERROR unknown attribute `what8`: a struct with `@[attribute]` declares one
+fn not_left_out() {
+}
+
+-- interface_attributes.v --
+interface Unsafes {
+	n int
+	@[unsafe]
+	first()
+	second() int @[unsafe]
+	third()
+	m ?int @[unsafe]
+	fourth() !
+}
+
+struct Safe {
+	n int
+	m ?int
+}
+
+fn (s Safe) first() {
+}
+
+fn (s Safe) second() int {
+	return 1
+}
+
+fn (s Safe) third() {
+}
+
+fn (s Safe) fourth() ! {
+}
+
+fn unsafes(u Unsafes) {
+	println(u.n)
+	println(u.second())
+}
+
+fn use_unsafes() {
+	unsafes(Safe{})
+}

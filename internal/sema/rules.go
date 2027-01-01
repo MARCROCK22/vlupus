@@ -106,6 +106,7 @@ func (c *checker) nameOf(id *syntax.Ident) {
 		return
 	}
 	c.notImported(id)
+	c.ownModule(id)
 	c.notReserved(id)
 	c.lower(id, "variable")
 }
@@ -229,6 +230,7 @@ func (c *checker) paramRules(own *syntax.Param, list []*syntax.Param, literal bo
 		seen[name] = true
 		c.notImported(p.Name)
 		if !literal {
+			c.ownModule(p.Name)
 			c.notReserved(p.Name)
 		}
 	}

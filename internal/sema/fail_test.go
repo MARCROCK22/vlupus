@@ -21,6 +21,7 @@ func (broken) Package(key string) *sema.Package {
 func (broken) Resolve(*sema.Unit, string) string { return "m" }
 func (broken) Exists(*sema.Unit, string) bool    { return true }
 func (broken) Hidden(string) *sema.Package       { return nil }
+func (broken) Top(*sema.Unit) bool               { return false }
 
 // TestFailure makes sure that nothing is said of a file when checking a part of it failed,
 // whoever was checking it: the import that it uses would seem not to be used.

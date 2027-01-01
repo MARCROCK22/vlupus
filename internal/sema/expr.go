@@ -487,6 +487,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		own = c.lookupQuiet(name) != nil
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
+		c.oldInteger(x, b)
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -813,6 +814,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if m.Obj.Kind == FieldObj {
 				if !call { // V lets anybody call a function that is private in a field
 					c.checkField(x.Sel, xt, m.Obj)
+					c.oldField(x.Sel, xt, m.Obj)
 				}
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj && !c.w.promotes(c.pkg, xt) {
 				c.checkPub(x.Sel, m.Obj)
@@ -1307,6 +1309,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 		// naming a private type or function is fine, making or calling one is not
 		c.checkPub(x.Sel, o)
 	}
+	if o.Kind == ConstObj || o.Kind == FnObj && x != c.callee {
+		c.outdated(x.Sel, o)
+	}
 	t := c.w.typeOf(o, c.busy)
 	if o.Kind.IsType() {
 		return &typeValue{t}
@@ -1625,7 +1630,7 @@ func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 // of a call, as another one may be meant. An element of a list is still that for V, unless a
 // name is not known.
 func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
-	if c.told() == told {
+	if !c.failed(told) {
 		return t
 	}
 	_, isIndex := bare(x).(*syntax.Index)
@@ -1660,7 +1665,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			}
 			c.errorf(syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or", "this `or` is never used: the call returns "+what+", not an option or a result")
 		}
-		if c.told() > told && c.fn != nil { // V does not look at the block
+		if c.failed(told) && c.fn != nil { // V does not look at the block
 			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
 			c.fn.lost = true
 		}
@@ -1686,7 +1691,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		}
 	}
 	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, wanted) })
-	if c.told() > told {
+	if c.failed(told) {
 		return nil // V does not know what it gives either
 	}
 	switch y := x.X.(type) {
@@ -1828,7 +1833,7 @@ func (c *checker) integer(x syntax.Expr, t Type, what string) {
 	}
 	if _, wrapped := unwrap(t); wrapped {
 		told := c.told()
-		if c.mustUnwrap(x, t); c.told() > told {
+		if c.mustUnwrap(x, t); c.failed(told) {
 			return
 		}
 	}
@@ -1943,6 +1948,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				c.cannotMake(x, t, o)
 			}
 			params := o.TypeParams()
+			if len(params) == 0 && x.Type != nil {
+				c.outdated(x.Type, o)
+				c.emptyInterfaces(x, o, want)
+			}
 			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
 				c.structFields(x, u, o, nil)
 				return t
@@ -2187,6 +2196,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *O
 		c.useMember(f.Name, &m)
 		if m.Obj != nil {
 			c.checkField(f.Name, n, m.Obj)
+			c.oldField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
 		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")

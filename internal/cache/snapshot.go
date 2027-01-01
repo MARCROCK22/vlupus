@@ -806,6 +806,12 @@ func (v view) Exists(u *sema.Unit, path string) bool {
 	return (&project.Resolver{Config: cfg, FS: v.s}).Exists(dir, path)
 }
 
+// Top implements sema.Loader.
+func (v view) Top(u *sema.Unit) bool {
+	dir := filepath.Dir(u.Path)
+	return project.Top(v.s, dir) || filepath.Dir(dir) == filepath.Join(v.s.Config.VRoot, "vlib")
+}
+
 // hiddenSuffix marks the keys of the packages that Hidden returns.
 const hiddenSuffix = "\x00hidden"
 

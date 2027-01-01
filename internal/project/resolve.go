@@ -269,6 +269,16 @@ func Root(fs FS, dir string) string {
 	}
 }
 
+// Top reports whether dir is right inside the folder where the modules of its v.mod are.
+func Top(fs FS, dir string) bool {
+	root := Root(fs, dir)
+	if root == "" || root == dir {
+		return false
+	}
+	m, _ := readManifest(fs, root)
+	return m.sourceRoot(fs, root) == filepath.Dir(dir)
+}
+
 // Resolver finds the directories of imported modules.
 type Resolver struct {
 	Config
@@ -399,8 +409,11 @@ func (r *Resolver) probe(base, mod string) string {
 // Head is what the beginning of a source says of its module.
 type Head struct {
 	Module string // the name in the module clause, "" if there is none
-	Gone   bool   // V refuses to import it: the day of its deprecated_after has come
+	Gone   bool   // V refuses to import it: see Patience
 }
+
+// Patience is how many days V only warns about what has a deprecated_after, from that day on.
+const Patience = 180
 
 // ReadHead reads the module clause of a source, which is on the first line that begins like one,
 // and its attributes.
@@ -426,7 +439,7 @@ func gone(before string) bool {
 				deprecated = true
 			case "deprecated_after":
 				day := strings.Trim(value, ` '"`)
-				over = day != "" && day <= time.Now().Format(time.DateOnly)
+				over = day != "" && day <= time.Now().AddDate(0, 0, -Patience).Format(time.DateOnly)
 			}
 		}
 	}

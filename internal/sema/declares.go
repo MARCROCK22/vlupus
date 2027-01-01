@@ -598,7 +598,7 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			if f, _ := want.Type.(*Fn); from == nil && want.Name == "str" && f != nil && len(f.Params) == 0 && f.Ret == String && p.printable(t) {
 				continue
 			}
-			if _, f := c.find(t, want.Name, want.Method); f == unsure || f == present && !want.Method && isContainer(c.under(t)) {
+			if _, f := c.find(t, want.Name, want.Method); f == unsure || f == present && !want.Method && (isContainer(c.under(t)) || c.under(t) == String) {
 				continue
 			}
 			if want.Method {
