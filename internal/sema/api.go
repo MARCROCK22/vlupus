@@ -16,9 +16,15 @@ func (p *Package) SameModule(q *Package) bool {
 	return p.Dir == q.Dir && (p.Name == q.Name || p.every || q.every)
 }
 
+// shares reports whether the code of u, which is of pkg, and o are of one module. A package for every platform
+// also has the files of the folder that are of another one.
+func (u *Unit) shares(pkg *Package, o *Object) bool {
+	return pkg.SameModule(o.Pkg) && (o.Unit == nil || pkg.Name == o.Pkg.Name || u.Module == o.Unit.Module)
+}
+
 // Sees reports whether the code of a file can use o, a member of the values of type t.
 func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
-	if o.Pub || o.Lang != "" || o.Pkg == nil || pkg.SameModule(o.Pkg) {
+	if o.Pub || o.Lang != "" || o.Pkg == nil || u.shares(pkg, o) {
 		return true
 	}
 	if o.Kind != FieldObj {
@@ -40,7 +46,7 @@ func (u *Unit) Sees(w *World, pkg *Package, t Type, o *Object) bool {
 // not take there the private fields that it lets read through an alias, nor those of the structs
 // of C that builtin declares.
 func (u *Unit) Sets(w *World, pkg *Package, t Type, o *Object) bool {
-	if o.Kind == FieldObj && !o.Pub && o.Pkg != nil && !pkg.SameModule(o.Pkg) &&
+	if o.Kind == FieldObj && !o.Pub && o.Pkg != nil && !u.shares(pkg, o) &&
 		(o.Owner == nil || o.Owner.Kind == StructObj && (o.Owner.Lang == "" || o.Pkg == w.Builtin)) {
 		return false
 	}
