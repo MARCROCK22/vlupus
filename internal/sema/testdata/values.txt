@@ -2146,7 +2146,7 @@ fn slide(n i8, m i16, o Tiny, p ?u8) {}
 
 fn spread(all ...u8) {}
 
-fn letters(a rune, b usize, c isize) {} // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int`
+fn letters(a rune, b usize, c isize) {} // WARNING `usize` is deprecated: use `uint` // WARNING `isize` is deprecated: use `int`
 
 fn park(e Extras) {}
 
@@ -2215,10 +2215,10 @@ fn gears_of[T](x T) Gear {
 	return unsafe { Gear(7) }
 }
 
-fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int` // WARNING `usize` is an old name: use `uint` // WARNING `usize` is an old name: use `uint`
-	d := usize(1) // WARNING `usize` is an old name: use `uint`
+fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is deprecated: use `uint` // WARNING `isize` is deprecated: use `int` // WARNING `usize` is deprecated: use `uint` // WARNING `usize` is deprecated: use `uint`
+	d := usize(1) // WARNING `usize` is deprecated: use `uint`
 	e := unsafe { &usize(c) }
-	f := map[string]usize{} // WARNING `usize` is an old name: use `uint`
+	f := map[string]usize{} // WARNING `usize` is deprecated: use `uint`
 	println('${b}${e}${f}')
 	return a + d
 }

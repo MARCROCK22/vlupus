@@ -1449,7 +1449,7 @@ fn failed() IError {
 fn main() {
 	mut shape := Shape(Square{})
 	still := Shape(Square{})
-	if shape is Square { // ERROR `shape` can change, so this has to be `mut shape is Square`
+	if shape is Square { // ERROR `shape` can change, so the test has to say it: `mut shape is Square`
 		println(shape.side)
 	}
 	if mut shape is Square {
@@ -1458,15 +1458,15 @@ fn main() {
 	if shape !is Square {
 		println('no')
 	}
-	if shape !is Square { // ERROR `shape` can change, so this has to be `mut shape !is Square`
+	if shape !is Square { // ERROR `shape` can change, so the test has to say it: `mut shape !is Square`
 		println('no')
 	} else {
 		println(shape.side)
 	}
-	if shape is Square && shape.side == 1 { // ERROR `shape` can change, so this has to be `mut shape is Square`
+	if shape is Square && shape.side == 1 { // ERROR `shape` can change, so the test has to say it: `mut shape is Square`
 		println('one')
 	}
-	if shape !is Square || shape.side == 1 { // ERROR `shape` can change, so this has to be `mut shape !is Square`
+	if shape !is Square || shape.side == 1 { // ERROR `shape` can change, so the test has to say it: `mut shape !is Square`
 		println('one')
 	}
 	if still is Square {
@@ -1477,7 +1477,7 @@ fn main() {
 	if err is none {
 		println(square)
 	}
-	for shape is Square { // ERROR `shape` can change, so this has to be `mut shape is Square`
+	for shape is Square { // ERROR `shape` can change, so the test has to say it: `mut shape is Square`
 		break
 	}
 }

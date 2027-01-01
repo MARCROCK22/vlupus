@@ -157,7 +157,7 @@ func (c *checker) oldInteger(n *syntax.Ident, b *Basic) {
 			return
 		}
 	}
-	c.note(n, Warning, "deprecated", "`"+n.Name+"` is the old name of a type: use `"+now+"`")
+	c.note(n, Warning, "deprecated", "`"+n.Name+"` is deprecated: use `"+now+"`")
 }
 
 // mustUse reports the statement x if it drops the result of a function that asks to use it.

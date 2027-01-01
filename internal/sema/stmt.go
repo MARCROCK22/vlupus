@@ -1107,7 +1107,6 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		rt := c.valued(r, lt)
 		c.elseless(r)
 		if _, isType := rt.(*typeValue); isType {
-			c.withoutBody(r)
 			rt = nil
 		}
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {

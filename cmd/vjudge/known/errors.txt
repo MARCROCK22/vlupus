@@ -32,3 +32,6 @@
 ^false: .*\tvlib/v/checker/tests/module_name_as_value\.vv:(9|10):	V says it once for the file, and vlupus wherever the module is used as a value
 ^false: .*\tvlib/v/checker/tests/void_option_err\.vv:6:	V says it only of the type, and not of the use of what has no value
 ^false: .*\tvlib/v/parser/tests/sql_undefined_variables_in_complex_exprs\.vv:12:	v -check takes `_` for a database, and C has no variable with that name
+^false: unused-function: .*\tvlib/v/checker/tests/modules/\S+/main\.v:	V does not say what nobody uses in a program that has an error
+^false: deprecated: .*\tvlib/x/templating/dtm/dynamic_template_manager\.v:290:	V says it once for the type, where the module declares the function that gives it
+^false: hides: .*\tvlib/v/compiler_tests/testdata/meta/runtime_local_shadow\.vv:6:	V stops at the `$comptime` that cannot be computed

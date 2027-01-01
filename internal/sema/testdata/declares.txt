@@ -5714,7 +5714,7 @@ fn texts() {
 	_ = LongText({
 		'a': 1
 	})
-	_ = LongText(1) // ERROR `int` does not implement `LongText`
+	_ = LongText(1) // ERROR `int` does not implement `LongText`: it has no field `len`
 	takes_text('a')
 	mut s := LongText('a')
 	s = 'b'
