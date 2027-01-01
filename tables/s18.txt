@@ -1,0 +1,208 @@
+@@fn main() { mut a := 0; a, a = 1, 2; println(a) }
+@@fn main() { myVar := 1; println(myVar) }
+@@fn main() { a := 1; a + 1 }
+@@fn main() { x := 1; if x == x { println('a') } }
+@@fn unused() {}⏎fn main() {}
+@@fn main() { [1, 2] = [3, 4] }
+@@fn main() { a := u8(300); println(a) }
+@@fn main() { a := i8(-129); println(a) }
+@@fn main() { mut n := u8(1); n += 256; println(n) }
+@@fn main() { mut n := u8(1); n += -1; println(n) }
+@@fn f() u8 { return 300 }⏎fn main() { println(f()) }
+@@struct S { a u8 = 300 }⏎fn main() { println(S{}) }
+@@fn main() { println(1 << 64) }
+@@fn main() { a := u8(1); println(a << 9) }
+@@fn main() { println(10 / 0) }
+@@fn main() { println(5.5 % 2.0) }
+@@fn main() { x := max_i64 + 1; println(x) }
+@@fn main() { a := 1; mut b := f32(2); b = a; println(b) }
+@@fn main() { a := isize(1); println(a) }
+@@fn main() { println(true < false) }
+@@fn main() { a := 31732946804115296442105984367; println(a) }
+@@fn main() { mut s := 'hola'; s[0] = `H`; println(s) }
+@@fn main() { s := 'a'; println('${s:x}') }
+@@fn main() { n := 5; println('${n:+x}') }
+@@fn main() { n := 5.5; println('${n:d}') }
+@@fn main() { n := 5; println('${n:.2d}') }
+@@fn main() { n := 5; println('${n:q}') }
+@@fn main() { a := 'a' 'b'; println(a) }
+@@fn main() { a := string(1); println(a) }
+@@fn main() { a := [1, 2]; println(a[-1]) }
+@@fn main() { mut a := [1, 2]; a.len = 3; println(a) }
+@@fn main() { mut a := [1, 2]!; a << 3; println(a) }
+@@fn main() { a := [1, 2]!; println(a[5]) }
+@@fn main() { a := [1, 2]; mut b := a; b << 3; println(b) }
+@@struct P { x int }⏎fn main() { a := []&P{len: 3}; println(a.len) }
+@@fn main() { a := [0]int{}; println(a) }
+@@fn main() { n := 3; a := [n]int{}; println(a) }
+@@fn main() { a := [1]; println(a == 1) }
+@@struct P { x int }⏎fn main() { m := map[P]int{}; println(m.len) }
+@@fn main() { m := {'a': 1, 'a': 2}; println(m) }
+@@fn main() { m := {}; println(m) }
+@@@[strict_map_index]⏎module main⏎fn main() { m := {'a': 'x'}; println(m['b']) }
+@@import os⏎import os⏎fn main() { println(os.args) }
+@@import math { pi }⏎fn main() { println(pi) }
+@@fn f() {}⏎import os⏎fn main() { println(os.args); f() }
+@@import os as os⏎fn main() { println(os.args) }
+@@import time⏎fn (t time.Time) century() int { return 1 }⏎fn main() {}
+@@pub fn init() {}⏎fn main() {}
+@@fn main() { const a = 1; println(a) }
+@@fn main() { a := if true { 1 } else { 'x' }; println(a) }
+@@fn main() { a := 1; match a { 3...1 { println('r') } else {} } }
+@@fn main() { a := 1; match a { else { println('e') } 1 { println('r') } } }
+@@fn main() { t := 1; if t is int { println('x') } }
+@@fn main() { println(1 in 2) }
+@@struct P { x int }⏎fn main() { p := P{1}; for i in p { println(i) } }
+@@fn main() { for i in 1.5 .. 3 { println(i) } }
+@@fn main() { goto x⏎x:⏎println('a') }
+@@fn f() int { return 1; println('a') }⏎fn main() { println(f()) }
+@@fn main() { a := 1; p := &a; println(p[0]) }
+@@struct P { x int }⏎fn main() { p := &P(nil); println(p) }
+@@struct P { x int }⏎fn f(p &P) {}⏎fn main() { f(0) }
+@@struct P { x int }⏎fn f() &P { return unsafe { nil } }⏎fn main() { println(f()) }
+@@struct N { a &N }⏎fn main() { n := N{}; println(n) }
+@@fn main() { m := {'a': 1}; p := &m['a']; println(p) }
+@@@[unsafe]⏎fn r() {}⏎fn main() { r() }
+@@union U { a u32 b f32 }⏎fn main() { u := U{a: 1}; println(u.b) }
+@@union U { a u32 b f32 }⏎fn main() { u := U{a: 1, b: 2}; println(unsafe { u.b }) }
+@@fn f() int { mut static x := 1; x++; return x }⏎fn main() { println(f()) }
+@@fn main() { p := unsafe { malloc(2) }; free(p) }
+@@struct P { x int x string }⏎fn main() { println(P{}) }
+@@struct P { p P }⏎fn main() { println('a') }
+@@struct point { x int }⏎fn main() { println('a') }
+@@struct P { x int }⏎fn (p P) str() string { return p.str() }⏎fn main() { println(P{1}) }
+@@struct P { x int }⏎fn (p P) str() int { return 1 }⏎fn main() { println(P{1}) }
+@@struct P { x int }⏎struct Q { y string }⏎fn main() { q := Q{'a'}; p := P{...q}; println(p) }
+@@struct P { x int }⏎fn main() { println(P{1} == 1) }
+@@@[inventado]⏎struct P { x int }⏎fn main() { println(P{}) }
+@@type Iaa = int⏎struct Paa { Iaa }⏎fn main() { println(Paa{}) }
+@@interface Iaa { a() }⏎struct Paa implements Iaa { x int }⏎fn main() { println(Paa{}) }
+@@fn f(a []int) { println(a) }⏎fn main() { mut a := [1]; f(mut a); println(a) }
+@@fn f(mut a int) { a++ }⏎fn main() { mut a := 1; f(mut a); println(a) }
+@@fn main() { f := |x| x + 1; println(f(1)) }
+@@fn main() { a := 1; f := fn [a, a] () int { return a }; println(f()) }
+@@fn main() { a := 1; f := fn [a] () int { return 1 }; println(f()) }
+@@fn f(a int, a int) int { return a }⏎fn main() { println(f(1, 2)) }
+@@fn main(a int) {}
+@@@[noreturn]⏎fn f() { println('a') }⏎fn main() { f() }
+@@@[must_use]⏎fn f() int { return 1 }⏎fn main() { f() }
+@@@[deprecated]⏎fn f() {}⏎fn main() { f() }
+@@const a = b⏎const b = a⏎fn main() { println(a) }
+@@const Abc = 1⏎fn main() { println(Abc) }
+@@__global g = 1⏎fn main() { println(g) }
+@@@[has_globals]⏎module main⏎__global devices = 1⏎fn main() { devices := 2; println(devices) }
+@@enum Caa { r r }⏎fn main() { println(Caa.r) }
+@@enum Caa { r = 1 g = 1 }⏎fn main() { println(Caa.r) }
+@@enum Caa { r = 'a' }⏎fn main() { println(Caa.r) }
+@@enum Caa as u8 { r = 300 }⏎fn main() { println(Caa.r) }
+@@enum Caa { r g }⏎fn main() { println(Caa.r + Caa.g) }
+@@enum Caa { r g }⏎fn main() { println(Caa.r == 1) }
+@@enum Caa { r g }⏎enum Daa { r g }⏎fn main() { println(Caa.r == Daa.r) }
+@@enum Caa {}⏎fn main() {}
+@@enum Caa { Red }⏎fn main() { println(Caa.Red) }
+@@fn f() !int { return none }⏎fn main() { println(f()!) }
+@@fn f() ?int { return error('x') }⏎fn main() { println(f()?) }
+@@fn main() { a := ?int(1); println(a.value) }
+@@fn f() ?int { return none }⏎fn main() { println(f()? == none) }
+@@fn f[T]() T { return T{} }⏎fn main() { f() }
+@@fn f[T](a T) T { return a }⏎fn main() { println(f[int, string](1)) }
+@@fn f[T](a T, b T) T { return a }⏎fn main() { println(f(1, 'a')) }
+@@fn f(a T) T { return a }⏎fn main() { println(f(1)) }
+@@fn f[T](a T) string { return a.name }⏎fn main() { println(f(1)) }
+@@struct B[T] { v T }⏎fn (b B) get() int { return 1 }⏎fn main() { println(B[int]{1}.get()) }
+@@fn main() { a := 1; spawn a }
+@@fn main() { a := 1; println(<-a) }
+@@fn main() { c := chan int{cap: 'a'}; println(c.len) }
+@@fn main() { c := chan int{cap: -1}; println(c.len) }
+@@fn main() { c := chan int{len: 1}; println(c.cap) }
+@@struct C { mut: v int }⏎fn main() { shared c := C{}; c.v = 1 }
+@@struct C { mut: v int }⏎fn main() { shared c := C{}; rlock c { c.v = 1 } }
+@@fn main() { mut a := [1]; lock a { a << 1 } }
+@@fn main() { c := chan int{cap: 1}; c <- 1; assert <-c == 1 }
+@@fn f() {}⏎fn main() { dump(f()) }
+@@struct P { x int }⏎fn main() { println(__offsetof(P, y)) }
+@@struct V { x int }⏎fn (a V) + (b int) V { return a }⏎fn main() {}
+@@struct V { x int }⏎fn (a V) < (b V) int { return 1 }⏎fn main() {}
+@@enum Caa { r }⏎fn (a Caa) + (b Caa) Caa { return a }⏎fn main() {}
+@@fn main() { $if nope { println('a') } }
+@@fn main() { value := 7; println($comptime(value + 1)) }
+@@fn d(n int) int { return 10 / n }⏎const invalid = $d(0)⏎fn main() { println(invalid) }
+@@fn main() { $compile_error('no') }
+@@$if linux { $compile_error('no') }⏎fn main() {}
+@@fn main() { a := $tmpl('nope.txt'); println(a) }
+@@fn main() { println($env(1)) }
+@@fn main() { println($d('a')) }
+@@fn main() { println(@NOPE) }
+@@fn f[T]() { $if T is Nope { println('a') } }⏎fn main() { f[int]() }
+@@const a = $nope(1)⏎fn main() { println(a) }
+@@@[if trace ?]⏎fn f() int { return 1 }⏎fn main() { println(f()) }
+@@fn main() { C.nope(1) }
+@@fn main() { a := C.nope{}; println(a) }
+@@fn main() { a := 1; if (a == 1) { println('a') } }
+@@fn main() { a := true ? 1 : 2; println(a) }
+@@fn main() { while true { } }
+@@fn main() { mut a := 1; ++a; println(a) }
+@@fn main() { mut a := 1; a &&= 2; println(a) }
+@@fn main() { println(~1.5) }
+@@interface Saa { speak() string }⏎fn main() { s := Saa{}; println(s) }
+@@type Taa = int | string⏎fn main() { t := Taa(true); println(t) }
+@@type Taa = int | int⏎fn main() {}
+@@struct Naa { t Taa }⏎type Taa = int | Naa⏎fn main() {}
+@@struct Aaa { x int }⏎struct Baa { y int }⏎type Taa = Aaa | Baa⏎fn main() { t := Taa(Aaa{1}); println(t.x) }
+@@type Eaa = Lit(int) | Void⏎fn main() { e := Eaa.Void(1); println(e) }
+@@struct Pt { x int }⏎fn main() { println(Pt(1)) }
+@@struct Pt { x int }⏎struct Qt { y string }⏎fn main() { println(Qt(Pt{1})) }
+@@fn main() { println(bool(1)) }
+@@fn main() { a := 1; println(a as string) }
+@@interface Sp { speak() string }⏎struct Dg { x int }⏎struct Ct { x int }⏎fn (c Ct) speak() string { return 'a' }⏎fn main() { s := Sp(Ct{1}); println(s as Dg) }
+@@interface Sp { speak() string }⏎struct Dg { x int }⏎struct Ct { x int }⏎fn (c Ct) speak() string { return 'a' }⏎fn main() { s := Sp(Ct{1}); if s is Dg { println('x') } }
+@@fn main() { if true { println('a') } }
+@@fn main() { match true { true { println('a') } false { println('b') } } }
+@@fn main() { a := true; b := false; println(a && b || a) }
+@@fn main() { a := 1; println(a == none) }
+@@fn main() { a := []; println(a) }
+@@fn foo() {}⏎fn main() { foo(); foo := 1; println(foo) }
+@@import os⏎fn main() { println(os.args); os := 1; println(os) }
+@@fn main() { string := 1; println(string) }
+@@import os⏎fn f(os int) int { return os }⏎fn main() { println(f(1)); println(os.args) }
+@@fn main() { panic('a'); println('b') }
+@@fn main() { for { break; println('b') } }
+@@fn main() { for i in 0 .. 3 { println(i); continue; println('b') } }
+@@fn main() { mut a := 1; a = 2 }
+@@fn init() int { return 1 }⏎fn main() {}
+@@fn main() int { return 1 }
+@@fn (a int) doble() int { return a * 2 }⏎fn main() { println(2.doble()) }
+@@fn (a []int) doble() int { return 2 }⏎fn main() { println([1].doble()) }
+@@fn f() (int, int) { return 1, 2 }⏎fn main() { a := f(); println(a) }
+@@fn main() { println(_) }
+@@fn f() int { return 1 }⏎fn main() { f() = 2 }
+@@fn f() int { return 1 }⏎fn main() { a := spawn f(); println(a + 1) }
+@@enum Pm { r w }⏎fn main() { p := Pm.r | Pm.w; println(p) }
+@@enum Pm { r w }⏎fn main() { println(Pm(1)) }
+@@enum Pm { r w }⏎fn main() { println(unsafe { Pm(7) }) }
+@@@[params]⏎struct Op { x int @[required] }⏎fn f(o Op) int { return o.x }⏎fn main() { println(f()) }
+@@struct Pt { x int @[nope] }⏎fn main() { println(Pt{}) }
+@@type Al = Be⏎type Be = Al⏎fn main() {}
+@@fn f[T](a int) int { return a }⏎fn main() { println(f(1)) }
+@@struct Pr[A, B] { a A b B }⏎fn main() { p := Pr[int]{a: 1}; println(p) }
+@@struct Pt { x int }⏎fn suma[T](a T, b T) T { return a + b }⏎fn main() { println(suma(Pt{1}, Pt{2})) }
+@@fn main() { println(1.5 << 2) }
+@@struct Pt { x int }⏎fn main() { println(1 in [Pt{1}]) }
+@@fn main() { a := 1; $if a == 1 { println('a') } }
+@@fn main() { shared a := [1]; lock { println(a) } }
+@@fn main() { shared a := [1]; println(a) }
+@@fn main() { a := 1; select { b := <-a { println(b) } } }
+@@fn main() { a := 1; b := &a; println(b == 1) }
+@@fn main() { mut a := 1; mut b := &a; *b = 2; println(a) }
+@@struct Pt { x int }⏎fn (p Pt) f() int { return 1 }⏎fn main() { p := Pt{1}; println(p.f + 1) }
+@@fn myFunc() {}⏎fn main() { myFunc() }
+@@struct Pt { myField int }⏎fn main() { println(Pt{}) }
+@@fn _f() {}⏎fn main() { _f() }
+@@interface Sp { a() a() }⏎fn main() {}
+@@interface Sp { a() }⏎struct Pt { mut: x int }⏎fn (mut p Pt) a() { p.x++ }⏎fn f(s Sp) {}⏎fn main() { f(Pt{}) }
+@@fn f(a bool) int { return if a { 1 } else { 'x' } }⏎fn main() { println(f(true)) }
+@@fn main() { a := 1; b := match a { 1 { 'x' } else { 2 } }; println(b) }
+@@fn main() { a := 1; b := match a { 1 { } else { 2 } }; println(b) }
+@@fn main() { a := 1; b := if a == 1 { } else { 2 }; println(b) }
+@@struct Pt { x int }⏎fn main() { p := Pt{...1}; println(p) }
+@@module Nope⏎fn main() {}

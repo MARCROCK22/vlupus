@@ -20,8 +20,8 @@ import (
 )
 
 // V leaves out a block of sql that it does not understand and says nothing, but its C has no
-// query then. vlupus has to warn about these, and never about one that V writes. The queries
-// are good ones with some of their words changed.
+// query then. vlupus has to report these, and none that V writes, if it does not say that they always
+// fail. The queries are good ones with some of their words changed.
 func init() {
 	tracks["sql-dropped"] = func(c *corpus, r *report) error {
 		const programs, each = 1600, 60 // in all the parts
@@ -220,7 +220,7 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 	}
 	in := s.Check(path)
 	f := s.File(path)
-	wrong, warned := map[int]string{}, map[int]string{}
+	wrong, left, fails := map[int]string{}, map[int]string{}, map[int]string{}
 	for _, e := range f.Unit().File.Errors() {
 		if e.Msg != "" { // V does not go on
 			line, _ := f.Lines().Position(int(e.Pos))
@@ -229,10 +229,14 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 	}
 	for _, d := range in.Diags() {
 		line, _ := f.Lines().Position(d.Span.Pos())
-		if i := int(line) + 1 - first; d.Severity == sema.Error {
+		switch i := int(line) + 1 - first; {
+		case d.Severity != sema.Error || strings.HasPrefix(d.Msg, "V does not read `"):
+		case strings.Contains(d.Msg, "V leaves out ") || strings.Contains(d.Msg, "V may leave out "):
+			left[i] = d.Msg
+		case strings.Contains(d.Msg, "always fails"):
+			fails[i] = d.Msg
+		default:
 			wrong[i] = d.Msg
-		} else if d.Code == "sql" && !strings.HasPrefix(d.Msg, "V does not read") {
-			warned[i] = d.Msg
 		}
 	}
 	full := map[int]bool{} // what V reads in another way
@@ -249,29 +253,31 @@ func judgeDropped(r *report, s *cache.Snapshot, v compiler, dir string, list []s
 		at := fmt.Sprintf("%s:%d:1", filepath.Base(dir), i)
 		if why := refused[i]; why != "" {
 			switch {
-			case wrong[i] != "":
+			case wrong[i] != "" || fails[i] != "":
 				r.ok("queries that both refuse", 1)
-			case warned[i] != "":
-				r.tell("queries that V refuses and vlupus warns about", 1)
-				r.miss("V refuses it, and there is a warning: "+general(why), at, "%s: %s", q, warned[i])
+			case left[i] != "":
+				r.miss("V refuses it, and vlupus says that it leaves it out: "+general(why), at, "%s: %s", q, left[i])
 			default:
 				r.miss("V refuses it: "+general(why), at, "%s", q)
 			}
 			continue
 		}
 		body := bodyInC(text, fmt.Sprintf("q%d", i))
+		written := writtenIn.MatchString(body)
 		switch {
 		case body == "":
 			r.bad("a function that is not in the C", at, "%s", q)
 		case wrong[i] != "":
 			r.bad("an error where V has none: "+general(wrong[i]), at, "%s", q)
-		case writtenIn.MatchString(body) && warned[i] != "":
-			r.bad("a warning about a query that V writes", at, "%s: %s", q, warned[i])
-		case writtenIn.MatchString(body):
+		case written && left[i] != "":
+			r.bad("a query that V writes, and vlupus says that it leaves it out", at, "%s: %s", q, left[i])
+		case written && fails[i] != "":
+			r.tell("queries that V writes and that always fail", 1)
+		case written:
 			r.ok("queries that V writes", 1)
-		case full[i] && warned[i] == "":
+		case full[i] && left[i] == "":
 			r.skip("queries that V leaves out, with something of a full query", 1)
-		case warned[i] == "":
+		case left[i] == "":
 			r.bad("nothing about a query that V leaves out", at, "%s", q)
 		default:
 			r.ok("queries that V leaves out", 1)

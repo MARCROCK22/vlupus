@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -26,6 +27,25 @@ func (c *checker) cannotMake(x *syntax.StructLit, t Type, o *Object) {
 		}
 		c.errorf(x, "literal", "`"+c.fmt(t)+"` is an enum: give one of its values, as `"+c.fmt(t)+".value`")
 	}
+}
+
+// noEmpty reports a literal x of t if it is a basic type, as in `int{}`: V only makes one of them after an `&`.
+func (c *checker) noEmpty(x *syntax.StructLit, t Type) {
+	b, ok := t.(*Basic)
+	id, named := x.Type.(*syntax.Ident)
+	if !ok || !named || b == String || slices.Contains(c.tparams, id.Name) || strings.HasSuffix(strings.TrimRight(c.unit.File.Src[:x.Pos()], " "), "&") {
+		return
+	}
+	zero := "0"
+	switch {
+	case isFloat(b):
+		zero = "0.0"
+	case b == Bool:
+		zero = "false"
+	case !isNumber(b):
+		zero = "unsafe { nil }"
+	}
+	c.rule(x, Error, "literal", "`"+c.fmt(t)+"` is not a struct, and has no literal with braces: write `"+zero+"`")
 }
 
 // noFnLit reports a literal x of t, which is a function type.

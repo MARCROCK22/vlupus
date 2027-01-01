@@ -97,6 +97,9 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 			}
 		}
 		m, f := e.basicMember(t, name)
+		if ptr && t.ofWidth() && name != "str" && name != "free" {
+			return Member{}, absent
+		}
 		if ptr && t != String && m.Obj != nil && strings.HasPrefix(name, "hex") {
 			return Member{}, unsure // V does not find it through a pointer
 		}
@@ -692,8 +695,18 @@ func (e *env) basicMember(b *Basic, name string) (Member, found) {
 			return f, present
 		}
 	}
-	if basics[b.Name] == nil && b != IntLit && b != FloatLit || b == Voidptr && name == "free" { // u24 and the like
+	if b == Voidptr && name == "free" {
 		return Member{}, unsure
+	}
+	if b.ofWidth() {
+		switch name {
+		case "hex", "bin":
+			return method(name, String), present
+		case "str_base":
+			return method(name, String, Param{Type: Int}), present
+		case "type_name", "type_idx":
+			return Member{}, absent
+		}
 	}
 	return universal(name)
 }
@@ -1240,6 +1253,11 @@ func (w *World) members(pkg *Package, unit *Unit, t Type, done map[*Object]bool,
 				}
 			})
 			builtin(settle(t).(*Basic).Name)
+			for _, name := range []string{"hex", "bin", "str_base"} {
+				if m, f := e.member(of, name); f == present && t.ofWidth() {
+					add(m)
+				}
+			}
 			_, ptr := of.(*Pointer)
 			doubt = doubt || ptr
 		case *Array, *Fixed:
