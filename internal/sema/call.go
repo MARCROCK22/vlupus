@@ -166,6 +166,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
 				w = nil
 			}
+			if c.decidesAlone(a.X, w) {
+				w = nil
+			}
 			at := c.gives(a.X, w)
 			if n == 1 {
 				c.madeReference(x, t.T, at)
@@ -860,6 +863,13 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		return
 	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
+		return
+	}
+	if (name == "error" || name == "error_with_code") && pos == 1 && pt == String && c.isIError(at) && c.plain() {
+		c.errorf(a.X, "mismatch", "`"+name+"` expects the text of an error, and this is one already: give `"+c.text(a.X)+".msg()`, or return it as it is")
+		return
+	}
+	if c.keptElsewhere(a, pt, at, name, p) {
 		return
 	}
 	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) {

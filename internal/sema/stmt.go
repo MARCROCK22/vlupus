@@ -867,8 +867,8 @@ func (c *checker) mixed(x syntax.Expr) {
 		}
 	}
 	for _, call := range results {
-		if plain {
-			c.unhandled(call, c.info.typeOf(call))
+		if t := c.info.typeOf(call); plain && !c.leftUnhandled(tail{x: call, t: t}) {
+			c.unhandled(call, t)
 		}
 	}
 }
@@ -1270,6 +1270,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	if tup, ok := inner.(*Tuple); ok {
 		if len(s.Results) == 1 {
+			c.handed = s.Results[0]
 			t := c.exprValued(s.Results[0], ret)
 			c.returned(s.Results[0], ret)
 			if !c.failsOtherwise(s.Results[0], ret, t) {
@@ -1296,7 +1297,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 	}
 	for _, r := range s.Results {
 		if len(s.Results) == 1 {
-			c.handed, _ = r.(*syntax.OrExpr)
+			c.handed = r
 		}
 		t := c.valued(r, ret)
 		c.returned(r, ret)
@@ -2062,7 +2063,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 	var result Type
 	typed := false
 	several := c.several == syntax.Expr(x)
-	values := tails{several: several}
+	_, many := want.(*Tuple)
+	values := tails{several: several || many}
 	outer := c.instance
 	var first *syntax.Block // the one that says the type, if nothing else does
 	letters := true         // the characters that the branches give are written there
@@ -2568,8 +2570,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		t = c.option(t)
 	}
 	inner, wrapped := unwrap(t)
-	if _, isMut := g.X.(*syntax.MutExpr); isMut {
-		return nil // which was told
+	if _, isMut := g.X.(*syntax.MutExpr); isMut { // which was told
 	} else if !canFail(g.X) {
 		c.errorf(g.X, "guard", "this is neither an option nor a result, so it cannot be tested with `:=`")
 	} else if !wrapped && known(t) && t != Void {
@@ -2711,7 +2712,8 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	var result Type
 	typed, hasElse := false, false
 	var first *syntax.Block // the one that says the type, if nothing else does
-	values := tails{strict: true, free: free, several: c.several == syntax.Expr(x)}
+	_, many := want.(*Tuple)
+	values := tails{strict: true, free: free, several: many || c.several == syntax.Expr(x)}
 	seen := map[string]bool{}
 	_, byName := x.Subject.(*syntax.Ident)
 	byName = byName && c.namesVariants(subject)
@@ -2769,6 +2771,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				}
 				if sum, ok := subject.(*Named); ok && !onType {
 					c.checkVariant(cond, sum, v.T)
+					c.farVariant(cond, st, v.T)
 					c.cannotBe(cond, sum, v.T, false)
 				}
 				if !x.Comptime && !onType {
@@ -3127,6 +3130,28 @@ func (c *checker) checkVariant(at syntax.Node, n *Named, v Type) {
 	}
 	if !c.hasVariant(n, v) {
 		c.errorf(at, "variant", "`"+c.fmt(v)+"` is not a variant of `"+c.fmt(n)+"`")
+	}
+}
+
+// farVariant reports the reference v that x, of type t, is asked for or converted to, if t is a sum
+// type that has the value instead.
+func (c *checker) farVariant(at syntax.Node, t, v Type) {
+	p, ok := v.(*Pointer)
+	n, isSum := c.under(t).(*Named)
+	if !ok || !isSum || !c.isSum(t) || !c.plain() || !known(v) || c.isInterface(p.Elem) || c.isSum(p.Elem) {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	args := typeArgs(o.TypeParams(), n.Args)
+	value := false
+	for _, x := range c.w.info(o).variants {
+		if x = subst(x, args); !known(x) || identical(c.under(x), c.under(v)) || c.isSum(x) || c.isInterface(x) {
+			return
+		}
+		value = value || identical(c.under(x), c.under(p.Elem))
+	}
+	if value {
+		c.errorf(at, "variant", "`"+c.fmt(t)+"` has `"+c.fmt(p.Elem)+"`, not a reference to one")
 	}
 }
 

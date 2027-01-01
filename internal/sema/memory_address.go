@@ -47,10 +47,26 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		}
 	case *syntax.OrExpr:
 		if c.inMap(v) {
+			if s, ok := last(v.Body).(*syntax.ExprStmt); ok && c.unsafe > 0 && at == x.X && c.plainlyOrUnsafe() {
+				if e := c.info.typeOf(s.X); known(e) && e != Void && e != Nil && !isAddress(c.under(e)) && identical(e, t) {
+					c.mistake(s.X, "or-value", "this `or` must give `&"+c.fmt(t)+"`, not `"+c.fmt(e)+"`")
+					return
+				}
+			}
 			c.mapAddress(x)
 			return
 		}
+		if call, ok := bare(v.X).(*syntax.Call); ok && at == x.X && !c.mayConvert(call) {
+			c.rule(x, Error, "address", "`"+c.text(v.X)+"` has no address: keep what it returns in a variable first")
+			return
+		}
 		if at == x.X && c.hasPlace(v.X) { // the `or` is for what `&` gives
+			if s, ok := last(v.Body).(*syntax.ExprStmt); ok && c.plainlyOrUnsafe() {
+				if t := c.info.typeOf(s.X); t != nil && t != Void && !c.leaves(s, true, true) {
+					c.mistake(s.X, "or-value", "the `or` after a reference gives no value: leave with `return`, `continue`, `break` or `panic()`")
+					return
+				}
+			}
 			ix, element := bare(v.X).(*syntax.Index)
 			if element || isOption(c.option(c.info.typeOf(v.X))) {
 				if element && c.unsafe == 0 {
@@ -421,11 +437,49 @@ func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool)
 	if opt, ok := c.under(to).(*Option); ok {
 		to = opt.Elem
 	}
+	if n, ok := to.(*Named); ok && c.namesShared(n) {
+		return false
+	}
 	in := c.under(to)
 	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
 		return false
 	}
 	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to)
+}
+
+// keptElsewhere reports a if the function called name changes it in place, or reads it there, as what it
+// is not: a list of structs is not one of interfaces, nor is an `int` stored as a sum type of it.
+func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param) bool {
+	lent := p.Mut && a.Mut
+	if !c.plain() || !known(to) || !known(t) || !lent && !isAddress(c.under(to)) || isRawPointer(c.under(to)) || isRawPointer(c.under(t)) || t == Nil {
+		return false
+	}
+	in, has := c.under(deref(c.under(to))), c.under(deref(c.under(t)))
+	what := ""
+	if c.isSum(in) {
+		whole := c.whole(a.X)
+		if identical(in, has) || whole == nil || identical(in, c.under(deref(c.under(whole)))) || isLiteral(a.X) {
+			return false
+		}
+		what = "a `" + c.fmt(in) + "`"
+	} else if _, ok := in.(*Array); ok && (lent || isAddress(c.under(t))) {
+		a, b := in, has
+		for elemOf(a) != nil && elemOf(b) != nil {
+			a, b = c.under(elemOf(a)), c.under(elemOf(b))
+		}
+		if a == in || !c.isSum(a) && !c.isInterface(a) || identical(a, b) || c.isInterface(b) {
+			return false
+		}
+		what = "`" + c.fmt(in) + "`"
+	} else {
+		return false
+	}
+	verb := "reads"
+	if lent {
+		verb = "changes"
+	}
+	c.errorf(a.X, "mismatch", "`"+name+"` "+verb+" this where it is, as "+what+": it needs a variable of that type, and this is `"+c.fmt(settle(t))+"`")
+	return true
 }
 
 // pointersOf returns how many pointers there are before what t is in the end.

@@ -333,7 +333,7 @@ func (c *checker) copiesDecimals(a, list *Array) bool {
 // is expected.
 func (c *checker) noAddress(x syntax.Expr, t Type, what string) bool {
 	field := strings.HasPrefix(what, "field")
-	if !field && what != "assignment" && what != "return value" || !c.ruled() || len(c.tparams) > 0 || !known(t) || c.isReference(x) {
+	if !field && what != "assignment" && what != "return value" && what != "value sent" || !c.ruled() || len(c.tparams) > 0 || !known(t) || c.isReference(x) {
 		return false
 	}
 	switch u := c.under(t).(type) {

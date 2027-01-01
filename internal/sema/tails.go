@@ -87,11 +87,41 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	if _, too := t.(*Tuple); y.free || several != too && (!y.several || y.lines) { // V takes values that are each in a line
 		return all
 	}
-	if all == nil && t != Void && was != Void || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
+	if all == nil && t != Void && was != Void || alike && c.optionBeside(was, t) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
 	return all
+}
+
+// optionBeside reports whether one of several values of type was and one of those of type t, at the same
+// place, are an option and what that can have.
+func (c *checker) optionBeside(was, t Type) bool {
+	a, ok := was.(*Tuple)
+	b, too := t.(*Tuple)
+	if !ok || !too || len(a.Elems) != len(b.Elems) {
+		return false
+	}
+	for i, e := range a.Elems {
+		o := b.Elems[i]
+		if known(e) && known(o) && isOption(e) != isOption(o) && e != None && o != None {
+			return true
+		}
+	}
+	return false
+}
+
+// decidesAlone reports whether V reads x without thinking of want, the type it is converted to or the
+// one of the number beside it: the branches of a `match` have to agree by themselves, and those of an
+// `if` too if an interface is wanted.
+func (c *checker) decidesAlone(x syntax.Expr, want Type) bool {
+	switch bare(x).(type) {
+	case *syntax.Match:
+		return !c.isSum(want) && !c.isKind(want, EnumObj)
+	case *syntax.If:
+		return c.isInterface(want)
+	}
+	return false
 }
 
 // covering returns the type of a branch of an `if` that can be what all the others give.
@@ -159,17 +189,42 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		c.rule(at, Error, "branch-value", "this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`")
 	}
 	if want != nil && known(want) && !isVoid(want) {
-		if c.misfitsIn(y, want, isMatch) {
+		if c.handed == x && c.endsInOption(y, want) {
+			return
+		}
+		if c.misfitsIn(x, y, want, isMatch) {
 			return
 		}
 	} else if isMatch {
 		c.numbersAfter(y)
 	}
 	if y.clash > 0 && (want == nil || isMatch) {
+		if !isMatch {
+			c.mixed(x)
+		}
 		if e := y.list[y.clash]; !c.leftUnhandled(e) && !c.leftUnhandled(y.list[y.clash-1]) {
 			c.unlikeBefore(e, y.was, y.clash)
 		}
 	}
+}
+
+// endsInOption reports the branches y of an `if` or a `match` that a function returns, if they give several
+// values and the last one is an option: V takes that one for all of them. want is what they have to be.
+func (c *checker) endsInOption(y *tails, want Type) bool {
+	if r, ok := c.option(want).(*Result); ok {
+		want = r.Elem
+	}
+	t, ok := want.(*Tuple)
+	if !ok || len(t.Elems) == 0 || !isOption(c.option(t.Elems[len(t.Elems)-1])) {
+		return false
+	}
+	for _, e := range y.list {
+		if _, several := e.t.(*Tuple); several {
+			c.mistake(e.n, "mismatch", "V cannot return several values from a branch if the last one is an option: write `return` before them, and not before the `if` or the `match`")
+			return true
+		}
+	}
+	return false
 }
 
 // leftUnhandled reports whether e is the result of a call whose error is for nobody, which was told.
@@ -222,7 +277,15 @@ func settled(t Type) Type {
 
 // misfitsIn looks at the values of branches that have no type together where one of type want is
 // expected. It reports the first that cannot be it, and is true if there is no more to say.
-func (c *checker) misfitsIn(y *tails, want Type, isMatch bool) bool {
+func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bool {
+	if n, ok := c.under(want).(*Named); ok && isMatch && c.handed == x && c.isSum(want) {
+		for _, e := range y.list {
+			if isNumber(c.under(e.t)) && e.t != IntLit && !c.listsType(n, e.t, map[*Object]bool{}) {
+				c.mistake(e.n, "mismatch", "this branch must give a variant of `"+c.fmt(want)+"`, which `"+c.fmt(settle(e.t))+"` is not")
+				return true
+			}
+		}
+	}
 	if y.clash == 0 {
 		return true
 	}
@@ -350,7 +413,7 @@ func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told boo
 		return false
 	}
 	v := bare(e.x)
-	returned := c.fn != nil && c.handed == x
+	returned := c.fn != nil && c.handed == syntax.Expr(x)
 	opt, maybe := c.option(outer).(*Option)
 	if returned && !maybe {
 		opt, maybe = c.option(c.fn.ret).(*Option)
@@ -358,7 +421,7 @@ func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told boo
 	what := "`" + c.fmt(settle(e.t)) + "`"
 	switch t := e.t.(type) {
 	case *Option:
-		if maybe && !returned && c.assignable(opt.Elem, inner) && c.assignable(opt.Elem, t.Elem) || c.assignable(inner, t) {
+		if maybe && !returned && c.filled != syntax.Expr(x) && c.assignable(opt.Elem, inner) && c.assignable(opt.Elem, t.Elem) || c.assignable(inner, t) {
 			return false
 		}
 	case *Result:

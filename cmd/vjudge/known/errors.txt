@@ -20,7 +20,7 @@
 ^false: or-value: .*\tvlib/v/fmt/tests/chan_or_keep\.vv:	v -check does not look at what the `or` of a channel gives, and C refuses it
 ^false: redefined: .*\tvlib/v/checker/tests/void_fn_multiple_ret_err\.vv:	V says it when there is nothing else wrong in the file
 ^false: unhandled: .*\tvlib/v/checker/tests/option_fn_err\.vv:16:	v -check does not look at the value of a field when it is an option, and C refuses it
-^false: unhandled: .*\tvlib/v/checker/tests/multi_return_option_element_mismatch_err\.vv:.*V says at (10|20):25: mismatched types `	vlupus points at the option that a branch gives among other values, and V at the `if`
+^false: (unhandled|mismatch): .*\tvlib/v/checker/tests/multi_return_option_element_mismatch_err\.vv:.*V says at (10|20):25: mismatched types `	vlupus points at the option that a branch gives among other values, and V at the `if`
 ^false: assert: .*\tvlib/net/openssl/openssl_sslconn_shutdown_does_not_panic_test\.v:62:	a warning of vlupus alone: what the `assert` does is lost with `-prod`
 ^false: immutable: .*\tvlib/text/font/fea\.v:1202:	V takes the `mut group` of a block that has ended before for this `group`, which is not `mut`
 ^false: (undefined|unused-import): .*\tvlib/v/transform/range_index_bounds_test\.v:(139|164|177):	the file does not import `types`: V only says so of the same code when it is alone

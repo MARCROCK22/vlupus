@@ -238,7 +238,8 @@ type checker struct {
 	assigned  *syntax.Ident     // the name that `=` is about to change
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	ranging   *syntax.Range     // the one that is about to be read where V takes one
-	handed    *syntax.OrExpr    // the one that a `return` gives as it is
+	handed    syntax.Expr       // what a `return` gives as it is
+	filled    syntax.Expr       // what a field of a struct is given
 	arrow     syntax.Expr       // what a lambda gives, which may be for what it does
 	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
 	rescued   Type              // what that is without its error

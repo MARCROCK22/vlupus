@@ -65,6 +65,17 @@ func (c *checker) notModule(x syntax.Expr, t Type) {
 	}
 }
 
+// takesOr reports whether an `or` after x is for x also where it is sent to a channel: it may not be there.
+func takesOr(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Index:
+		return true
+	case *syntax.Unary:
+		return x.Op == syntax.Arrow
+	}
+	return false
+}
+
 // foreign reports whether what is after `name.` is of another language.
 func foreign(name string) bool {
 	return name == "C" || name == "JS" || name == "WASM" || name == "WASI"
@@ -1261,6 +1272,7 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 		c.errorf(x.Type, "variant", "`"+c.fmt(to)+"` is not a variant of `"+c.fmt(n)+"`")
 	default:
 		c.cannotBe(x.Type, n, to, true)
+		c.farVariant(x.Type, held, to)
 	}
 	return to
 }
@@ -2444,8 +2456,13 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 			c.checkField(f.Name, n, m.Obj)
 			c.oldField(f.Name, n, m.Obj)
 		}
+		c.filled = f.X
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
 		if !arg && c.behind(f.X, m.Type, got, true) {
+			return got, m.Obj
+		}
+		if !arg && c.lendsOther(f.X, m.Type, got) {
+			c.errorf(f.X, "mismatch", "field `"+m.Name+"`: expected `"+c.fmt(m.Type)+"`, not `"+c.fmt(got)+"`: `mut` is part of what it is")
 			return got, m.Obj
 		}
 		_, alias := got.(*Named)
@@ -2551,13 +2568,13 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
+		case elem != nil && t != nil && isAddress(c.under(elem)) != isAddress(c.under(t)) && identical(deref(elem), deref(t)) && (c.referring(e) || c.referring(x.Elems[0])):
 		case c.alien(e, elem, t), c.lone(elem, t):
 			c.mistake(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
 		case isNumber(elem) && isFloat(t) && elem != F64 && (t != FloatLit || !isFloat(elem)):
 			elem = t
 		case isPointer(elem) && c.isInterface(deref(elem)) && c.assignable(deref(elem), t):
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
-		case elem != nil && t != nil && isAddress(c.under(elem)) != isAddress(c.under(t)) && identical(deref(elem), deref(t)) && (c.referring(e) || c.referring(x.Elems[0])):
 		case elem != nil && t != nil && !c.assignable(elem, t):
 			p, _ := c.under(elem).(*Pointer)
 			number := p != nil && isNumber(c.under(p.Elem)) // `unsafe` would let the other one be given for it
@@ -3120,6 +3137,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		if n, ok := c.base(t).(*Named); ok && v != nil {
 			c.checkVariant(x.Y, n, v)
+			c.farVariant(x.Y, t, v)
 			c.cannotBe(x.Y, n, v, false)
 		}
 		return Bool
@@ -3185,6 +3203,9 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		if isRef = isRef && u.Op == syntax.Amp; isRef { // ch <- &v or { ... }
 			or, ok = u.X.(*syntax.OrExpr)
 		}
+		if ok && !isRef && takesOr(or.X) {
+			ok = false
+		}
 		if ok { // ch <- v or { ... } handles a closed channel
 			if _, wrapped := unwrap(c.typeQuietly(or.X)); !wrapped {
 				if y = or.X; isRef {
@@ -3211,7 +3232,8 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 			}
 		}
 		if (got != Nil || !c.besideNil(x, t, got)) && len(c.tparams) == 0 { // V does not look at it in generic code
-			if isAddress(c.under(got)) && c.otherLevel(y, elem, got) {
+			if c.notSent(y, elem, got) {
+			} else if isAddress(c.under(got)) && c.otherLevel(y, elem, got) {
 				c.errorf(y, "mismatch", "value sent: expected `"+c.fmt(elem)+"`, not `"+c.fmt(got)+"`")
 			} else {
 				c.assign(y, elem, got, "value sent")
@@ -3296,6 +3318,9 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 		w = want
 	} else if isNumber(lt) && isNumber(want) && c.under(lt) != c.under(want) { // two of these do not give what is expected
 		w = nil
+	}
+	if _, ok := bare(x.Y).(*syntax.Match); ok && isNumber(c.under(w)) {
+		w = nil // its branches have to agree by themselves
 	}
 	rt := c.gives(x.Y, w)
 	if want != nil && c.asFlags(x, lt, rt, want) {

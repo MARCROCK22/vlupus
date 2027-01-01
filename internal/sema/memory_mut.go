@@ -602,3 +602,20 @@ func (c *checker) lendsConstant(x syntax.Expr) {
 		c.rule(id, Error, "immutable", "a constant such as `"+o.Name+"` cannot have a reference that is kept")
 	}
 }
+
+// lendsOther reports whether x, a function of type t, differs from the type of the field that it is for in
+// that one takes a `mut` parameter where the other takes a reference.
+func (c *checker) lendsOther(x syntax.Expr, field, t Type) bool {
+	to, ok := c.under(field).(*Fn)
+	from, both := c.under(t).(*Fn)
+	if !ok || !both || !c.plain() || len(to.Params) != len(from.Params) || isA[*syntax.Lambda](x) {
+		return false
+	}
+	for i, p := range to.Params {
+		q := from.Params[i]
+		if p.Mut != q.Mut && known(p.Type) && known(q.Type) && (p.Mut && isAddress(c.under(q.Type)) || q.Mut && isAddress(c.under(p.Type))) {
+			return true
+		}
+	}
+	return false
+}

@@ -2276,7 +2276,7 @@ fn uses_48() {
 	_ := Sopt(on())
 }
 fn uses_49() {
-	_ := Sopt(none) // ERROR `none` is not a variant of `Sopt`
+	_ := Sopt(none) // ERROR only an option can be `none`: use `?Sopt(none)`
 }
 fn uses_50() {
 	_ := Sgen[int](1)
@@ -2440,10 +2440,10 @@ fn uses_93() {
 	}
 }
 fn uses_94() {
-	_ := Af(|x| x) // ERROR `fn (int) int` cannot be cast to `fn (int) int` outside `unsafe`
+	_ := Af(|x| x) // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block
 }
 fn uses_95() {
-	_ := Af(|x| 'a') // ERROR `fn (int) string` cannot be cast to `fn (int) int` outside `unsafe`
+	_ := Af(|x| 'a') // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block
 }
 fn uses_96() {
 	_ := Af(fn () int { return 1 }) // ERROR `fn () int` cannot be cast to `fn (int) int` outside `unsafe`

@@ -1899,7 +1899,7 @@ fn main() {
 	_ := fn [handle] () {} // ERROR `Handle` is `@[nocopy]`, so it cannot be captured by value: use a reference
 	mut n := 1
 	_ := Ints(double)
-	_ := Texts(double) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Texts(double) // ERROR `fn (n int) int` cannot be cast to `fn (string) int` outside `unsafe`
 	_ := unsafe { Texts(double) }
 	raw := voidptr(0)
 	_ := []int(raw) // ERROR a pointer cannot be cast to `[]int`, which has more than the elements
@@ -3917,22 +3917,22 @@ fn main() {
 	println('${a} ${b} ${c} ${d} ${e}')
 	_ := Takes(Point{}.plus)
 	_ := Takes(same[int])
-	_ := Takes(same[u8]) // ERROR a function can only be cast to one of another type in an `unsafe` block
-	_ := Takes(|x| x) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Takes(same[u8]) // ERROR `fn (x u8) u8` cannot be cast to `fn (n int) int` outside `unsafe`
+	_ := Takes(|x| x) // ERROR V does not know what a function written like this takes: cast it in an `unsafe` block
 	_ := Changes(change)
 	_ := Keeps(change)
 	_ := Many(many)
 	_ := Raw(make)
 	_ := Elsewhere(here)
 	_ := Holds(holds)
-	_ := Holds(holds_other) // ERROR a function can only be cast to one of another type in an `unsafe` block
-	_ := Check(number) // ERROR a function can only be cast to one of another type in an `unsafe` block
-	_ := ?Check(number) // ERROR a function can only be cast to one of another type in an `unsafe` block
-	_ := Takes(change) // ERROR a function can only be cast to one of another type in an `unsafe` block
+	_ := Holds(holds_other) // ERROR `fn (f fn (n u8) int)` cannot be cast to `fn (f fn (int) int)` outside `unsafe`
+	_ := Check(number) // ERROR `fn () int` cannot be cast to `fn () bool` outside `unsafe`
+	_ := ?Check(number) // ERROR `fn () int` cannot be cast to `fn () bool` outside `unsafe`
+	_ := Takes(change) // ERROR `fn (mut p Point) int` cannot be cast to `fn (n int) int` outside `unsafe`
 	_ := unsafe { Check(number) }
-	_ := Check('yes') // ERROR a string is no function
+	_ := Check('yes') // ERROR `string` cannot be cast to the function `Check`
 	_ := unsafe { Check('yes') } // ERROR a string is no function
-	_ := Check(none) // ERROR `none` is no function: cast it to `?Check`
+	_ := Check(none) // ERROR only an option can be `none`: use `?Check(none)`
 	_ := Check(voidptr(yes))
 }
 -- raw_elements.v --
@@ -4359,7 +4359,7 @@ fn with_or(s Shape) {
 	if n := &local {
 		println(*n)
 	}
-	count := &s.count or { return } // ERROR `s.count or { return }` has no address: keep it in a variable first
+	count := &s.count or { return } // ERROR this `or` is never used: `int` is neither an option nor a result
 	println(count)
 	opened := &(s.size or { return }) // ERROR `s.size or { return }` has no address: keep it in a variable first
 	println(opened)

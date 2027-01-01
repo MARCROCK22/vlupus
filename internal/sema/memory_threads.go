@@ -43,6 +43,33 @@ func (c *checker) sends(x syntax.Expr, t Type) {
 	c.rule(x, Error, "operand", "`<-` sends to a channel, and `"+c.fmt(settle(t))+"` is not one")
 }
 
+// notSent reports y, of type t, if a channel of elem does not take it: an option has to be one already,
+// or the very value of it, and a reference to a sum type is not made of a value. It is true as well if V takes
+// it although elem is of something else.
+func (c *checker) notSent(y syntax.Expr, elem, t Type) bool {
+	if !c.plain() || !known(elem) || !known(t) {
+		return false
+	}
+	switch e := c.under(elem).(type) {
+	case *Option:
+		switch {
+		case t == None:
+			c.errorf(y, "mismatch", "value sent: write `"+c.fmt(elem)+"(none)`, since V does not know of what a `none` alone is")
+			return true
+		case isAddress(c.under(t)) && !isAddress(c.under(e.Elem)) && identical(deref(c.under(t)), c.under(e.Elem)):
+			c.errorf(y, "mismatch", "value sent: expected `"+c.fmt(elem)+"`, not `"+c.fmt(t)+"`")
+			return true
+		}
+		return identical(deref(c.under(e.Elem)), c.under(t))
+	case *Pointer:
+		if c.isSum(e.Elem) && !isAddress(c.under(t)) && t != Nil && c.assignable(e.Elem, t) {
+			c.errorf(y, "mismatch", "value sent: expected `"+c.fmt(elem)+"`, not `"+c.fmt(settle(t))+"`")
+			return true
+		}
+	}
+	return false
+}
+
 // negative reports x, the size of what a channel holds, if it is less than 0.
 func (c *checker) negative(x syntax.Expr) {
 	if lit, ok := x.(*syntax.Lit); ok && lit.Kind == syntax.Number || !c.plain() {

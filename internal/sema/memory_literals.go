@@ -486,9 +486,13 @@ func (c *checker) recastFunction(x *syntax.Call, to *Fn, from Type) {
 		if f.by != nil {
 			f = f.by
 		}
-		_, short := bare(x.Args[0].X).(*syntax.Lambda) // V gives no types to what it takes
-		if c.safely() && (short && len(f.Params) > 0 || c.otherSignature(to, f, 0)) {
-			c.rule(x, Error, "unsafe", "a function can only be cast to one of another type in an `unsafe` block")
+		if !c.safely() {
+			return
+		}
+		if _, short := bare(x.Args[0].X).(*syntax.Lambda); short && len(f.Params) > 0 {
+			c.rule(x, Error, "unsafe", "V does not know what a function written like this takes: cast it in an `unsafe` block")
+		} else if c.otherSignature(to, f, 0) {
+			c.rule(x, Error, "unsafe", "`"+c.fmt(f)+"` cannot be cast to `"+c.fmt(to)+"` outside `unsafe`")
 		}
 	}
 }
@@ -546,6 +550,10 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 		}
 	case *Pointer:
 		if !c.plainlyOrUnsafe() {
+			return
+		}
+		if c.safely() && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
+			c.mistake(x, "cast", "this is a `"+c.fmt(from)+"` already: write `&` before it to have a reference")
 			return
 		}
 		if c.under(from) == String {
