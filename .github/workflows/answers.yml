@@ -1,47 +1,65 @@
 name: Answers
 
 # Asks V about every name of its code. Its artifacts, answers-<n>, are what several judges
-# compare the server with, so this only runs when they must change.
+# compare the server with: they use those of the last run of this, and the same V, whose commit
+# is in the name of the artifact of-<commit>.
 on:
   push:
     branches: ["judge/names-answers"]
 
 permissions:
   contents: read
-  actions: read # what an earlier run answered
+  actions: read # V, and what an earlier run answered
 
 concurrency:
   group: answers
   cancel-in-progress: true
 
 jobs:
+  v:
+    uses: ./.github/workflows/v.yml
+
   compiler:
+    needs: v
     runs-on: ubuntu-latest
+    outputs:
+      had: ${{ steps.had.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Another run may have asked the same V, and not had the time for all.
+      - id: had
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=of-${{ needs.v.outputs.commit }}" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty')
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: kept
         uses: actions/cache@v6
         with:
-          path: ${{ runner.temp }}/v/v_ask
-          key: v-ask-${{ hashFiles('cmd/vjudge/answers/ask.v', 'cmd/vjudge/answers/patch.sh') }}
-      - name: The code of V
+          path: ${{ runner.temp }}/v_ask
+          key: v-ask-${{ needs.v.outputs.commit }}-${{ hashFiles('cmd/vjudge/answers/ask.v', 'cmd/vjudge/answers/patch.sh') }}
+      - uses: actions/download-artifact@v8
         if: steps.kept.outputs.cache-hit != 'true'
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
-          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
-          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
+        with:
+          name: ${{ needs.v.outputs.name }}
+          run-id: ${{ needs.v.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
       - if: steps.kept.outputs.cache-hit != 'true'
-        run: sh cmd/vjudge/answers/patch.sh "$RUNNER_TEMP/v"
+        run: |
+          tar -xf "$RUNNER_TEMP/v.tar.zst" -C "$RUNNER_TEMP"
+          sh cmd/vjudge/answers/patch.sh "$RUNNER_TEMP/v"
+          mv "$RUNNER_TEMP/v/v_ask" "$RUNNER_TEMP/v_ask"
       - uses: actions/upload-artifact@v7
         with:
           name: v-ask
-          path: ${{ runner.temp }}/v/v_ask
+          path: ${{ runner.temp }}/v_ask
           retention-days: 14
 
   ask:
-    needs: compiler
+    needs: [v, compiler]
     strategy:
       fail-fast: false
       matrix:
@@ -57,26 +75,39 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: The code of V
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
-          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
-          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.v.outputs.name }}
+          run-id: ${{ needs.v.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v8
         with:
           name: v-ask
           path: ${{ runner.temp }}/ask
-      # It keeps the answers of the run that the file `run` has. Without it, V is asked about all.
       - env:
+          ANSWERS_RUN: ${{ needs.compiler.outputs.had }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          tar -xf "$RUNNER_TEMP/v.tar.zst" -C "$RUNNER_TEMP"
           install -m 755 "$RUNNER_TEMP/ask/v_ask" "$RUNNER_TEMP/v/v_ask"
           mkdir "$RUNNER_TEMP/answers"
-          test ! -f cmd/vjudge/answers/run || sh cmd/vjudge/answers.sh "$RUNNER_TEMP/had"
+          test -z "$ANSWERS_RUN" || sh cmd/vjudge/answers.sh "$RUNNER_TEMP/had"
           go run ./cmd/vjudge/answers -shard "${{ matrix.part }}/6" -had "$RUNNER_TEMP/had" -out "$RUNNER_TEMP/answers" "$RUNNER_TEMP/v"
       - uses: actions/upload-artifact@v7
         if: "!cancelled()"
         with:
           name: answers-${{ matrix.part }}
           path: ${{ runner.temp }}/answers
+          retention-days: 14
+
+  done:
+    needs: [v, ask]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.v.outputs.commit }}" >commit
+      - uses: actions/upload-artifact@v7
+        with:
+          name: of-${{ needs.v.outputs.commit }}
+          path: commit
           retention-days: 14

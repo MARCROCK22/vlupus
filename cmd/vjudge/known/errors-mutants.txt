@@ -1,5 +1,5 @@
 # A regular expression of "group<tab>place<tab>detail", a tab, and why it is not a fault of vlupus.
-# The names that a mutant changes end in zz, and nothing has such a name. V 0.5.3 was asked to
+# The names that a mutant changes end in zz, and nothing has such a name. V was asked to
 # build a program with each of these forms: C refuses all but the first.
 ^V accepts: name: in (Builtin|TupleType): .*\t(undefined name|unknown type) `\w+zz`\. V accepts it$	the type of typeof[T]() does not exist, and V writes its name without looking for it: it builds the program
 ^V accepts: name: (in (PrefixType|ArrayType|MapType|Index)|type of a parameter): .*\tvlib/v/tests/(typeof_type_test|comptime/comptime_type_accessors_zero_new_test)\.v:.*\t(undefined name|unknown type) `\w+zz`\. V accepts it$	the type of typeof[T]() does not exist, and V writes its name without looking for it

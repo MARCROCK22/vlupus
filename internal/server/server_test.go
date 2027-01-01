@@ -575,7 +575,7 @@ func TestHover(t *testing.T) {
 	}
 }
 
-// TestHoverBuiltins checks the types of what the compiler computes. V 0.5.3 says that
+// TestHoverBuiltins checks the types of what the compiler computes. V says that
 // they are these.
 func TestHoverBuiltins(t *testing.T) {
 	c := start(t, `

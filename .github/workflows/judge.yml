@@ -5,9 +5,9 @@ name: Judge
 # parts than a run can. What follows a +, as in judge/errors+lists, is only for several branches to
 # have the same track at once.
 #
-# V is the last commit of its master. A branch that ends in @0.5.3, as judge/errors@0.5.3, judges
-# with that release, which is what most people have. The tracks with a version in tracks.txt always
-# use that one: they need what V said about each name of its code, which is what answers.yml keeps.
+# V is the last commit of its master, except if there is a track that `answers` follows in
+# tracks.txt: those need what V said about each name of its code, so all use the V that the last run
+# of answers.yml asked. Push to judge/names-answers for it to ask that of today.
 on:
   push:
     branches: ["judge/**", "!judge/names-answers"] # answers.yml has that one
@@ -25,7 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
-      master: ${{ steps.parts.outputs.master }}
+      answers: ${{ steps.answers.outputs.run }}
+      commit: ${{ steps.answers.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,56 +34,26 @@ jobs:
       - id: parts
         run: |
           track=${GITHUB_REF_NAME#judge/}
-          v=master
-          case $track in *@0.5.3) v=0.5.3 track=${track%@*} ;; esac
           track=${track%+*}
-          awk -v t="$track" -v v="$v" 'BEGIN { all = sub(/-?all$/, "", t) } t == $1 || all && index($1, t) == 1 { for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\",\"v\":\"%s\"}", n++ ? "," : "parts=[", $1, i, $2, $3 ? $3 : v } END { if (!n) exit 1; print "]" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
-          echo "master=$(grep -q '"v":"master"' "$GITHUB_OUTPUT" && echo true)" >>"$GITHUB_OUTPUT"
-
-  # The V that all the parts use. It takes some minutes, so that of another run is used if it is
-  # of the same commit, of any branch of this repository.
-  v:
-    needs: plan
-    if: needs.plan.outputs.master
-    runs-on: ubuntu-latest
-    outputs:
-      name: v-${{ steps.last.outputs.commit }}
-      run: ${{ steps.last.outputs.run || github.run_id }}
-    steps:
-      - id: last
+          awk -v t="$track" 'BEGIN { all = sub(/-?all$/, "", t) } t == $1 || all && index($1, t) == 1 { if ($3) asked = 1; for (i = 1; i <= $2; i++) printf "%s{\"track\":\"%s\",\"shard\":\"%d/%d\"}", n++ ? "," : "parts=[", $1, i, $2 } END { if (!n) exit 1; print "]"; if (asked) print "asked=true" }' cmd/vjudge/tracks.txt >>"$GITHUB_OUTPUT"
+      - id: answers
+        if: steps.parts.outputs.asked
         run: |
-          commit=$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f 1)
-          test -n "$commit"
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=v-$commit" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty')
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/answers.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name | select(startswith("of-")) | ltrimstr("of-")')
+          test -n "$commit" || { echo "the answers of run $run are not there any more: push to judge/names-answers" >&2; exit 1; }
           printf 'commit=%s\nrun=%s\n' "$commit" "$run" | tee -a "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Build it
-        if: "!steps.last.outputs.run"
-        working-directory: ${{ runner.temp }}
-        run: |
-          git init -q v
-          cd v
-          git fetch -q --depth 1 https://github.com/vlang/v "${{ steps.last.outputs.commit }}"
-          git checkout -q FETCH_HEAD
-          make
-          ./v -prod -cc gcc -o v_fast cmd/v
-          mv v_fast v
-          ./v version
-          cd ..
-          tar -c --exclude=.git --exclude=v/vc --exclude=v/v1 --exclude=v/v2 v | zstd -T0 -12 -o v.tar.zst
-          ls -l v.tar.zst
-      - uses: actions/upload-artifact@v7
-        if: "!steps.last.outputs.run"
-        with:
-          name: v-${{ steps.last.outputs.commit }}
-          path: ${{ runner.temp }}/v.tar.zst
-          compression-level: 0
-          retention-days: 7
+
+  v:
+    needs: plan
+    uses: ./.github/workflows/v.yml
+    with:
+      commit: ${{ needs.plan.outputs.commit }}
 
   judge:
     needs: [plan, v]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.v.result == 'success' || needs.v.result == 'skipped') }}
     strategy:
       fail-fast: false
       # What is judged at the same time needs room too.
@@ -100,26 +71,19 @@ jobs:
           go-version-file: go.mod
           cache: false
       - uses: actions/download-artifact@v8
-        if: matrix.part.v == 'master'
         with:
           name: ${{ needs.v.outputs.name }}
           run-id: ${{ needs.v.outputs.run }}
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}
-      - name: The code of V, of its master
-        if: matrix.part.v == 'master'
-        run: tar -xf "$RUNNER_TEMP/v.tar.zst" -C "$RUNNER_TEMP"
-      - name: The code of V 0.5.3
-        if: matrix.part.v == '0.5.3'
+      - name: The code of V
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/v.zip" https://github.com/vlang/v/releases/download/0.5.3/v_linux.zip
-          echo "e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7  $RUNNER_TEMP/v.zip" | sha256sum -c --quiet
-          unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
-      - run: |
+          tar -xf "$RUNNER_TEMP/v.tar.zst" -C "$RUNNER_TEMP"
           echo "VROOT=$RUNNER_TEMP/v" >>"$GITHUB_ENV"
           "$RUNNER_TEMP/v/v" version
       - run: sh cmd/vjudge/run.sh "${{ matrix.part.track }}" "${{ matrix.part.shard }}"
         env:
+          ANSWERS_RUN: ${{ needs.plan.outputs.answers }}
           GH_TOKEN: ${{ github.token }}
       - id: name
         if: "!cancelled()"

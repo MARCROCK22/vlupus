@@ -64,7 +64,7 @@ func (j *renames) refused(o *sema.Object, at point, err error) bool {
 		name = lang + " " + kindNames[o.Kind]
 	}
 	if strings.HasPrefix(name, "JS ") {
-		// Of the code for JavaScript, V 0.5.3 only runs JS.eval and what prints a text.
+		// Of the code for JavaScript, V only runs JS.eval and what prints a text.
 		j.r.skip("names of the members of JavaScript, which V does not run", 1, j.place(at))
 		return true
 	}

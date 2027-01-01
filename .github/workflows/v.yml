@@ -1,0 +1,63 @@
+name: V
+
+# Builds V for the other workflows, which takes some minutes: what another run built is used if it
+# is of the same commit, of any branch of this repository.
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit of vlang/v, or nothing for the last one of its master.
+        type: string
+        default: ""
+    outputs:
+      commit:
+        value: ${{ jobs.v.outputs.commit }}
+      name:
+        description: The artifact that has it, as v.tar.zst.
+        value: v-${{ jobs.v.outputs.commit }}
+      run:
+        description: The run with that artifact.
+        value: ${{ jobs.v.outputs.run }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.last.outputs.commit }}
+      run: ${{ steps.last.outputs.run || github.run_id }}
+    steps:
+      - id: last
+        run: |
+          commit=${COMMIT:-$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f 1)}
+          test -n "$commit"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=v-$commit" --jq '[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id) | .id][0] // empty')
+          printf 'commit=%s\nrun=%s\n' "$commit" "$run" | tee -a "$GITHUB_OUTPUT"
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Build it
+        if: "!steps.last.outputs.run"
+        working-directory: ${{ runner.temp }}
+        run: |
+          git init -q v
+          cd v
+          git fetch -q --depth 1 https://github.com/vlang/v "${{ steps.last.outputs.commit }}"
+          git checkout -q FETCH_HEAD
+          make
+          ./v -prod -cc gcc -o v_fast cmd/v
+          mv v_fast v
+          ./v version
+          cd ..
+          tar -c --exclude=.git --exclude=v/vc --exclude=v/v1 --exclude=v/v2 v | zstd -T0 -12 -o v.tar.zst
+          ls -l v.tar.zst
+      - uses: actions/upload-artifact@v7
+        if: "!steps.last.outputs.run"
+        with:
+          name: v-${{ steps.last.outputs.commit }}
+          path: ${{ runner.temp }}/v.tar.zst
+          compression-level: 0
+          retention-days: 7

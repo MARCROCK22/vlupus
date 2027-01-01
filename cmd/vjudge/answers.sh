@@ -1,5 +1,5 @@
 #!/bin/sh
-# answers.sh folder: puts there what V says about each name of its code, which the run of
-# answers.yml whose number is in answers/run left.
+# answers.sh folder: puts there what V says about each name of its code, which the run
+# $ANSWERS_RUN of answers.yml left.
 set -eu
-gh run download "$(cat "$(dirname "$0")/answers/run")" -R "$GITHUB_REPOSITORY" -D "$1" -p 'answers-*'
+gh run download "$ANSWERS_RUN" -R "$GITHUB_REPOSITORY" -D "$1" -p 'answers-*'

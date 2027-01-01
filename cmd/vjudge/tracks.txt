@@ -1,28 +1,28 @@
 parse 1
 symbols 3
-symbols-colors 2 0.5.3
-symbols-uses 7 0.5.3
+symbols-colors 2 answers
+symbols-uses 7 answers
 symbols-refs 4
-names 4 0.5.3
+names 4 answers
 rename 40
 tokens 2
 actions-implement 2
 actions-format 1
 actions-fix 8
-actions-types 1 0.5.3
+actions-types 1 answers
 errors 4
 errors-edited 16
 errors-mutants 48
 tokens-changes 12
 complete 4
 complete-calls 4
-complete-offers 4 0.5.3
-types 6 0.5.3
-values 12 0.5.3
-values-expected 40 0.5.3
-values-postfix 32 0.5.3
-values-statements 16 0.5.3
-values-fill 24 0.5.3
+complete-offers 4 answers
+types 6 answers
+values 12 answers
+values-expected 40 answers
+values-postfix 32 answers
+values-statements 16 answers
+values-fill 24 answers
 sql 2
 sql-dropped 8
 constraints 4

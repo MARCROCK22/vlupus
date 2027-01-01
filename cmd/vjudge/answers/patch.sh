@@ -1,5 +1,5 @@
 #!/bin/sh
-# patch.sh folder: makes the V 0.5.3 of that folder answer about every name of the files
+# patch.sh folder: makes the V of that folder, of its master, answer about every name of the files
 # that $V_ASK lists, and builds it as v_ask.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,13 +25,9 @@ change() { # file before after: one line of it, wherever it is
 	V_BEFORE=$2 V_AFTER=$3 perl -pi -e 's/\Q$ENV{V_BEFORE}\E/$ENV{V_AFTER}/' "$1"
 }
 driver=vlib/v/driver/driver.v
-# V has no backend for JS, but it reads and checks its code: it takes those files in the place
-# of the ones for C.
-change vlib/v/pref/pref.v "file.ends_with('.js.v')" "file.ends_with(if backend == 'js' { '.c.v' } else { '.js.v' })"
-change $driver "if backend == 'js' && !is_checker_fixture {" "if false {"
-change $driver "&& !(backend == 'js' && is_checker_fixture) {" "&& backend != 'js' {"
-change $driver "ends_with('_test.js.v')" "ends_with('_test.js.none')"
-change $driver "builtin_dir := builtin_dir_for_vroot(prefs.vroot)" "builtin_dir := builtin_dir_for_vroot(prefs.vroot) + if prefs.backend == 'js' && os.getenv('V_ASK_C') == '' { '/js' } else { '' }"
+# For JS it takes the files of that backend in the place of the ones for C.
+change vlib/v/pref/pref.v "if file.ends_with('.js.v') && backend !in ['js', 'ts'] {" "if (file.ends_with('.js.v') && backend !in ['js', 'ts']) || (file.ends_with('.c.v') && backend == 'js' && os.getenv('V_ASK') != '') {"
+change $driver "builtin_dir := builtin_dir_for_vroot(prefs.vroot)" "builtin_dir := builtin_dir_for_vroot(prefs.vroot) + if prefs.backend == 'js' && os.getenv('V_ASK') != '' && os.getenv('V_ASK_C') == '' { '/js' } else { '' }"
 # What it has of its own, before the code of the program, is only asked about in this way.
 change $driver "	a.user_code_start = a.nodes.len" "	a.user_code_start = if os.getenv('V_ASK_OWN') == '' { a.nodes.len } else { 0 }"
 # It checks for wasm without that backend.

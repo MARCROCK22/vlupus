@@ -351,27 +351,10 @@ fn (tc &TypeChecker) vls_decl_at(file_id int, offset int) ?flat.NodeId {
 	return flat.NodeId(best)
 }
 
-// vls_known_parent is direct_parent_id without a look at every node for those that have
-// no parent: what a question adds comes with the index of its parents.
-fn (tc &TypeChecker) vls_known_parent(id flat.NodeId) flat.NodeId {
-	idx := int(id)
-	if isnil(tc.vls_asked) || idx < 0 {
-		return tc.direct_parent_id(id)
-	}
-	if idx < tc.direct_parent_ids.len {
-		return tc.direct_parent_ids[idx]
-	}
-	return if idx < tc.rewritten_parent_ids.len {
-		tc.rewritten_parent_ids[idx]
-	} else {
-		tc.direct_parent_id(id)
-	}
-}
-
 fn (tc &TypeChecker) vls_parent_id(id flat.NodeId) flat.NodeId {
-	parent := tc.vls_known_parent(id)
+	parent := tc.direct_parent_id(id)
 	if !tc.valid_node_id(parent) || tc.a.node(parent).kind != .range
-		|| tc.valid_node_id(tc.vls_known_parent(parent)) {
+		|| tc.valid_node_id(tc.direct_parent_id(parent)) {
 		return parent
 	}
 	if isnil(tc.vls_asked) || tc.vls_asked.nodes_len != tc.a.nodes.len {
