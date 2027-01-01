@@ -266,7 +266,7 @@ y f64 }
 2:10 a string cannot be cast to `&u8`: what it has is in its field `str`	mut h := Ho{}⏎y := &u8("${h.i}")⏎println(y)
 2:6 only an `unsafe` block can make a reference of a number	mut h := Ho{}⏎y := &u8(if h.z { 1 } else { 2 })⏎println(y)
 2:10 a lambda can only be given for a function, and `&u8` is expected here	mut h := Ho{}⏎y := &u8(|x| x)⏎println(y)
--	mut h := Ho{}⏎y := &char(h.fl)⏎println(y)
+2:6 V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name	mut h := Ho{}⏎y := &char(h.fl)⏎println(y)
 2:12 `nil` needs an `unsafe` block: `unsafe { nil }`	mut h := Ho{}⏎y := &char(nil)⏎println(y)
 2:12 only an option can be `none`: use `?&char(none)`	mut h := Ho{}⏎y := &char(none)⏎println(y)
 2:12 `.a` is a value of an enum, and this has to be `&char`	mut h := Ho{}⏎y := &char(.a)⏎println(y)

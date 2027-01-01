@@ -181,7 +181,7 @@ func (c *checker) badNumber(x syntax.Expr, u *Basic, to, from Type) bool {
 		c.errorf(x, "cast", "a function cannot be cast to `"+c.fmt(to)+"`")
 		return true
 	}
-	if !c.isKind(from, SumObj) {
+	if !c.isKind(from, SumObj) || c.isAny(x) {
 		return false
 	}
 	c.errorf(x, "cast", "the sum type `"+c.fmt(from)+"` cannot be cast to `"+c.fmt(to)+"`: use `as "+c.fmt(to)+"`")
@@ -362,7 +362,7 @@ func (c *checker) listsType(n *Named, t Type, done map[*Object]bool) bool {
 // several words of memory, and no number nor address. V lets many of these casts be, and the C that it writes for them does
 // not compile, or reads what is not there. whole is the type that is written, and to what is asked of it.
 func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
-	if !c.plainlyOrUnsafe() || len(c.tparams) > 0 || !known(from) || !known(to) {
+	if !c.plainlyOrUnsafe() || len(c.tparams) > 0 || !known(from) || !known(to) || c.isAny(x) {
 		return
 	}
 	bad, wide := false, c.isWide(from)
@@ -390,12 +390,12 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 		bad = wide && !isA[*Fixed](f) && !isWrittenList(x) && (list == nil || !identical(list.Elem, u.Elem)) || word
 	case *Array:
 		sized = true
-		bad = wide && !isA[*Array](f) || word
+		bad = wide && !isA[*Array](f) && !c.isUntyped(from) || word
 	case *Map:
 		sized = true
 		bad = wide && !isA[*Map](f) || word
 	case *Named:
-		bad = wide && c.isKind(u, EnumObj)
+		bad = wide && c.isKind(u, EnumObj) || c.isUntyped(u) && isA[*Array](f)
 	}
 	if bad && (!wide || sized || c.isItself(x, from)) {
 		why := "`" + c.fmt(settle(from)) + "` cannot be cast to `" + c.fmt(whole) + "`"
@@ -406,6 +406,40 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 		}
 		c.errorf(x, "cast", why)
 	}
+}
+
+// takesAddress reports whether to is an option of a reference to what a value of type from is or may be: V takes the address of
+// that, as in `?&string(text)`.
+func takesAddress(to, from Type) bool {
+	o, ok := to.(*Option)
+	if !ok {
+		return false
+	}
+	p, ok := o.Elem.(*Pointer)
+	if of, both := from.(*Option); both {
+		from = of.Elem
+	}
+	return ok && known(from) && identical(p.Elem, settle(from))
+}
+
+// isUntyped reports whether t is the struct that every list is in the end, without the type of its elements.
+func (c *checker) isUntyped(t Type) bool {
+	n, ok := t.(*Named)
+	return ok && n.Name == "array" && n.Pkg == c.w.Builtin.Key
+}
+
+// followsAlias reports whether V takes the address of the struct, of type from, that x casts to a reference to one of its aliases. It makes a
+// variable of it for that, which it only does where nothing else is done with the cast. want is the type of what it is for.
+func (c *checker) followsAlias(x *syntax.Call, to, from, want Type) bool {
+	p, ok := to.(*Pointer)
+	if !ok || c.within == syntax.Expr(x) || want != nil && !isA[*Pointer](c.under(want)) && c.refusesStructs(want) || isOption(want) {
+		return false
+	}
+	switch bare(x.Args[0].X).(type) {
+	case *syntax.If, *syntax.Match:
+		return false
+	}
+	return c.aliasOf(p.Elem) != nil && c.isStruct(from) && identical(c.under(p.Elem), c.under(from))
 }
 
 // isWide reports whether a value of type t takes more than one word of memory.

@@ -56,8 +56,14 @@ func (c *checker) noFunction(at, x syntax.Expr, to, from Type, what string) bool
 	if wrapped && at != nil && !isA[*syntax.Selector](at) || !wrapped && (c.unsafe > 0 || c.fn != nil && c.fn.unsafe) {
 		return false
 	}
-	if _, ok := c.under(inner).(*Fn); !ok {
+	want, ok := c.under(inner).(*Fn)
+	if !ok {
 		return false
+	}
+	if call, ok := bare(x).(*syntax.Call); ok && len(call.Args) == 1 && isCast(call) { // V sees the function in voidptr(f)
+		if f, ok := c.under(c.typeQuietly(call.Args[0].X)).(*Fn); ok && c.serves(want, f) {
+			return false
+		}
 	}
 	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`: convert it to the type of the function")
 	return true
@@ -207,6 +213,9 @@ func (c *checker) nilAlone(x syntax.Expr) {
 // only an `unsafe` block can do it.
 func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	value := x.Args[0].X
+	if known(at) && c.plainlyOrUnsafe() && !c.inC() && !c.isReference(value) && c.takenForAddress(x, value, to, at) {
+		return
+	}
 	if at != Nil && at != nil && at != Voidptr && !isNumber(c.under(at)) || !c.safely() {
 		return
 	}
@@ -255,6 +264,39 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 		}
 	}
 	c.rule(x, Error, "unsafe", "only an `unsafe` block can make a reference of a number")
+}
+
+// takenForAddress reports the conversion x of value, which is an at, to a reference of type to, or to an option of one, if V takes
+// the value itself for the address.
+func (c *checker) takenForAddress(x *syntax.Call, value syntax.Expr, to, at Type) bool {
+	u := c.under(to)
+	opt, may := u.(*Option)
+	if may {
+		u = c.under(opt.Elem)
+	}
+	p, ok := u.(*Pointer)
+	if !ok {
+		return false
+	}
+	in, of := c.under(settle(at)), c.under(p.Elem)
+	if may && isA[*Map](in) && isA[*Map](of) && !isPlace(bare(value)) {
+		c.rule(x, Error, "unsafe", "V makes no reference to a map that is in no variable: give it to one first")
+		return true
+	}
+	isEnum := func(t Type) bool { return isA[*Named](t) && c.enumOf(t) != nil }
+	if !isNumber(of) && of != Bool && !isEnum(of) {
+		return false
+	}
+	single := in == Bool || isEnum(in)
+	switch {
+	case !may && (single || c.unsafe > 0 && (in == Rune || isNumber(in) && !isWhole(in))):
+		c.rule(x, Error, "unsafe", "V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name")
+	case may && !identical(in, of) && (single || c.safely() && isNumber(in) && in != Usize && in != Isize && in != U64 && (at != IntLit && at != FloatLit || !isNumber(of))):
+		c.rule(x, Error, "unsafe", "V takes this value for an address, and not the address of it: give it to a variable of type `"+c.fmt(p.Elem)+"` first")
+	default:
+		return false
+	}
+	return true
 }
 
 // zeroAddress reports whether x is the address that a constant or an operation with the value 0 makes.
@@ -717,7 +759,7 @@ func (c *checker) nilOption(x syntax.Expr, to Type, stored bool) bool {
 // nilFn reports x if it is a `nil` that is given to a function value, or to an option of one: V takes `unsafe { nil }`,
 // and that nothing is the value of a field unless another one is given.
 func (c *checker) nilFn(x syntax.Expr, to Type, what string) bool {
-	if !isA[*syntax.Lit](bare(x)) || !isNil(x) || !c.plain() || what != "assignment" && (!strings.HasPrefix(what, "field") || what == "field default") {
+	if !isA[*syntax.Lit](bare(x)) || null(x) != "nil" || !c.plain() || what != "assignment" && (!strings.HasPrefix(what, "field") || what == "field default") {
 		return false
 	}
 	if opt, ok := c.under(to).(*Option); ok && isA[*Fn](c.under(opt.Elem)) {

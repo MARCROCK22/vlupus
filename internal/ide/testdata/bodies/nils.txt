@@ -40,7 +40,7 @@ fn f3(x S3) {}
 1:14 this array holds `S3`, not `voidptr`	x := [S3(1), nil]⏎println(x)
 -	x := [S1(1), nil]⏎println(x)
 1:12 field `c`: expected `S3`, not `voidptr`	x := Ho{c: nil}⏎println(x)
--	x := Ho{a: nil}⏎println(x)
+1:12 field `a`: expected `S1`, not `voidptr`	x := Ho{a: nil}⏎println(x)
 1:24 value: expected `S3`, not `voidptr`	x := {'a': S3(1), 'b': nil}⏎println(x)
 -	mut h := Ho{}⏎h.u = h.bp
 2:7 assignment: expected `rune`, not `byteptr`	mut h := Ho{}⏎h.r = h.bp
