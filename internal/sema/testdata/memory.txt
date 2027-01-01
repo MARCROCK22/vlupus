@@ -4079,6 +4079,8 @@ fn main() {
 	println(last.len)
 }
 -- same_names.v --
+module main
+
 // V tells two variables of one name apart by how deep they are and how many come before, so it lets these change.
 struct Point {
 mut:
@@ -4252,6 +4254,8 @@ fn other_function() {
 	}
 }
 -- option_addresses.v --
+module main
+
 struct Point {
 	x int
 }
@@ -4280,6 +4284,10 @@ fn (b &Box[T]) get() ?&T {
 
 fn of_option(p &?int) {
 	println(*p == none)
+}
+
+fn has_point(p &?Point) bool {
+	return *p != none
 }
 
 fn option_of(p ?&int) {
@@ -4359,7 +4367,7 @@ fn narrowed(s Shape) {
 	} else {
 		println(&s.size)
 	}
-	if s.at != none && isnil(&s.at) { // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+	if s.at != none && has_point(&s.at) { // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
 		println(&s.at.x)
 	}
 	if s.at == none {
