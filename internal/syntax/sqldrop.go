@@ -29,17 +29,23 @@ var sqlSigns = func() (t [keywordEnd]bool) {
 	return t
 }()
 
-// sqlDropped returns where V gives up a block with the tokens in, nil if it does not, if it says
-// so or if it is not certain. The rules are those of parse_sql_transform_stmts of V. full tells
-// that V may understand it in another way, by the rules of sql_has_full_feature. from and
-// where are the places of what follows the first of each, -1 if there is none, and n is how many
-// statements V reads.
-func sqlDropped(src string, in []Token) (drop *SqlDrop, full bool, from, where int32, n int) {
+// sqlRead is what V makes of a block of sql.
+type sqlRead struct {
+	drop, refused *SqlDrop  // where it gives up the block, or refuses it with an error, nil if it does not or if it is not certain
+	fails         []SqlDrop // what it writes a query for that always fails
+	full          bool      // it may understand the block in another way, by the rules of sql_has_full_feature
+	from, where   int32     // the places of what follows the first of each, -1 if there is none
+	n             int       // the statements that it reads, -1 if it refuses the block
+}
+
+// readSql returns what V makes of a block with the tokens in, by the rules of
+// parse_sql_transform_stmts.
+func readSql(src string, in []Token) (read sqlRead) {
 	words := make([]sqlWord, 0, len(in))
 	for _, t := range in {
 		text, ok := sqlText(src, t)
 		if !ok {
-			return nil, true, -1, -1, -1
+			return sqlRead{full: true, from: -1, where: -1, n: -1}
 		}
 		if text == "" {
 			continue
@@ -55,30 +61,32 @@ func sqlDropped(src string, in []Token) (drop *SqlDrop, full bool, from, where i
 		}
 		return words[i+1].P
 	}
-	from, where = after("from"), after("where")
+	read.from, read.where = after("from"), after("where")
 	r := &sqlReader{w: sqlJoined(words)}
 	all := len(r.w)
 	for i, w := range r.w {
 		switch w.text {
 		case "with":
-			full = full || i == 0
+			read.full = read.full || i == 0
 		case "group":
-			full = full || r.at(i+1, all) == "by"
+			read.full = read.full || r.at(i+1, all) == "by"
 		case "having", "union", "intersect", "except":
-			full = true
+			read.full = true
 		case "order":
-			full = full || strings.HasSuffix(r.at(i+2, all), "()")
+			read.full = read.full || strings.HasSuffix(r.at(i+2, all), "()")
 		case "select":
-			full = full || i > 0 && r.w[i-1].text == "("
+			read.full = read.full || i > 0 && r.w[i-1].text == "("
 		}
 	}
-	if all == 0 || sqlRefused(words) {
-		return nil, full, from, where, -1
+	if read.refused = sqlRefused(words); all == 0 || read.refused != nil {
+		read.n = -1
+		return read
 	}
-	for i := 0; i < all && r.drop == nil; n++ {
+	for i := 0; i < all && r.drop == nil; read.n++ {
 		i = r.stmt(i)
 	}
-	return r.drop, full, from, where, n
+	read.drop, read.fails = r.drop, r.fails
+	return read
 }
 
 // sqlText returns what V keeps of a token. ok is false if it is not known.
@@ -122,27 +130,41 @@ func sqlText(src string, t Token) (text string, ok bool) {
 	return text, ok
 }
 
-// sqlRefused reports whether V refuses a block with an error for how it is written, before it
-// tries to understand it.
-func sqlRefused(w []sqlWord) bool {
+// sqlRefused returns where V refuses a block with an error for how it is written, before it
+// tries to understand it, nil if it does not.
+func sqlRefused(w []sqlWord) *SqlDrop {
 	at := func(i int) string {
 		if i < len(w) {
 			return w[i].text
 		}
 		return ""
 	}
+	no := func(i int, why string) *SqlDrop {
+		i = min(i, len(w)-1)
+		if w[i].str {
+			why = sqlInText
+		}
+		return &SqlDrop{w[i].Span, why}
+	}
 	find := func(s string) int { return slices.IndexFunc(w, func(x sqlWord) bool { return x.text == s }) }
 	from, where := find("from"), find("where")
-	tests := false
+	tests, verb := false, ""
+	if from >= 0 && w[from].str && where >= 0 {
+		return no(from, "")
+	}
 	for i, x := range w {
 		switch x.text {
+		case "select", "update", "delete":
+			if !x.str {
+				verb = x.text
+			}
 		case "insert": // a struct that is written there
 			if at(i+2) == "into" {
 				continue
 			}
 			for _, y := range w[i+1:] {
 				if y.text == "{" {
-					return true
+					return no(i+1, "`insert` only takes a variable: put this in one first")
 				}
 				if y.text == "into" {
 					break
@@ -151,21 +173,25 @@ func sqlRefused(w []sqlWord) bool {
 		case "sum", "avg": // of something that is not a column
 			if i > 0 && (w[i-1].text == "select" || w[i-1].text == "distinct") && at(i+1) == "(" {
 				if end := sqlPair(w, i+1, "(", ")"); end >= 0 && end != i+3 {
-					return true
+					return no(i, "`"+x.text+"` takes one column alone, as in `"+x.text+"(age)`")
 				}
 			}
 		case "order":
-			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || at(i+3) == "(" && at(i+4) == ")") {
-				return true
+			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || isDigit(at(i + 2)[0])) {
+				return no(i+2, "`order by` only takes a column, or a function without arguments")
 			}
 		case "like", "ilike":
 			if s := at(i + 1); i > 0 && s != "" && (!sqlName(w[i-1].text) || !sqlName(s) && !sqlQuoted(s)) {
-				return true
+				if sqlName(w[i-1].text) {
+					i++
+				}
+				return no(i, "`"+x.text+"` goes between a column and a text, or a variable that holds one")
 			}
 			tests = tests || i > where+1
 		case "==", "!=", "<", ">", "<=", ">=", "in", "!in", "is", "!is":
-			if x.str { // it takes what follows for a value
-				return true
+			if x.str && verb != "update" && i+1 < len(w) && w[i+1].P == x.P && sqlName(w[i+1].text) && !isDigit(w[i+1].text[0]) &&
+				!strings.HasPrefix(w[i+1].text, ".") && w[0].text != "dynamic" { // it takes what follows for a value
+				return no(i, "")
 			}
 			tests = tests || i > where+1
 		case "=":
@@ -173,9 +199,12 @@ func sqlRefused(w []sqlWord) bool {
 		}
 	}
 	if at(from+2) == "[" && sqlPair(w, from+2, "[", "]") < 0 {
-		return false // it does not find the table
+		return nil // it does not find the table
 	}
-	return from >= 0 && from+1 < len(w) && where >= 0 && where+1 < len(w) && !tests && w[0].text != "dynamic"
+	if from >= 0 && from+1 < len(w) && where >= 0 && where+1 < len(w) && !tests && w[0].text != "dynamic" {
+		return no(where+1, "a `where` has to compare a column with something, as in `where id == 1`")
+	}
+	return nil
 }
 
 // sqlJoined joins the names that have a dot between them, and the calls without arguments.
@@ -263,10 +292,15 @@ func lastName(s string) string { return s[strings.LastIndexByte(s, '.')+1:] }
 // sqlReader reads a block as V does, until something that V does not understand. What reads a
 // part goes from the word i to end, and returns where it ends.
 type sqlReader struct {
-	w    []sqlWord
-	key  int // the word that begins the part
-	drop *SqlDrop
+	w     []sqlWord
+	key   int // the word that begins the part
+	drop  *SqlDrop
+	fails []SqlDrop
+	known bool // the statement is in fails already
+	joins bool // the statement is about several tables
 }
+
+const sqlInText = "V also looks for the words of SQL in the strings, so put this one in a variable"
 
 // at returns the word i, or "" from end on.
 func (r *sqlReader) at(i, end int) string {
@@ -281,12 +315,27 @@ func (r *sqlReader) lose(i int, why string) int {
 	i = min(i, len(r.w)-1)
 	for _, k := range []int{r.key, i} {
 		if r.w[k].str {
-			i, why = k, "it also looks for the words of SQL in the strings, so put this one in a variable"
+			i, why = k, sqlInText
 			break
 		}
 	}
 	r.drop = &SqlDrop{r.w[i].Span, why}
 	return len(r.w)
+}
+
+// fail takes note that the query always fails because of the word i.
+func (r *sqlReader) fail(i int, why string) {
+	if r.known {
+		return
+	}
+	r.known = true
+	if r.joins { // V leaves out some of what is wrong there
+		why, _ = strings.CutSuffix(why, ": the query always fails")
+	}
+	if i = min(i, len(r.w)-1); r.w[i].str {
+		why = sqlInText
+	}
+	r.fails = append(r.fails, SqlDrop{r.w[i].Span, why})
 }
 
 // until returns the first word from i on that is outside of any bracket and one of the words, or
@@ -322,7 +371,7 @@ func (r *sqlReader) begins(i int) bool {
 }
 
 func (r *sqlReader) stmt(i int) int {
-	r.key = i
+	r.key, r.known = i, false
 	verb := r.w[i].text
 	if !r.begins(i) {
 		if i > 0 {
@@ -343,7 +392,7 @@ func (r *sqlReader) stmt(i int) int {
 		}
 		return r.lose(i+1, "it can only "+verb+" a variable")
 	}
-	dynamic := verb == "dynamic"
+	first, dynamic := i, verb == "dynamic"
 	if dynamic {
 		i++
 		verb = r.w[i].text
@@ -366,8 +415,31 @@ func (r *sqlReader) stmt(i int) int {
 		}
 		i = r.sets(i+1, end, dynamic)
 	}
-	if r.drop == nil {
-		r.tail(i, end, dynamic)
+	if r.drop != nil {
+		return end
+	}
+	in := r.tail(i, end, dynamic)
+	_, where := in["where"]
+	offset, skips := in["offset"]
+	switch {
+	case r.drop != nil:
+	case verb == "select":
+		if _, ok := in["limit"]; skips && !ok {
+			r.fail(offset, "an `offset` needs a `limit` too: without one the query always fails")
+		}
+	case !where:
+		for k := first; k < end; k++ {
+			if w := r.w[k]; w.str && slices.Contains([]string{"(", "{", "[", "where"}, w.text) {
+				r.fail(k, "") // it hides what follows
+			}
+		}
+		r.fail(first, "`"+verb+"` needs a `where`: without one the query always fails")
+	default:
+		for _, w := range []string{"order", "limit", "offset"} {
+			if i, ok := in[w]; ok {
+				r.fail(i, "`"+verb+"` has no `"+w+"`: the query always fails with one")
+			}
+		}
 	}
 	return end
 }
@@ -414,6 +486,9 @@ func (r *sqlReader) choose(i, end int) int {
 			if w != "," && (name || !sqlName(w)) {
 				return r.lose(i, "it only selects columns, with a comma between them")
 			}
+			if sqlDigits(w) {
+				r.fail(i, "V looks for a column called `"+w+"`, which no table has: the query always fails")
+			}
 			name = w != ","
 		}
 	}
@@ -450,6 +525,7 @@ func (r *sqlReader) choose(i, end int) int {
 			return r.lose(i+1, "it only joins `"+mine+"` by one of its columns and one of a table before it")
 		}
 		tables = append(tables, mine)
+		r.joins = true
 		i += 4
 	}
 	return i
@@ -469,6 +545,7 @@ func (r *sqlReader) sets(i, end int, dynamic bool) int {
 		if to == i+2 {
 			return r.lose(i+1, "the value is missing")
 		}
+		r.written(i+2, to)
 		if i = to; r.at(i, end) == "," {
 			r.key = i
 			i++
@@ -480,17 +557,60 @@ func (r *sqlReader) sets(i, end int, dynamic bool) int {
 	return i
 }
 
-// tail reads what follows the tables.
-func (r *sqlReader) tail(i, end int, dynamic bool) {
-	seen := map[string]bool{}
+// written reads one of the values that an update writes.
+func (r *sqlReader) written(i, end int) {
+	depth, last := 0, false // whether an operand is before this
+	for from := i; i < end; i++ {
+		w := r.w[i].text
+		if r.w[i].str && !(last && r.w[i].P != r.w[i-1].P && depth == 0 && i > from) { // the rest of a string is not read
+			last = true
+			continue
+		}
+		operand := r.w[i].str || sqlDigits(w) || sqlQuoted(w) || sqlName(strings.TrimSuffix(w, "()")) && !sqlJoins[w]
+		if last && w[0] == '.' { // .name, after a bracket
+			continue
+		}
+		switch w {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+		case "=":
+			r.fail(i-1, "a `,` is missing before this column")
+			return
+		case ";":
+			r.fail(i, "the columns are separated with `,`")
+			return
+		case "&&", "||":
+			if depth == 0 {
+				r.fail(i, "V does not read `"+w+"` in the value of a column: put it in a variable first")
+				return
+			}
+		}
+		if depth == 0 && last && operand && r.at(i+1, end) != "=" {
+			r.fail(i, "an operator or a `,` is missing before this")
+			return
+		}
+		last = operand || w == ")" || w == "]"
+	}
+}
+
+// sqlJoins are the names that go between two values, or before one.
+var sqlJoins = map[string]bool{"or": true, "and": true, "not": true, "in": true, "is": true, "as": true, "like": true, "ilike": true, "if": true, "else": true,
+	"match": true, "fn": true, "unsafe": true, "mut": true, "spawn": true, "go": true, "sizeof": true, "typeof": true}
+
+// tail reads what follows the tables, and returns where each of its parts begins.
+func (r *sqlReader) tail(i, end int, dynamic bool) map[string]int {
+	seen, in := map[string]bool{}, map[string]int{}
 	last := "" // the one before
 	for i < end && r.drop == nil {
 		w := r.w[i].text
 		r.key = i
 		if seen[w] {
 			r.lose(i, "there is more than one `"+w+"`")
-			return
+			return in
 		}
+		in[w] = i
 		i++
 		switch w {
 		case "where":
@@ -504,7 +624,7 @@ func (r *sqlReader) tail(i, end int, dynamic bool) {
 		case "order":
 			if r.at(i, end) != "by" || !sqlName(r.at(i+1, end)) {
 				r.lose(i-1, "it only takes `order by column`")
-				return
+				return in
 			}
 			seen[w] = true
 			if i += 2; r.at(i, end) == "asc" || r.at(i, end) == "desc" {
@@ -533,16 +653,49 @@ func (r *sqlReader) tail(i, end int, dynamic bool) {
 		}
 		last = w
 	}
+	return in
 }
 
 // tests reads the conditions of a query that is not dynamic. It reports whether V takes them: for
 // some values it writes an error instead, which the program gives when it runs.
 func (r *sqlReader) tests(i, end int) bool {
+	from, done := i, false // whether a condition is before this
+	var open []int
+	missing := func() string {
+		if i == from {
+			return "a condition is missing here: the query always fails"
+		}
+		return "a condition is missing after `" + r.w[i-1].text + "`: the query always fails"
+	}
 	for i < end {
-		switch r.w[i].text {
-		case "(", ")", "&&", "and", "||", "or":
+		switch w := r.w[i].text; w {
+		case "(":
+			if done {
+				r.fail(i, "`&&` or `||` is missing before this: the query always fails")
+			}
+			open = append(open, i)
 			i++
 			continue
+		case ")":
+			if !done {
+				r.fail(i, missing())
+			} else if len(open) == 0 {
+				r.fail(i, "no `(` goes with this `)`: the query always fails")
+			}
+			open = open[:max(len(open)-1, 0)]
+			i++
+			continue
+		case "&&", "and", "||", "or":
+			if !done {
+				r.fail(i, missing())
+			}
+			done = false
+			i++
+			continue
+		}
+		if sqlDigits(r.w[i].text) {
+			r.fail(i, "the column goes first, and then what it is compared with")
+			return false
 		}
 		op := r.at(i+1, end)
 		from := min(i+2, end)
@@ -564,6 +717,7 @@ func (r *sqlReader) tests(i, end int) bool {
 		switch op {
 		case "is", "!is":
 			if len(value) != 1 || !null {
+				r.fail(from, "`"+op+"` only goes before `none`: the query always fails")
 				return false
 			}
 		case "==", "!=", "=":
@@ -577,12 +731,53 @@ func (r *sqlReader) tests(i, end int) bool {
 			return false
 		}
 		if !null && !sqlTakes(bare) {
+			why := "V does not know how to read this value: the query always fails, so put it in a variable first"
+			if bare[0] == "[" {
+				why = "V takes no list that is written here: the query always fails, so put it in a variable first"
+			} else if k := slices.IndexFunc(r.w[from+1:to], func(w sqlWord) bool { return sqlOperators[w.text] }); k > 0 {
+				from += k
+				why = "`&&` or `||` is missing before this: the query always fails"
+			}
+			r.fail(from, why)
 			return false
 		}
-		i = to
+		if k := r.compares(from, to); k >= 0 {
+			r.fail(k, "V takes all that follows `"+r.w[i].text+" "+op+"` for the value: write one comparison alone")
+			return false
+		}
+		if done {
+			r.fail(i, "`&&` or `||` is missing before this: the query always fails")
+		}
+		i, done = to, true
+	}
+	if !done && i > from {
+		r.fail(i-1, missing())
+	} else if len(open) > 0 {
+		r.fail(open[len(open)-1], "no `)` goes with this `(`: the query always fails")
 	}
 	return true
 }
+
+// compares returns the first word from i to end that compares something, outside of any bracket, -1 if there is none.
+func (r *sqlReader) compares(i, end int) int {
+	for depth := 0; i < end; i++ {
+		switch w := r.w[i]; w.text {
+		case "(", "[", "{":
+			depth++
+		case ")", "]", "}":
+			depth--
+		case "==", "!=", "<", ">", "<=", ">=":
+			if depth == 0 && !w.str {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// sqlOperators are those that go between a column and a value.
+var sqlOperators = map[string]bool{"==": true, "!=": true, "<": true, ">": true, "<=": true, ">=": true, "=": true, "in": true, "!in": true, "is": true,
+	"!is": true, "like": true, "ilike": true}
 
 // sqlTakes reports whether V can write what a column is compared with, by the rules of
 // sql_static_where_value_is_supported.
