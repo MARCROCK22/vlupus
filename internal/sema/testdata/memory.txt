@@ -4078,3 +4078,292 @@ fn main() {
 	unsafe { last.free() } // ERROR `[2]int` has no field or method `free`
 	println(last.len)
 }
+-- same_names.v --
+// V tells two variables of one name apart by how deep they are and how many come before, so it lets these change.
+struct Point {
+mut:
+	x int
+}
+
+type Value = int | string
+
+fn change(mut list []int) {
+	list << 1
+}
+
+fn maybe() ?int {
+	return 1
+}
+
+fn pair() ([]int, int) {
+	return [1], 2
+}
+
+fn let_through() {
+	for _ in 0 .. 1 {
+		mut list := [1]
+		list << 1
+	}
+	for _ in 0 .. 1 {
+		list := [1]
+		list << 2
+		change(mut list)
+		for mut n in list {
+			n++
+		}
+		add := fn [mut list] () {
+			list << 3
+		}
+		add()
+		mut other := list
+		other << 1
+	}
+	{
+		_, size := pair()
+		mut point := &Point{}
+		point.x = size
+	}
+	for n in [1] {
+		_ := n
+		point := &Point{}
+		point.x = 2
+		mut other := point
+		other.x = 3
+	}
+	match maybe() or { 1 } {
+		1 {
+			mut text := 'a'
+			text += 'b'
+		}
+		else {
+			text := 'a'
+			text += 'b'
+		}
+	}
+	if maybe() == none {
+		mut size := 1
+		size++
+	} else {
+		{
+			size := 1
+			size++
+		}
+	}
+	for i := 0; i < 3; i++ {
+	}
+	for i in 0 .. 3 {
+		i++
+	}
+}
+
+fn not_let() {
+	for n in [1] {
+		mut list := [n]
+		list << 1
+	}
+	for _ in 0 .. 1 {
+		a := 1
+		b := a
+		list := [b]
+		list << 2 // ERROR `list` is immutable: declare it with `mut` to append to it
+	}
+	if maybe() != none {
+		mut point := Point{}
+		point.x = 1
+	}
+	if maybe() != none {
+		point := Point{}
+		point.x = 2 // ERROR `point` is immutable: declare it with `mut` to assign to it
+	}
+	match maybe() or { 1 } {
+		1 {
+			mut text := 'a'
+			text += 'b'
+		}
+		else {}
+	}
+	match maybe() or { 1 } {
+		1 {
+			text := 'a'
+			text += 'b' // ERROR `text` is immutable: declare it with `mut` to assign to it
+		}
+		else {}
+	}
+	if maybe() == none {
+		mut size := 1
+		size++
+	} else if maybe() != none {
+		size := 1
+		size++ // ERROR `size` is immutable: declare it with `mut` to change it
+	} else {
+		size := 1
+		size++ // ERROR `size` is immutable: declare it with `mut` to change it
+	}
+	{
+		mut deep := [1]
+		deep << 1
+	}
+	{
+		for {
+			deep := [1]
+			deep << 2 // ERROR `deep` is immutable: declare it with `mut` to append to it
+			for mut n in deep { // ERROR `deep` is immutable: declare it with `mut` to change its elements
+				n++
+			}
+			break
+		}
+	}
+	deep := [1]
+	deep << 3 // ERROR `deep` is immutable: declare it with `mut` to append to it
+	mut numbers := [1]
+	for mut n in numbers {
+		n++
+	}
+	for n in numbers {
+		n++ // ERROR `n` is immutable: declare it with `mut` to change it
+	}
+	for _ in 0 .. 1 {
+		mut count := 1
+		count++
+	}
+	f := fn () {
+		for _ in 0 .. 1 {
+			count := 1
+			count++ // ERROR `count` is immutable: declare it with `mut` to change it
+		}
+	}
+	f()
+}
+
+fn other_function() {
+	{
+		numbers := [1]
+		numbers << 1 // ERROR `numbers` is immutable: declare it with `mut` to append to it
+	}
+	mut value := Value(1)
+	match mut value {
+		int {
+			value = 2
+			_, size := pair()
+			list := [size]
+			list << 1 // ERROR `list` is immutable: declare it with `mut` to append to it
+		}
+		else {}
+	}
+}
+-- option_addresses.v --
+struct Point {
+	x int
+}
+
+struct Shape {
+mut:
+	name  ?string
+	size  ?int
+	at    ?Point
+	next  ?&Point
+	count int
+	sizes []?int
+}
+
+struct Holder {
+	size ?&int
+}
+
+struct Box[T] {
+	value ?T
+}
+
+fn (b &Box[T]) get() ?&T {
+	return &b.value
+}
+
+fn of_option(p &?int) {
+	println(*p == none)
+}
+
+fn option_of(p ?&int) {
+	println(p)
+}
+
+fn (s &Shape) size_at() &?int {
+	return &s.size
+}
+
+fn (s &Shape) wrong_size() ?&int {
+	return &s.size // ERROR return value: expected `?&int`, not `&?int`
+}
+
+fn (s &Shape) tested() ?&Point {
+	if s.at == none {
+		return none
+	}
+	return unsafe { &s.at } // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+}
+
+fn (s &Shape) opened() ?&Point {
+	return &(s.at?)
+}
+
+fn references(s Shape) {
+	size := &s.size
+	println(*size == none)
+	if n := *size {
+		println(n)
+	}
+	copy_ := *size
+	println(copy_ or { 1 })
+	println((*size) or { 2 })
+	of_option(size)
+	of_option(&s.size)
+	option_of(&s.size) // ERROR `option_of` expects `?&int` for `p`, not `&?int`
+	option_of(size) // ERROR `option_of` expects `?&int` for `p`, not `&?int`
+	println(Holder{ size: &s.size }) // ERROR field `size`: expected `?&int`, not `&?int`
+	if n := size { // ERROR `&?int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	if n := &s.count { // ERROR `&int` is neither an option nor a result, so it cannot be tested with `:=`
+		println(n)
+	}
+	at := &s.at
+	println(at.x) // ERROR `*at` is an option: unwrap it first, as in `(*at)?.x`
+	println((*at) or { Point{} })
+	if at != none {
+		println(at.x) // ERROR `*at` is an option: unwrap it first, as in `(*at)?.x`
+	}
+}
+
+fn with_or(s Shape) {
+	size := &s.size or { return }
+	println(*size == none)
+	first := &s.sizes[0] or { return }
+	println(first)
+	local := ?int(1)
+	number := &local or { return }
+	println(*number + 1)
+	of_option(&local) // ERROR `of_option` expects `&?int` for `p`, not `?&int`
+	if n := &local {
+		println(*n)
+	}
+	count := &s.count or { return } // ERROR `s.count or { return }` has no address: keep it in a variable first
+	println(count)
+	opened := &(s.size or { return }) // ERROR `s.size or { return }` has no address: keep it in a variable first
+	println(opened)
+}
+
+fn narrowed(s Shape) {
+	if s.size != none {
+		println(&s.size) // ERROR `s.size` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(unsafe { &s.size }) // ERROR `s.size` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(&s.name)
+	} else {
+		println(&s.size)
+	}
+	if s.at != none && isnil(&s.at) { // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+		println(&s.at.x)
+	}
+	if s.at == none {
+		return
+	}
+	println(&s.at) // ERROR `s.at` is an option that was tested here: copy it to a variable to have a reference to its value
+}

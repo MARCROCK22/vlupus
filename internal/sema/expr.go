@@ -203,6 +203,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Select:
 		for _, b := range x.Branches {
 			s := c.open(b)
+			s.thin = true
 			if b.Comm != nil {
 				c.receiving = true
 				c.stmt(b.Comm)
@@ -735,6 +736,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.mustUnwrap(x.X, xt)
 		}
 		// Keep resolving, so completion and definition work before the `or`.
+		c.mute++
+		defer func() { c.mute-- }()
+		xt = inner
+	} else if inner := c.optionBehind(xt); inner != nil && !call {
+		at := "*" + c.text(x.X)
+		c.rule(x.X, Error, "unhandled", "`"+at+"` is an option: unwrap it first, as in `("+at+")?."+name+"`")
 		c.mute++
 		defer func() { c.mute-- }()
 		xt = inner
@@ -2397,7 +2404,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		c.useAs(v.Name, o, t)
 		if !near && !o.Magic {
 			c.errorf(v.Name, "capture", "`"+o.Name+"` is not visible in this function: capture it with `fn ["+o.Name+"] (...)`")
-		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil {
+		} else if v.Mut && !o.Mut && !o.Magic && c.given == nil && c.raw == nil && !c.followsMut(o) {
 			c.errorf(v.Name, "immutable", "`"+o.Name+"` is immutable: declare it with `mut` to capture it as `mut`")
 		}
 		for _, other := range x.Captures[:i] {
@@ -2586,7 +2593,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 		toOption := false
 		if p, ok := c.under(want).(*Pointer); ok {
 			want = p.Elem
-			toOption = isOption(c.under(want))
+			toOption = isOption(c.under(want)) && !c.plainlyOrUnsafe()
 		}
 		var t Type
 		if or, ok := x.X.(*syntax.OrExpr); ok { // &m[key] or { nil }
@@ -2613,6 +2620,9 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return settle(t)
 		}
 		c.addressed(x, t)
+		if field := c.optionIn(x.X); field != nil {
+			return &Pointer{field}
+		}
 		if in, wrapped := unwrap(t); wrapped && !toOption && !c.isReference(x.X) {
 			if isOption(t) { // of a reference to what it has
 				return &Option{&Pointer{in}}

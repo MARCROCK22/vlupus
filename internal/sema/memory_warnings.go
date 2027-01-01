@@ -152,7 +152,7 @@ func (c *checker) fixedLocal(x syntax.Expr) *Object {
 	if !ok {
 		return nil
 	}
-	if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.ref && !o.Magic {
+	if o, _ := c.local(Plain(id.Name)); o != nil && !o.Mut && !o.ref && !o.Magic && !c.followsMut(o) {
 		return o
 	}
 	return nil

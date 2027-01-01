@@ -254,6 +254,10 @@ func (c *checker) assignableArg(to, from Type) bool {
 		return true
 	}
 	if p, ok := c.under(to).(*Pointer); ok && c.assignable(p.Elem, from) {
+		opt, ok := from.(*Option)
+		if in := c.optionBehind(p); ok && in != nil && isAddress(c.under(opt.Elem)) && !isAddress(c.under(in)) { // ?&T for &?T
+			return false
+		}
 		return true
 	}
 	if p, ok := c.under(from).(*Pointer); ok && c.assignable(to, p.Elem) {
@@ -319,7 +323,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 		if isVoid(t.Elem) || c.isError(from) {
 			return c.isError(from)
 		}
-		if p, ok := from.(*Pointer); ok { // &?T where ?&T is expected
+		if p, ok := from.(*Pointer); ok && !c.plainlyOrUnsafe() { // V does not tell &?T from ?&T in generic code
 			if f, ok := c.under(p.Elem).(*Option); ok && next(deref(t.Elem), f.Elem) {
 				return true
 			}
@@ -355,7 +359,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 	}
 	switch fu := fu.(type) {
 	case *Option, *Result:
-		if p, ok := tu.(*Pointer); ok { // ?&T where &?T is expected
+		if p, ok := tu.(*Pointer); ok && !c.plainlyOrUnsafe() { // ?&T where &?T is expected
 			if t, isOption := c.under(p.Elem).(*Option); isOption && identical(fu, &Option{&Pointer{t.Elem}}) {
 				return true
 			}
@@ -850,7 +854,8 @@ func (c *checker) changesShared(x, value syntax.Expr) {
 	}
 	o, _ := c.local(Plain(id.Name))
 	if from := c.shared[o]; from != "" {
-		if _, pointer := c.under(o.Type).(*Pointer); pointer || element {
+		shared, _ := c.local(from)
+		if _, pointer := c.under(o.Type).(*Pointer); (pointer || element) && (shared == nil || !c.followsMut(shared)) {
 			c.errorf(x, "alias", "`"+o.Name+"` shares its data with the immutable `"+from+"`: declare that one with `mut`, or clone it")
 		}
 	}
@@ -951,5 +956,7 @@ func (c *checker) immutable(x *syntax.Ident, action string) {
 		c.errorf(x, "immutable", "`"+name+"` is immutable, as all that a `select` receives: copy it to a `mut` variable to "+action)
 		return
 	}
-	c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+	if !c.followsMut(o) {
+		c.errorf(x, "immutable", "`"+name+"` is immutable: declare it with `mut` to "+action)
+	}
 }

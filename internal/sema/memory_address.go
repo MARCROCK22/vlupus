@@ -41,10 +41,23 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		if c.unsafe == 0 && isOption(c.option(t)) && c.optionalField(x, v) {
 			return
 		}
+		if c.casts > 0 && c.wasOption(v) {
+			c.rule(x, Error, "address", "`"+c.text(v)+"` is an option that was tested here: copy it to a variable to have a reference to its value")
+			return
+		}
 	case *syntax.OrExpr:
 		if c.inMap(v) {
 			c.mapAddress(x)
 			return
+		}
+		if at == x.X && c.hasPlace(v.X) { // the `or` is for what `&` gives
+			ix, element := bare(v.X).(*syntax.Index)
+			if element || isOption(c.option(c.info.typeOf(v.X))) {
+				if element && c.unsafe == 0 {
+					c.elementAddress(x, ix)
+				}
+				return
+			}
 		}
 	case *syntax.Postfix:
 		if v.Op != syntax.Inc && v.Op != syntax.Dec {
@@ -124,6 +137,39 @@ func holdsMany(x syntax.Expr) bool {
 		return true
 	}
 	return false
+}
+
+// optionIn returns the type of the field that x is, if it is an option. V gives a reference to the option then, with an `or` or without
+// it; one to an option in a variable or in a list is an option with a reference.
+func (c *checker) optionIn(x syntax.Expr) Type {
+	if or, ok := x.(*syntax.OrExpr); ok {
+		x = or.X
+	}
+	field, ok := bare(x).(*syntax.Selector)
+	if !ok || c.info == nil {
+		return nil
+	}
+	switch c.info.typeOf(field.X).(type) {
+	case nil, *moduleRef, *typeValue:
+		return nil
+	}
+	if t := c.info.typeOf(field); isOption(c.option(t)) {
+		return t
+	}
+	return nil
+}
+
+// optionBehind returns what the option that t refers to has, nil if t is no reference to one. V does not look through such a reference,
+// but in generic code.
+func (c *checker) optionBehind(t Type) Type {
+	p, ok := t.(*Pointer)
+	if !ok || !c.plainlyOrUnsafe() {
+		return nil
+	}
+	if opt, ok := c.under(p.Elem).(*Option); ok {
+		return opt.Elem
+	}
+	return nil
 }
 
 // optionalField reports x, a reference to at, a field with an option, if it is in an element of a list that can move.

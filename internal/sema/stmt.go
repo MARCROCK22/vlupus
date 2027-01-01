@@ -44,6 +44,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.For:
 		defer c.labelled(s.Label, s)()
 		sc := c.open(s)
+		sc.thin = true
 		c.loops++ // `break` is also for the `or` of its header
 		if s.Init != nil {
 			if d, ok := s.Init.(*syntax.DefineStmt); ok && len(d.Rhs) == 1 { // V does not look at a `mut` here
@@ -625,6 +626,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
+			if c.scope.blank == 0 {
+				c.scope.blank = v.Name.P
+			}
 			continue
 		}
 		mut := (v.Mut || s.Vars[0].Mut) && !c.receiving || v.Kind == syntax.KwStatic || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic
@@ -1305,7 +1309,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		c.lax = true
 	}
 	sc := c.open(s)
-	sc.loop = true
+	sc.loop, sc.thin = true, true
 	defer c.close(sc)
 	failed := false // about what it iterates over
 	made := false   // the values are not elements of a list, but what next() returns
@@ -2006,6 +2010,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 				truth := c.holds(b.Cond)
 				if truth == project.Yes {
 					s := c.open(b)
+					s.thin = true
 					join(b.Body)
 					c.close(s)
 				}
@@ -2023,6 +2028,7 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			body := func() {
 				s, instance := c.open(b), c.instance
+				s.thin = true
 				if b.Cond != nil {
 					c.narrow(c.casting(b.Cond, true), b.Cond.End())
 					c.instantiate(b.Cond)
@@ -2049,6 +2055,10 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			continue
 		}
 		s := c.open(b)
+		s.branch, s.thin = int32(b.Pos())+1, b.Cond == nil && !fails
+		if b.Cond == nil && i > 0 {
+			s.branch = int32(x.Branches[i-1].Pos()) + 1
+		}
 		c.narrow(before, b.Pos())
 		switch cond := b.Cond.(type) {
 		case nil:
@@ -2402,11 +2412,13 @@ func (c *checker) guard(g *syntax.Guard) Type {
 		c.casts = casts
 		c.retype(g.X, t)
 	}
-	t = c.option(t)
+	if c.optionBehind(t) == nil {
+		t = c.option(t)
+	}
 	inner, wrapped := unwrap(t)
-	if !wrapped && known(t) && t != Void {
+	if u, ok := g.X.(*syntax.Unary); !wrapped && known(t) && t != Void && (!ok || u.Op != syntax.Arrow) {
 		switch g.X.(type) {
-		case *syntax.Call, *syntax.Ident, *syntax.Selector: // the rest may have a key that is missing or a closed channel
+		case *syntax.Call, *syntax.Ident, *syntax.Selector, *syntax.Unary: // the rest may have a key that is missing or a closed channel
 			if _, isCall := g.X.(*syntax.Call); isCall || len(c.tparams) == 0 {
 				c.errorf(g.X, "guard", "`"+c.fmt(settle(t))+"` is neither an option nor a result, so it cannot be tested with `:=`")
 			}
@@ -2501,7 +2513,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	st := c.expr(x.Subject, nil)
 	if x.Mut && !c.silent() {
 		c.mutable(x.Subject, "cast it as `mut`")
-		defer c.close(c.open(x))
+		s := c.open(x)
+		s.thin = true
+		defer c.close(s)
 		c.letChange(x.Subject)
 	}
 	c.comparesReference(x, st)
@@ -2535,6 +2549,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			continue
 		}
 		s, instance := c.open(b), c.instance
+		s.branch, s.thin = int32(x.Pos())+1, true
 		hasElse = hasElse || b.Else
 		var casts []cast
 		for _, cond := range b.Conds {

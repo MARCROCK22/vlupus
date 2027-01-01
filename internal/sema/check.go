@@ -66,6 +66,9 @@ type Scope struct {
 	muted  []*Object // what `if mut x is T` lets change here although it was not declared `mut`
 	fn     bool      // a function literal, which only sees what it captures
 	loop   bool      // holds the variables of a `for ... in`
+	branch int32     // of an `if` or a `match`: the same for those that V lets see what it knows of the others
+	thin   bool      // V has none here: what it holds is of the block in it
+	blank  int32     // where it has the first `_ :=`
 }
 
 type cast struct {

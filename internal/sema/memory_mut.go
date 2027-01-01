@@ -84,6 +84,86 @@ func (c *checker) notMut(a *syntax.Arg, name string, p *Param) {
 	c.rule(a, Error, "mut-argument", "`"+name+"` does not change this argument, so it cannot be `mut`")
 }
 
+// followsMut reports whether V lets the variable o of a block change because one with its name could, in a block of the same
+// function that ended before: V takes two for the same when as many blocks are open and as many variables come before them in
+// theirs, unless the first was in an `if` or a `match` that ended, or of a `for mut`, which it forgets.
+func (c *checker) followsMut(o *Object) bool {
+	here := c.scope
+	for here != nil && !slices.Contains(here.Vars, o) {
+		here = here.Parent
+	}
+	if c.info == nil || here == nil {
+		return false
+	}
+	deep, before, root := here.stands(o)
+	for _, r := range slices.Backward(c.info.scopes) {
+		s := r.scope
+		if s.Span.P < root.Span.P {
+			break
+		}
+		if s.Span.E > o.Span.P {
+			continue
+		}
+		for _, v := range s.Vars {
+			if !v.Mut || v.turns || v.Name != o.Name {
+				continue
+			}
+			if d, b, r := s.stands(v); d != deep || b != before || r != root {
+				continue
+			}
+			in := s
+			for in != root && (in.branch == 0 || here.in(in.branch)) {
+				in = in.Parent
+			}
+			if in == root {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// in reports whether s is in that branch, or in one that sees what V knows of it.
+func (s *Scope) in(branch int32) bool {
+	for s != nil && s.branch != branch {
+		s = s.Parent
+	}
+	return s != nil
+}
+
+// stands returns how many blocks of V are around the variable o of s, how many variables come before it in its own, where all the
+// `_` are one, and the scope of the function.
+func (s *Scope) stands(o *Object) (deep, before int, root *Scope) {
+	blank := false
+	count := func(in *Scope, vars []*Object) {
+		for _, v := range vars {
+			if v.Name == "_" {
+				blank = true
+			} else if !v.Magic {
+				before++
+			}
+		}
+		blank = blank || in.blank > 0 && in.blank < o.Span.P
+	}
+	count(s, s.Vars[:slices.Index(s.Vars, o)])
+	if s.thin {
+		deep++
+	}
+	own := true // still in the block of o
+	for root = s; root.Parent != nil && !root.fn; root = root.Parent {
+		if !root.thin {
+			deep++
+		}
+		if own = own && root.Parent.thin; own {
+			count(root.Parent, root.Parent.Vars)
+		}
+	}
+	if blank {
+		before++
+	}
+	return deep, before, root
+}
+
 // copyCall reads the arguments of `copy`, which is o, of type f: it takes lists of any type, and a string for one of bytes.
 func (c *checker) copyCall(to, from *syntax.Arg, f *Fn, o *Object) {
 	t := c.value(to.X, nil)
@@ -329,6 +409,9 @@ func (c *checker) changedInLoop(v *syntax.Binding, x syntax.Expr, t Type) {
 			continue
 		}
 		break
+	}
+	if variable != nil && c.followsMut(variable) {
+		return
 	}
 	const lost = "the elements of a list that is written here are lost: keep it in a `mut` variable before"
 	switch y := x.(type) {
