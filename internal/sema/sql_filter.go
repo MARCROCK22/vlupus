@@ -383,7 +383,7 @@ func (c *checker) filterTest(b *syntax.Binary, f filter) {
 		}
 		return
 	}
-	if pick, ok := bare(b.Y).(*syntax.If); ok && (f.set || f.apart || f.late) {
+	if pick := c.pickOf(b.Y, f.set || f.apart || f.late); pick != nil {
 		for _, y := range pick.Branches {
 			if y.Cond != nil && !missing(y.Cond) {
 				c.filterCond(y.Cond, f)
@@ -423,6 +423,30 @@ func (c *checker) filterTest(b *syntax.Binary, f filter) {
 		return
 	}
 	c.fitsColumn(b, m)
+}
+
+// pickOf returns the `if` that gives the value x in the braces, nil if there is none. V reads it where anything can go, and otherwise in
+// parentheses or in a cast. direct tells that it does here.
+func (c *checker) pickOf(x syntax.Expr, direct bool) *syntax.If {
+	for {
+		switch y := x.(type) {
+		case *syntax.If:
+			if direct {
+				return y
+			}
+			return nil
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Call:
+			if len(y.Args) != 1 || !c.isTypeExpr(y.Fn) {
+				return nil
+			}
+			x = y.Args[0].X
+		default:
+			return nil
+		}
+		direct = true
+	}
 }
 
 // fitsColumn reports the value that b gives to the column m, if it is none that it can have.

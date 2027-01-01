@@ -36,10 +36,13 @@ func (c *checker) unknownC(name string) bool {
 // nameOfC reports x, if it is a name of C that no code declares, where nothing tells its type. V takes
 // those that are not all in lowercase for constants.
 func (c *checker) nameOfC(x *syntax.Selector) bool {
+	if c.nameless == x {
+		return true
+	}
 	of, ok := x.X.(*syntax.Ident)
 	name := x.Sel.Name
 	if !ok || c.anyC || of.Name != "C" || name == "" || name[0] < 'a' || name[0] > 'z' || name != strings.ToLower(name) ||
-		c.typed == x || c.nameless == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
+		c.typed == x || slices.Contains(c.namesC, name) || !c.unknownC(name) {
 		return false
 	}
 	c.nameless = x

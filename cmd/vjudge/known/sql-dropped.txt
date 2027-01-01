@@ -1,0 +1,2 @@
+# See names.txt for what each line has.
+^a query that V writes, and vlupus says that it leaves it out.*\tinsert ! user into User: 	V drops the `!` of a query without telling (github.com/vlang/v/issues/39763) and goes on, and what vlupus says of it is for what is wrong in the rest of a block

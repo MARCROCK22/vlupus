@@ -24,6 +24,18 @@ func (c *checker) tableRules(x syntax.Expr, t Type) {
 	}
 }
 
+// lacksTypes reports x, the table of a query, if it is a generic struct without what its types are: V finds out nothing about its
+// columns, and stops in the code of the ORM.
+func (c *checker) lacksTypes(x syntax.Expr, t Type) {
+	n, _ := t.(*Named)
+	if n == nil || len(n.Args) > 0 || isA[*syntax.Index](x) {
+		return
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && !o.Unsure && o.Kind == StructObj && len(o.TypeParams()) > 0 {
+		c.sqlError(x, "type-arguments", "`"+c.text(x)+"` is generic: say which one it is, as in `"+c.text(x)+"[int]`")
+	}
+}
+
 // stmtRules reports what V does not take in the statement s about some tables, and what it takes and never works. of is the type of the first column
 // that it names.
 func (c *checker) stmtRules(s *syntax.SqlStmt, b *sqlBlock, tables []Type, of Type) {
@@ -36,6 +48,9 @@ func (c *checker) stmtRules(s *syntax.SqlStmt, b *sqlBlock, tables []Type, of Ty
 	for i, x := range append([]syntax.Expr{s.Table}, s.Joined...) {
 		if x != nil {
 			c.tableRules(x, tables[i])
+		}
+		if i == 0 && x != nil && s.Verb != "upsert" {
+			c.lacksTypes(x, tables[i])
 		}
 	}
 	if u, _ := unwrap(of); (s.Gives == "sum" || s.Gives == "avg") && known(u) && !isNumber(c.under(u)) {
@@ -288,7 +303,7 @@ func (c *checker) noColumn(x syntax.Expr, t, column Type) {
 	u := c.under(t)
 	b, _ := u.(*Basic)
 	switch {
-	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Usize || u == Isize || b != nil && (b.ofWidth() || b.bits > 64):
+	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Uint || u == Usize || u == Isize || b != nil && (b.ofWidth() || b.bits > 64):
 		c.sqlError(x, "mismatch", "a column can only hold a number, a text, a `bool`, an enum or a `time.Time`, not a `"+c.fmt(settle(t))+"`")
 	case c.enumOf(of) != nil && !isEnumVal(bare(x)) && (wrapped || c.enumOf(t) == nil && !isNumber(u)):
 		c.sqlError(x, "mismatch", "the column is a `"+c.fmt(of)+"`, and this is a `"+c.fmt(settle(c.typeQuietly(x)))+"`")
@@ -583,7 +598,7 @@ func (c *checker) comparesRow(b *syntax.Binary, table Type, update bool) {
 		return
 	}
 	u, wrapped := unwrap(t)
-	if c.compound(t) || calls(b.Y) && (wrapped || isA[*Pointer](c.under(u))) {
+	if c.compound(t) || calls(b.Y) && (wrapped && !c.callsVariable(b.Y) || isA[*Pointer](c.under(u))) {
 		c.sqlError(b.Y, "mismatch", "a column can only be compared with a number, a text, a `bool`, an enum or a `time.Time`, not with `"+c.fmt(settle(t))+"`")
 		return
 	}
@@ -629,6 +644,20 @@ func (c *checker) comparesList(x syntax.Expr, column Type, update bool) {
 }
 
 func calls(x syntax.Expr) bool { return isA[*syntax.Call](bare(x)) }
+
+// callsVariable reports whether x calls the function that a variable has.
+func (c *checker) callsVariable(x syntax.Expr) bool {
+	call, ok := bare(x).(*syntax.Call)
+	if !ok {
+		return false
+	}
+	id, ok := bare(call.Fn).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	return o != nil
+}
 
 // compound reports whether t, or what an option of it holds, is no value that fits in a column.
 func (c *checker) compound(t Type) bool {

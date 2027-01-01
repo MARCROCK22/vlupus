@@ -18,6 +18,8 @@ const sqlHead = `module main
 import towns { Town }
 struct City { id int @[primary; sql: serial]
  name string }
+struct Pair[T] { id int @[primary; sql: serial]
+ value T }
 struct User { id int @[primary; sql: serial]
  name string
  age int
