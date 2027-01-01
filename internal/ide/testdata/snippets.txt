@@ -461,6 +461,22 @@
 2:6 this `$if` gives no value here: add an `$else`	a := $if windows { 1 }; println(a)
 -	a := $if nope ? { 1 } $else $if linux { 2 }; println(a)
 2:6 this `$if` gives no value here: add an `$else`	a := $if nope ? { 1 } $else $if windows { 2 }; println(a)
+2:16 this is the branch that V compiles here, and it gives no value	a := $if linux { } $else { 2 }; println(a)
+2:30 this is the branch that V compiles here, and it gives no value	a := $if windows { 1 } $else { }; println(a)
+-	a := $if linux { 1 } $else { }; println(a)
+2:6 this `$match` gives no value here: add an `$else`	a := $match @OS { 'windows' { 1 } }; println(a)
+2:6 this `$match` gives no value here: add an `$else`	a := $match @OS { }; println(a)
+2:41 this is the branch that V compiles here, and it gives no value	a := $match @OS { 'windows' { 1 } $else { } }; println(a)
+-	a := $match @OS { 'linux' { 1 } }; println(a)
+2:6 this `$match` gives no value here: add an `$else`	a := $match @OS { 'nope' { 1 } }; println(a)
+2:6 this `$match` gives no value here: add an `$else`	a := $match @BACKEND { 'js' { 1 } }; println(a)
+-	a := $match @BACKEND { 'c' { 1 } }; println(a)
+2:6 this `$match` gives no value here: add an `$else`	a := $match 1 { 2 { 1 } }; println(a)
+2:29 this is the branch that V compiles here, and it gives no value	a := $if nope ? { 1 } $else { }; println(a)
+-	a := $if nope ? { } $else { 1 }; println(a)
+2:1 `$int` does nothing here: it is only a type	$int
+-	for mut i, j := 0, 1; i < 1; i++ { println(j) }
+-	a := $match @OS { 'windows' { 1 } $else { 2 } }; println(a)
 -	@@$if nope {⏎fn f() {}⏎}⏎fn main() {}
 -	@@const nope = true⏎fn main() { $if nope { println(1) } }
 -	@@fn main() { nope := true⏎$if nope { println(1) } }
@@ -2292,7 +2308,7 @@
 -	@@fn main() { $match 1 { } }
 -	@@fn main() { x := $match 1 { 1 { 'a' } $else { 'b' } }⏎ println(x) }
 -	@@fn main() { x := $match 1 { 1 { 'a' } $else { 2 } }⏎ println(x) }
--	@@fn main() { x := $match 1 { 1 { } $else { 2 } }⏎ println(x) }
+1:31 this is the branch that V compiles here, and it gives no value	@@fn main() { x := $match 1 { 1 { } $else { 2 } }⏎ println(x) }
 -	@@const cc = 1⏎fn main() { $match cc { 1 { println(1) } $else {} } }
 2:25 this is a `string`, and `cc` is a `int`	@@const cc = 1⏎fn main() { $match cc { 'a' { println(1) } $else {} } }
 2:39 undefined name `g`	@@struct So { a int }⏎fn main() { $for f in So.fields { $if g.typ is int { println(1) } } }

@@ -24,6 +24,12 @@ drops	select from User order by age limit 1 limit 2
 fails	select from User where id == 1 where id == 2
 drops	select from User word
 writes	select id, name from User
+writes	select from Pair[int] where value == 1
+fails	select from Pair
+fails	select from Pair where id == 1
+fails	select count from Pair
+fails	update Pair set id = 2 where id == 1
+writes	select from User where age in (select id from Pair[int])
 drops	select id name from User
 fails	select User.id from User
 writes	select distinct from User
@@ -277,6 +283,8 @@ fails	dynamic select from User where { name == 'x and y' }
 fails	dynamic select from User where { name == 'x , y' }
 writes	dynamic select from User where { name == 'x order y' }
 refuses	update User set name = 'x from y' where id == 1
+refuses	update User set name = 'zz' where name == 'x from y z'
+writes	update User set name = 'zz' where name == 'from x y'
 refuses	select from User where name == 'x == y z'
 drops	select from User where name == 'a order b'
 drops	select from User where name == 'a limit b'
@@ -484,3 +492,39 @@ drops	select from User where nick 'a = b' none
 drops	delete from City where id 'a = b' list
 drops	select from User where name name = 'x' , age = wanted + 'x' 'x' limit one ( )
 drops	select from User == name where , age = 3 wanted + 'x' limit one (
+
+# What opens a call that can fail, and what is no option by itself for a column that is one.
+writes	select from User where age == gives()
+writes	select from User where age == gives()?
+refuses	select from User where age == maybe()
+refuses	select from User where age == maybe()?
+refuses	select from User where age == sure()! + 0
+fails	select from User where age == int(sure()!)
+writes	update User set age = maybe()? where id == 1
+writes	update User set age = sure() or { 0 } where id == 1
+fails	update User set age = sure()! where id == 1
+fails	update User set age = maybe()? + 1 where id == 1
+fails	dynamic update User set { age = sure()! } where { id == 1 }
+writes	select from User where age == list[0]
+fails	select from User where big == list[0]
+fails	select from User where big == (list[0])
+fails	select from User where big == list[0] + 1
+fails	select from User where nick == texts[0]
+writes	select from User where big == list.last()
+writes	select from User where big == int(list[0])
+fails	update User set big = list[0] where id == 1
+fails	dynamic select from User where { nick == texts[0] }
+fails	dynamic update User set { nick = if flag { wanted } else { 'a' } } where { id == 1 }
+writes	dynamic update User set { name = if flag { wanted } else { 'a' } } where { id == 1 }
+writes	dynamic select from User where { age == int(if flag { 1 } else { 2 }) }
+writes	dynamic select from User where { age == (if flag { 1 } else { 2 }) }
+fails	dynamic select from User where { nick == (if flag { wanted } else { 'a' }) }
+
+# Values that V does not read, or that no column has.
+fails	select from User where age == id as int
+fails	dynamic select from User where { age == id as int }
+fails	update User set age = id as int where id == 1
+fails	select from User where name == 'a'[0]
+fails	select from User where age == small
+fails	update User set age = small where id == 1
+fails	select from User where age in smalls

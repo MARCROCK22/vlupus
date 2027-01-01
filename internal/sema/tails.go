@@ -83,15 +83,24 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	if n := len(y.list); (y.list[n-1].held || y.list[n-2].held) && identical(deref(was), deref(t)) {
 		return all
 	}
+	if p, ok := was.(*Pointer); ok && !y.strict && c.isInterface(p.Elem) && identical(p.Elem, t) { // V makes a reference of the other one
+		return was
+	}
 	_, several := was.(*Tuple)
 	if _, too := t.(*Tuple); y.free || several != too && (!y.several || y.lines) { // V takes values that are each in a line
 		return all
 	}
-	if all == nil && t != Void && was != Void || farther(was, t) || alike && c.optionBeside(y) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was)) {
+	if all == nil && t != Void && was != Void || farther(was, t) || alike && c.optionBeside(y) || alike && (c.onlyOneRefers(y, was, t) || c.besideRune(was, t) || y.strict && c.isSum(t) && !c.isSum(was) && !c.isInterface(was) && known(was) && !isOptionOf(was, t)) {
 		y.clash, y.was = len(y.list)-1, was
 		return nil
 	}
 	return all
+}
+
+// isOptionOf reports whether o is an option of t.
+func isOptionOf(o, t Type) bool {
+	opt, ok := o.(*Option)
+	return ok && identical(opt.Elem, t)
 }
 
 // optionBeside reports whether the last of several values of y and some of those before it, at the same
@@ -336,6 +345,12 @@ func (c *checker) standsApart(a, b Type, isMatch bool) bool {
 			return isMatch && nb
 		}
 		return !isAddress(other)
+	}
+	if o, ok := ua.(*Option); ok && known(o.Elem) { // V follows the type of the first one, and takes what it can have
+		if p, both := ub.(*Option); both {
+			b = p.Elem
+		}
+		return c.interfaceOf(o.Elem) == nil && isAddress(c.under(o.Elem)) != isAddress(c.under(b)) && !isA[*Fn](c.under(b)) && !isA[*Chan](c.under(b))
 	}
 	if n, o := c.iface(a); o != nil && isMatch {
 		return c.isStruct(deref(ub)) && !identical(n, b)

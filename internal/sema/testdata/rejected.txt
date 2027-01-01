@@ -5438,6 +5438,14 @@ fn braces_beside(db voidptr, arg int) ! {
 	c := sql db {
 		dynamic select from Subscriber where f
 	}!
+	g := { age == 1, name = 'a' }
+	sql db {
+		dynamic update Subscriber set g where id == 1
+	}!
+	h := { age > 1 } // ERROR `>` gives no value to a column: write `age = ...`
+	sql db {
+		dynamic update Subscriber set h where id == 1
+	}!
 	println('${a} ${b} ${c}')
 }
 -- types_between_parentheses.v --
@@ -5457,4 +5465,342 @@ fn main() {
 	_ = b
 	_ = c
 	_ = d
+}
+-- references_in_a_loop.v --
+fn main() {
+	a, b := 1, 2
+	mut list := [&a, &b]
+	for mut x in list {
+		x += 1
+		x++
+		unsafe {
+			*x = 5
+		}
+		x = 5 // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = 5 }`
+		unsafe {
+			*x += 2 // ERROR V follows `x` already here, so `*x` is not what it points to: write `x += ...`
+			*x++ // ERROR V follows `x` already here, so `*x` is not what it points to: write `x++`
+		}
+	}
+}
+-- other_references_in_a_loop.v --
+enum Light {
+	red
+	green
+}
+
+struct Weighs {
+mut:
+	kilos int
+}
+
+fn main() {
+	a := 'a'
+	mut words := [&a]
+	for mut x in words {
+		x = 'b' // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = 'b' }`
+		unsafe {
+			*x = 'b'
+			*x += 'c' // ERROR V follows `x` already here, so `*x` is not what it points to: write `x += ...`
+		}
+	}
+	b := Light.red
+	mut lights := [&b]
+	for mut x in lights {
+		x = Light.green // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = Light.green }`
+	}
+	c := Weighs{}
+	d := Weighs{
+		kilos: 2
+	}
+	mut all := [&c]
+	for _, mut x in all {
+		x = d // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = d }`
+		x.kilos = 3
+	}
+	e := {
+		'a': 1
+	}
+	mut maps := [&e]
+	for mut x in maps {
+		x = { // ERROR V loses this value, for the elements are references: give it to what `x` points to
+			'b': 2
+		}
+	}
+	println('${words} ${lights} ${all} ${maps}')
+}
+-- adds_to_an_option.v --
+struct Holder {
+mut:
+	maybe ?int
+}
+
+fn main() {
+	mut maybe := ?int(1)
+	maybe += 2 // ERROR `maybe` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	if maybe != none {
+		maybe += 2 // ERROR `+=` does not go with an option, also where it is known to have a value: write `maybe = maybe + 2`
+		maybe <<= 2 // ERROR `<<=` does not go with an option, also where it is known to have a value: write `maybe = maybe << 2`
+		maybe = maybe + 2
+		maybe? += 2
+		maybe++
+	}
+	mut held := Holder{}
+	if held.maybe != none {
+		held.maybe *= 2 // ERROR `*=` does not go with an option, also where it is known to have a value: write `held.maybe = held.maybe * 2`
+	}
+	mut list := [?int(1)]
+	for mut x in list {
+		x |= 2 // ERROR `x` is `?int`: handle the error with an `or {}` block, or propagate it with `?`
+	}
+	mut words := ?string('a')
+	words += 'b' // ERROR `words` is `?string`: handle the error with an `or {}` block, or propagate it with `?`
+	println('${maybe} ${words} ${held} ${list}')
+}
+-- asked_in_a_branch_for_several.v --
+struct AskedA {
+	n int
+}
+
+struct AskedB {
+	n int
+	s string
+}
+
+type Asked = AskedA | AskedB | int | string
+
+interface HasN {
+	n int
+}
+
+fn asks_again(x Asked) {
+	match x {
+		int, string {
+			if x is int {
+				println(x - 4) // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+			}
+			if x is int && x > 1 { // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+				println(1)
+			}
+			println(x as int) // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+			y := x
+			println(y is int) // ERROR V cannot find out which type `y` has in a branch for several of them: write a branch for each
+		}
+		AskedA, AskedB {
+			match x {
+				AskedA { println(x.n) } // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+				else {}
+			}
+		}
+	}
+}
+
+fn asks_an_interface(x HasN) {
+	match x {
+		AskedA, AskedB {
+			if x is AskedA {
+				println(x.n) // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+			}
+			y := x as AskedB // ERROR V cannot find out which type `x` has in a branch for several of them: write a branch for each
+			println(y.s)
+		}
+		else {}
+	}
+}
+-- nothing_for_a_sum_type.v --
+type CalledBack = fn ()
+
+type DoesOrCounts = CalledBack | int
+
+struct HoldsWhatItDoes {
+	what DoesOrCounts
+}
+
+fn does_nothing() DoesOrCounts {
+	return unsafe { nil } // ERROR return value: expected `DoesOrCounts`, not `voidptr`
+}
+
+fn main() {
+	println(does_nothing())
+	println(HoldsWhatItDoes{
+		what: unsafe { nil } // ERROR field `what`: expected `DoesOrCounts`, not `voidptr`
+	})
+	println(DoesOrCounts(CalledBack(unsafe { nil })))
+}
+-- casts_a_struct_to_a_reference.v --
+struct LiesThere {
+	n int
+}
+
+type ThereToo = LiesThere
+
+fn may_lie(h LiesThere) ?LiesThere {
+	return h
+}
+
+fn may_lie_there(h LiesThere) ?&ThereToo {
+	return &ThereToo(h) // ERROR a struct such as `LiesThere` cannot be cast to `&ThereToo`: cast a reference to it, as in `&ThereToo(&x)`
+}
+
+fn may_refer(h &LiesThere) ?&LiesThere {
+	return h
+}
+
+fn main() {
+	h := LiesThere{1}
+	a := (&ThereToo(h)) // ERROR a struct such as `LiesThere` cannot be cast to `&ThereToo`: cast a reference to it, as in `&ThereToo(&x)`
+	b := unsafe { &ThereToo(h) } // ERROR a struct such as `LiesThere` cannot be cast to `&ThereToo`: cast a reference to it, as in `&ThereToo(&x)`
+	c := &ThereToo(h).n // ERROR a struct such as `LiesThere` cannot be cast to `&ThereToo`: cast a reference to it, as in `&ThereToo(&x)`
+	d := &LiesThere(if h.n == 1 { h } else { LiesThere{2} }) // ERROR a struct such as `LiesThere` cannot be cast to `&LiesThere`: cast a reference to it, as in `&LiesThere(&x)`
+	e := if h.n == 1 { may_lie(h) } else { may_refer(&h) } // ERROR this branch gives `?&LiesThere`, and the first one `?LiesThere`
+	f := array([1, 2]) // ERROR `[]int` cannot be cast to `array`
+	println('${a} ${b} ${c} ${d} ${e} ${f.len} ${may_lie_there(h)}')
+}
+-- hides_what_a_field_has.v --
+fn by_itself() int {
+	return 5
+}
+
+struct MakesByItself {
+	make fn () int = by_itself
+	n    int
+}
+
+fn main() {
+	println(MakesByItself{}.make())
+	by_itself := 7
+	a := MakesByItself{ // ERROR `make` has `by_itself` by itself, and V takes the variable `by_itself` for the function here: give the variable another name, or the field its value
+		n: by_itself
+	}
+	b := MakesByItself{
+		make: fn () int {
+			return 1
+		}
+	}
+	println(a.make() + b.make())
+}
+-- nothing_in_a_field_of_a_sum_type.v --
+struct MayLie {
+	n int
+}
+
+type LiesOrCounts = &MayLie | int
+
+struct HoldsLies {
+	what LiesOrCounts
+}
+
+fn lies_nowhere() LiesOrCounts {
+	return unsafe { nil }
+}
+
+fn main() {
+	h := HoldsLies{
+		what: unsafe { nil } // ERROR field `what`: expected `LiesOrCounts`, not `voidptr`
+	}
+	println(h.what is int || lies_nowhere() is int)
+}
+-- takes_a_number_for_an_address.v --
+fn gives_i64() i64 {
+	return 5
+}
+
+fn main() {
+	a := ?&int(gives_i64()) // ERROR V takes this number for an address, and not the address of it: give it to a variable of type `int` first
+	b := ?&i64(gives_i64())
+	println(*(a or { panic('nothing') }) + *(b or { panic('nothing') }))
+	c := true
+	d := &bool(c) // ERROR V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name
+	e := ?&bool(c)
+	f := unsafe { &f64(1.5) } // ERROR V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name
+	g := &WeighedBy(WeighedBy.grams) // ERROR V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name
+	h := &WeighedBy(g)
+	println('${*d} ${e} ${*f} ${*g} ${*h}')
+}
+
+enum WeighedBy {
+	grams
+	kilos
+}
+-- refers_to_a_written_map.v --
+fn counted() map[string]int {
+	return {
+		'a': 1
+	}
+}
+
+fn main() {
+	m := counted()
+	a := ?&map[string]int(m)
+	b := ?&map[string]int(counted()) // ERROR V makes no reference to a map that is in no variable: give it to one first
+	c := ?&map[string]int({ // ERROR V makes no reference to a map that is in no variable: give it to one first
+		'a': 1
+	})
+	println('${a} ${b} ${c}')
+}
+-- gives_other_addresses.v --
+struct Addressed {
+mut:
+	to  &Counted = unsafe { nil }
+	may ?&Counted
+	how fn ()
+	any voidptr
+}
+
+struct Counted {
+	n int
+}
+
+fn does_it() {
+	println(1)
+}
+
+fn main() {
+	mut a := Addressed{
+		to:  unsafe { byteptr(0) } // ERROR field `to`: expected `&Counted`, not `byteptr`
+		how: &does_it // ERROR `does_it` is a function, and a field that can change takes no reference to one: write it without `&`
+		any: &does_it // ERROR `does_it` is a function, and a field that can change takes no reference to one: write it without `&`
+	}
+	b := Addressed{
+		may: unsafe { charptr(0) } // ERROR field `may`: expected `?&Counted`, not `charptr`
+		how: (nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	}
+	a.to = unsafe { byteptr(5) } // ERROR assignment: expected `&Counted`, not `byteptr`
+	println('${a} ${b}')
+}
+-- follows_what_is_known.v --
+type WordOrCount = int | string
+
+fn follows_it(mut p WordOrCount) {
+	if p is string {
+		println(*p) // ERROR `p` is a `string` here and not a reference to one: write it without `*`
+		println(p)
+	}
+	println(*p)
+}
+
+fn asks_through_it(p &WordOrCount) int {
+	if *p is string {
+		return (*p).len // ERROR `int`, one of the types of `WordOrCount`, has no field `len`: find out first which one it is, with `is` or `match`
+	}
+	return 0
+}
+
+fn follows_a_reference(p &WordOrCount) {
+	if p is string {
+		println(*p) // ERROR `p` is a `string` here and not a reference to one: write it without `*`
+		println(p)
+	}
+	println(*p)
+}
+
+fn main() {
+	mut w := WordOrCount('a')
+	follows_it(mut w)
+	follows_a_reference(&w)
+	mut all := [&w]
+	for mut x in all {
+		x = WordOrCount(1) // ERROR V loses this value, for the elements are references: give it to what `x` points to, as in `unsafe { *x = WordOrCount(1) }`
+	}
+	println(asks_through_it(&w) + all.len)
 }

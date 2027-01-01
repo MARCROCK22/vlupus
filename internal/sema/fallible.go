@@ -45,7 +45,7 @@ func (c *checker) neverFails(x syntax.Expr, t Type, at syntax.Node, op string) {
 	switch y := x.(type) {
 	case *syntax.Ident:
 		if k, ok := c.findCast(path(y)); ok && k.opened {
-			if !k.plain {
+			if p, ok := c.sure.(*syntax.Postfix); !k.plain || ok && p.X == x { // V takes `o? += 1`
 				return
 			}
 			why = "an `if` tells before that `" + y.Name + "` is not `none`, so it is a `" + c.fmt(settle(t)) + "`"

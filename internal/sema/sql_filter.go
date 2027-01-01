@@ -201,7 +201,7 @@ func compares(op syntax.Kind) bool {
 
 // filterValue reports whether V does not know how to read the value x in the braces, and says so.
 func (c *checker) filterValue(x syntax.Expr, f filter) bool {
-	if c.odd(x) || c.splits(x, f) {
+	if c.odd(x) || c.opensInside(x) || c.splits(x, f) {
 		return true
 	}
 	at, why := syntax.Node(nil), ""
@@ -383,17 +383,9 @@ func (c *checker) filterTest(b *syntax.Binary, f filter) {
 		}
 		return
 	}
-	if pick, ok := bare(b.Y).(*syntax.If); ok && (f.set || f.apart || f.late) {
-		for _, y := range pick.Branches {
-			if y.Cond != nil && !missing(y.Cond) {
-				c.filterCond(y.Cond, f)
-			}
-			if y.Body == nil || len(y.Body.Stmts) == 0 {
-				continue
-			}
-			if last, ok := y.Body.Stmts[len(y.Body.Stmts)-1].(*syntax.ExprStmt); ok && c.filterValue(last.X, f) {
-				return
-			}
+	if pick := c.pickOf(b.Y, f.set || f.apart || f.late); pick != nil {
+		if c.filterPick(pick, f) {
+			return
 		}
 	} else if c.filterValue(b.Y, f) {
 		return
@@ -425,6 +417,54 @@ func (c *checker) filterTest(b *syntax.Binary, f filter) {
 	c.fitsColumn(b, m)
 }
 
+// filterPick reports whether a branch of x, an `if` that gives a value in the braces, has one that V does not know how to read.
+func (c *checker) filterPick(x *syntax.If, f filter) bool {
+	if x.Comptime {
+		c.sqlError(x, "sql", "V does not know how to read this in a query: put the value in a variable first")
+		return true
+	}
+	for _, b := range x.Branches {
+		if b.Cond != nil && !missing(b.Cond) {
+			c.filterCond(b.Cond, f)
+		}
+		if b.Body == nil || len(b.Body.Stmts) == 0 {
+			continue
+		}
+		s, ok := b.Body.Stmts[len(b.Body.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		if in, ok := bare(s.X).(*syntax.If); ok && c.filterPick(in, f) || !ok && c.filterValue(s.X, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// pickOf returns the `if` that gives the value x in the braces, nil if there is none. V reads it where anything can go, and otherwise in
+// parentheses or in a cast. direct tells that it does here.
+func (c *checker) pickOf(x syntax.Expr, direct bool) *syntax.If {
+	for {
+		switch y := x.(type) {
+		case *syntax.If:
+			if direct {
+				return y
+			}
+			return nil
+		case *syntax.Paren:
+			x = y.X
+		case *syntax.Call:
+			if len(y.Args) != 1 || !c.isTypeExpr(y.Fn) {
+				return nil
+			}
+			x = y.Args[0].X
+		default:
+			return nil
+		}
+		direct = true
+	}
+}
+
 // fitsColumn reports the value that b gives to the column m, if it is none that it can have.
 func (c *checker) fitsColumn(b *syntax.Binary, m Member) {
 	if m.Obj == nil {
@@ -433,7 +473,7 @@ func (c *checker) fitsColumn(b *syntax.Binary, m Member) {
 	t := c.typeQuietly(b.Y)
 	if _, wrapped := unwrap(m.Type); !wrapped && (isNothing(b.Y) || isNull(b.Y)) {
 		c.sqlError(b.Y, "mismatch", "the column `"+m.Name+"` is a `"+c.fmt(m.Type)+"`, which always has a value: only one of type `?"+c.fmt(m.Type)+"` can have none")
-	} else if !c.compound(m.Type) {
+	} else if !c.compound(m.Type) && !c.noOption(b.Y, m.Type) {
 		c.noColumn(b.Y, t, m.Type)
 	}
 }

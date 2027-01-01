@@ -24,6 +24,18 @@ func (c *checker) tableRules(x syntax.Expr, t Type) {
 	}
 }
 
+// lacksTypes reports x, the table of a query, if it is a generic struct without what its types are: V finds out nothing about its
+// columns, and stops in the code of the ORM.
+func (c *checker) lacksTypes(x syntax.Expr, t Type) {
+	n, _ := t.(*Named)
+	if n == nil || len(n.Args) > 0 || isA[*syntax.Index](x) {
+		return
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && !o.Unsure && o.Kind == StructObj && len(o.TypeParams()) > 0 {
+		c.sqlError(x, "type-arguments", "`"+c.text(x)+"` is generic: say which one it is, as in `"+c.text(x)+"[int]`")
+	}
+}
+
 // stmtRules reports what V does not take in the statement s about some tables, and what it takes and never works. of is the type of the first column
 // that it names.
 func (c *checker) stmtRules(s *syntax.SqlStmt, b *sqlBlock, tables []Type, of Type) {
@@ -36,6 +48,9 @@ func (c *checker) stmtRules(s *syntax.SqlStmt, b *sqlBlock, tables []Type, of Ty
 	for i, x := range append([]syntax.Expr{s.Table}, s.Joined...) {
 		if x != nil {
 			c.tableRules(x, tables[i])
+		}
+		if i == 0 && x != nil && s.Verb != "upsert" {
+			c.lacksTypes(x, tables[i])
 		}
 	}
 	if u, _ := unwrap(of); (s.Gives == "sum" || s.Gives == "avg") && known(u) && !isNumber(c.under(u)) {
@@ -272,7 +287,68 @@ func (c *checker) sets(b *syntax.Binary, table Type) {
 		c.sqlError(b.Y, "mismatch", "the column `"+x.Name+"` is a `"+c.fmt(m.Type)+"`, which always has a value: only one of type `?"+c.fmt(m.Type)+"` can have none")
 		return
 	}
-	c.noColumn(b.Y, t, m.Type)
+	if !c.opensInside(b.Y) && !c.noOption(b.Y, m.Type) {
+		c.noColumn(b.Y, t, m.Type)
+	}
+}
+
+const notOpened = "V does not take a function that can fail in a query: put what it gives in a variable first"
+
+// opensInside reports the first call in the value x of a query that is followed by a `!`, or by a `?` and something else: V does not open what it gives.
+func (c *checker) opensInside(x syntax.Expr) bool {
+	var at syntax.Expr
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Postfix:
+			if (n.Op == syntax.Not || n.Op == syntax.Question && bare(x) != syntax.Expr(n)) && calls(n.X) && !c.callsVariable(n.X) {
+				at = n
+			}
+		case *syntax.Call:
+			return at == nil && c.isTypeExpr(n.Fn)
+		case *syntax.If, *syntax.StringLit:
+			return false
+		}
+		return at == nil
+	})
+	if at != nil {
+		c.sqlError(at, "sql", notOpened)
+	}
+	return at != nil
+}
+
+// noOption reports what the value x of a query has that V does not make an option of, for a column of type column that is one: an element of a list, or
+// the value of an `if`.
+func (c *checker) noOption(x syntax.Expr, column Type) bool {
+	if !isOption(column) {
+		return false
+	}
+	switch y := bare(x).(type) {
+	case *syntax.Index:
+		if len(y.Args) == 1 && isA[*Array](c.under(c.typeQuietly(y.X))) {
+			c.sqlError(y, "sql", "V does not take an element of a list for a column that may have no value: put it in a variable first")
+			return true
+		}
+	case *syntax.Binary:
+		return c.noOption(y.X, column) || c.noOption(y.Y, column)
+	case *syntax.OrExpr:
+		return c.noOption(y.X, column)
+	case *syntax.If:
+		for _, b := range y.Branches {
+			if b.Body == nil {
+				continue
+			}
+			s, ok := last(b.Body).(*syntax.ExprStmt)
+			if !ok {
+				continue
+			} else if c.noOption(s.X, column) {
+				return true
+			} else if t := c.typeQuietly(s.X); known(t) && t != None && !isOption(c.option(t)) {
+				c.sqlError(s.X, "sql", "V does not make an option of what an `if` gives, and this column is a `"+c.fmt(column)+"`: put it in a variable first")
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // noColumn reports the value x of a query, of type t, if it is none that fits in a column of type column.
@@ -288,7 +364,7 @@ func (c *checker) noColumn(x syntax.Expr, t, column Type) {
 	u := c.under(t)
 	b, _ := u.(*Basic)
 	switch {
-	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Usize || u == Isize || b != nil && (b.ofWidth() || b.bits > 64):
+	case isA[*Fn](u) || isAddress(u) && !isNull(x) || u == Rune || u == Char || u == Uint || u == Usize || u == Isize || u == I32 || b != nil && (b.ofWidth() || b.bits > 64):
 		c.sqlError(x, "mismatch", "a column can only hold a number, a text, a `bool`, an enum or a `time.Time`, not a `"+c.fmt(settle(t))+"`")
 	case c.enumOf(of) != nil && !isEnumVal(bare(x)) && (wrapped || c.enumOf(t) == nil && !isNumber(u)):
 		c.sqlError(x, "mismatch", "the column is a `"+c.fmt(of)+"`, and this is a `"+c.fmt(settle(c.typeQuietly(x)))+"`")
@@ -310,7 +386,7 @@ func (c *checker) odd(x syntax.Expr) bool {
 				at, why = n, s
 			}
 			return false
-		case *syntax.If, *syntax.Match, *syntax.Unsafe, *syntax.FnLit, *syntax.Lambda, *syntax.StructLit, *syntax.Builtin, *syntax.ComptimeCall, *syntax.MapLit:
+		case *syntax.If, *syntax.Match, *syntax.Unsafe, *syntax.FnLit, *syntax.Lambda, *syntax.StructLit, *syntax.Builtin, *syntax.ComptimeCall, *syntax.MapLit, *syntax.AsExpr:
 			at = n.(syntax.Expr)
 		case *syntax.ArrayLit:
 			if syntax.Expr(n) != bare(x) {
@@ -329,7 +405,7 @@ func (c *checker) odd(x syntax.Expr) bool {
 				at = n
 			}
 		case *syntax.Index:
-			if len(n.Args) == 1 && isA[*syntax.Range](n.Args[0]) {
+			if len(n.Args) == 1 && isA[*syntax.Range](n.Args[0]) || isA[*syntax.StringLit](bare(n.X)) {
 				at = n
 			}
 		case *syntax.Lit:
@@ -583,15 +659,18 @@ func (c *checker) comparesRow(b *syntax.Binary, table Type, update bool) {
 		return
 	}
 	u, wrapped := unwrap(t)
-	if c.compound(t) || calls(b.Y) && (wrapped || isA[*Pointer](c.under(u))) {
+	if c.compound(t) || calls(b.Y) && (wrapped && !c.callsVariable(b.Y) || isA[*Pointer](c.under(u))) {
 		c.sqlError(b.Y, "mismatch", "a column can only be compared with a number, a text, a `bool`, an enum or a `time.Time`, not with `"+c.fmt(settle(t))+"`")
 		return
 	}
-	if p, ok := bare(b.Y).(*syntax.Postfix); ok && calls(p.X) {
-		c.sqlError(b.Y, "sql", "V does not take a function that can fail in a query: put what it gives in a variable first")
+	if p, ok := bare(b.Y).(*syntax.Postfix); ok && calls(p.X) && !c.callsVariable(p.X) {
+		c.sqlError(b.Y, "sql", notOpened)
 		return
 	}
-	c.noColumn(b.Y, t, c.columnOf(table, Plain(x.Name)).Type)
+	column := c.columnOf(table, Plain(x.Name)).Type
+	if !c.opensInside(b.Y) && !c.noOption(b.Y, column) {
+		c.noColumn(b.Y, t, column)
+	}
 }
 
 // comparesList reports x, which a column is looked for in, if it is no list that V can give to a database.
@@ -623,12 +702,26 @@ func (c *checker) comparesList(x syntax.Expr, column Type, update bool) {
 		c.sqlError(x, "mismatch", "V does not take a list of fixed length in a query: `"+c.text(x)+"[..]` is one of another length, that can go in a variable first")
 	case c.enumOf(elem) != nil:
 		c.sqlError(x, "mismatch", "V does not take a list of an enum in a query: make one of numbers first")
-	case isOption(c.under(elem)) || isAddress(c.under(elem)) || b == Rune || b == Char || b != nil && (b.ofWidth() || b.bits > 64):
+	case isOption(c.under(elem)) || isAddress(c.under(elem)) || b == Rune || b == Char || b == Uint || b == Usize || b == Isize || b == I32 || b != nil && (b.ofWidth() || b.bits > 64):
 		c.sqlError(x, "mismatch", "`in` needs a list of numbers or texts, and this is a `"+c.fmt(settle(t))+"`")
 	}
 }
 
 func calls(x syntax.Expr) bool { return isA[*syntax.Call](bare(x)) }
+
+// callsVariable reports whether x calls the function that a variable has.
+func (c *checker) callsVariable(x syntax.Expr) bool {
+	call, ok := bare(x).(*syntax.Call)
+	if !ok {
+		return false
+	}
+	id, ok := bare(call.Fn).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o, _ := c.local(Plain(id.Name))
+	return o != nil
+}
 
 // compound reports whether t, or what an option of it holds, is no value that fits in a column.
 func (c *checker) compound(t Type) bool {
