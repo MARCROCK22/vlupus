@@ -120,19 +120,8 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 	if c.nullFor(x, want) {
 		return true
 	}
-	p, ok := c.under(want).(*Pointer)
-	if !ok || !c.plain() || c.fn.unsafe || c.inC() || c.opaque(p) || byteLike(c.under(p.Elem)) {
-		return false
-	}
-	base := c.under(p.Elem)
-	for {
-		p, ok := base.(*Pointer)
-		if !ok {
-			break
-		}
-		base = c.under(p.Elem)
-	}
-	if n, ok := base.(*Named); base == nil || ok && n.foreign() {
+	base := c.w.asksForNone(c.pkg, want)
+	if base == nil || !c.plain() || c.fn.unsafe || c.inC() {
 		return false
 	}
 	if cast, ok := inUnsafe(x).(*syntax.Call); ok && null(cast) == "" { // V makes a new value for &Sum(0)
@@ -144,6 +133,40 @@ func (c *checker) nullResult(x syntax.Expr, want Type) bool {
 	}
 	c.rule(x, Error, "unsafe", "a function that is not `@[unsafe]` cannot return a reference to nothing: return `?"+c.fmt(want)+"` and `none`")
 	return true
+}
+
+// asksForNone returns what want refers to in the end if only a function that is `@[unsafe]` can return a reference to
+// nothing for it, nil if any function can.
+func (w *World) asksForNone(pkg *Package, want Type) Type {
+	p, ok := w.Under(pkg, want).(*Pointer)
+	if !ok || isVoid(p.Elem) {
+		return nil
+	}
+	base := w.Under(pkg, p.Elem)
+	if base == Voidptr || byteLike(base) {
+		return nil
+	}
+	for {
+		p, ok := base.(*Pointer)
+		if !ok {
+			break
+		}
+		base = w.Under(pkg, p.Elem)
+	}
+	if n, ok := base.(*Named); ok && n.foreign() {
+		return nil
+	}
+	return base
+}
+
+// ReturnsNull reports whether V lets a function of the unit that is not `@[unsafe]` return `unsafe { nil }` for t.
+func (u *Unit) ReturnsNull(w *World, pkg *Package, t Type) bool {
+	return strings.HasSuffix(u.Path, ".c.v") || w.asksForNone(pkg, t) == nil
+}
+
+// Valueless reports whether a list of a fixed length needs a value for each of its elements, of type t.
+func (w *World) Valueless(pkg *Package, t Type) bool {
+	return (&checker{env: &env{w: w, pkg: pkg}}).valueless(t, 0) != ""
 }
 
 // inUnsafe returns the value of x without the parentheses and the `unsafe` blocks around it.
@@ -645,7 +668,7 @@ func isZeroValue(x syntax.Expr) bool { return null(x) == "0" || isNull(x) }
 // expected.
 func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 	given := what == "assignment" || what == "return value"
-	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "initial value" || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
+	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
 		return false
 	}
 	if o := c.variable(x); o != nil && o.ref { // V has the reference

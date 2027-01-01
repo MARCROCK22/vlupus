@@ -36,9 +36,9 @@ func (p *parser) sql() Expr {
 	q := &parser{src: p.src, all: p.all, toks: append(slices.Clone(in), end), depth: p.depth, translated: p.translated, inSql: true}
 	s.Stmts = q.sqlStmts(s)
 	p.types = p.types || q.types
-	var n int
-	s.Dropped, s.Full, s.From, s.Where, n = sqlDropped(p.src, in)
-	s.Same = s.Dropped == nil && n == len(s.Stmts)
+	read := readSql(p.src, in)
+	s.Dropped, s.Refused, s.Fails, s.Full, s.From, s.Where = read.drop, read.refused, read.fails, read.full, read.from, read.where
+	s.Same = s.Dropped == nil && read.n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s
 }
@@ -318,8 +318,11 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				s.Inner = append(s.Inner, p.sqlStmt(in))
 			}
 		case "where":
-			n := len(s.Tests) + len(s.Data)
+			n, queries, from := len(s.Tests)+len(s.Data), len(s.Inner), p.pos()
 			s.Tests = append(s.Tests, p.sqlTests(in, s, precSum, "order", "limit", "offset")...)
+			if at := p.span(from); !s.Dynamic && at.E > at.P && len(s.Tests)+len(s.Data) == n && len(s.Inner) == queries {
+				s.Bare = &at
+			}
 			known = !where && len(s.Tests)+len(s.Data) > n // V only keeps the last one
 			where = true
 		case "order":
@@ -327,7 +330,9 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 				break
 			}
 			if p.next(); p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
-				p.next()
+				if x := p.ident(); p.peek(1).Kind != RParen {
+					s.By = append(s.By, x)
+				}
 				known = false
 			} else if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
 				s.By = append(s.By, p.sqlColumn())

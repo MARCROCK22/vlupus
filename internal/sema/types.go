@@ -108,11 +108,8 @@ func basicType(name string) *Basic {
 	if b := basics[name]; b != nil {
 		return b
 	}
-	if len(name) < 2 || len(name) > 6 || name[0] != 'i' && name[0] != 'u' || name[1] < '1' || name[1] > '9' {
-		return nil
-	}
-	bits, err := strconv.Atoi(name[1:])
-	if err != nil || bits > 65535 {
+	bits := syntax.IntegerBits(name)
+	if bits == 0 {
 		return nil
 	}
 	num := signed
@@ -180,6 +177,12 @@ const (
 	unsigned
 	float
 )
+
+// ofWidth reports whether b is an integer such as u24, which only has its name to tell how many bits it has. It is not so for
+// u8 and the others that processors have.
+func (b *Basic) ofWidth() bool {
+	return b.num != notNumber && basics[b.Name] == nil && b != IntLit && b != FloatLit
+}
 
 // numeric classifies a basic number and gives its width in bits.
 func numeric(t Type) (numClass, int) {
