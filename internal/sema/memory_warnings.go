@@ -25,7 +25,7 @@ func (c *checker) readsUnion(x *syntax.Selector, m *Member, t Type) {
 
 // goesUnsafely reports a `goto` that is not in an `unsafe` block.
 func (c *checker) goesUnsafely(s *syntax.Branch) {
-	if c.unsafe == 0 && !c.unit.File.Translated && !c.unread() {
+	if c.unsafe == c.fn.within && !c.unit.File.Translated && !c.unread() {
 		c.rule(s, Warning, "unsafe", "`goto` needs an `unsafe` block: a loop with a label can often take its place")
 	}
 }

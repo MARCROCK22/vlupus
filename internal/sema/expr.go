@@ -2451,7 +2451,7 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 		f.Ret = ret // it can name a parameter: fn (x int) typeof(x)
 		s.fn = true // while the types of its parameters can name what is around it
 		old, loops, labels := c.fn, c.loops, c.labels
-		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional}, 0, nil
+		c.fn, c.loops, c.labels = &fnInfo{name: "fn", ret: ret, main: old == nil || old.main, unsafe: old != nil && old.unsafe, lost: old != nil && old.lost, optional: old != nil && old.optional, within: c.unsafe}, 0, nil
 		if x.Body != nil && !c.apart(x.Body) {
 			c.fn.body = x.Body.Stmts
 			c.in(place{direct: true}, func() { c.stmts(x.Body.Stmts) })

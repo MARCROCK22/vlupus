@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -47,10 +48,17 @@ func (w *World) missing(o *Object, given map[string]bool, inside []*Object, pref
 	}
 	inside = append(slices.Clip(inside), o)
 	in := w.info(o)
+	below := given // what is given of the structs that the embedded ones have in turn
+	for _, t := range in.embeds {
+		if e, ok := t.(*Named); ok && given[e.Name] {
+			below = maps.Clone(below)
+			delete(below, e.Name)
+		}
+	}
 	for _, t := range in.embeds {
 		if n, ok := w.Under(o.Pkg, t).(*Named); ok {
 			if e, ok := t.(*Named); !ok || !given[e.Name] {
-				out = w.missing(w.decl(o.Pkg, n), given, inside, prefix, out)
+				out = w.missing(w.decl(o.Pkg, n), below, inside, prefix, out)
 			}
 		}
 	}
@@ -468,6 +476,10 @@ func (c *checker) unsafeNone(x syntax.Expr) {
 // recast reports the cast x of a value of type from to another type of functions or of lists, where that is no conversion.
 func (c *checker) recast(x *syntax.Call, to, from Type) {
 	switch t := c.under(to).(type) {
+	case *Option:
+		if _, isFn := c.under(t.Elem).(*Fn); isFn && isNumber(c.under(from)) && c.safely() {
+			c.rule(x, Error, "cast", "a number is no function: give a function or `none`")
+		}
 	case *Fn:
 		f, ok := c.under(from).(*Fn)
 		if !ok || f == nil || !c.safely() {

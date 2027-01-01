@@ -172,6 +172,7 @@ type fnInfo struct {
 	unsafe, noreturn bool
 	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
 	optional bool
+	within   int // how many `unsafe` blocks there are around a closure
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost bool

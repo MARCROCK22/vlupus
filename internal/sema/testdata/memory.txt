@@ -1626,6 +1626,15 @@ struct Box[T] {
 	value &T
 }
 
+struct Twig {
+	Branch
+}
+
+struct Forest {
+	Branch
+	Twig
+}
+
 @[params]
 struct Options {
 	at &Point
@@ -1646,7 +1655,27 @@ fn made[T](n T) Node {
 	return Node{}
 }
 
+fn shadowed() {
+	node := Node{1, unsafe { nil }}
+	branch := Branch{
+		Node: node
+	}
+	_ := Forest{ // ERROR `next` must be given: a reference has no value of its own
+		Branch: branch
+	}
+	_ := Forest{
+		Branch: branch
+		Twig:   Twig{
+			Branch: branch
+		}
+	}
+	_ := Twig{
+		Branch: branch
+	}
+}
+
 fn main() {
+	shadowed()
 	_ := Node{} // ERROR `next` must be given: a reference has no value of its own
 	_ := Node{ // ERROR `next` must be given: a reference has no value of its own
 		data: 1
@@ -2812,6 +2841,20 @@ fn repeats() {
 	}
 }
 
+fn repeats_inside() {
+	unsafe {
+		f := fn () {
+			mut n := 0
+			again:
+			n++
+			if n < 3 {
+				goto again // WARNING `goto` needs an `unsafe` block: a loop with a label can often take its place
+			}
+		}
+		f()
+	}
+}
+
 fn repeats_of[T](t T) {
 	mut n := 0
 	again:
@@ -3735,4 +3778,22 @@ fn main() {
 	captures(1, [1], 1, 2)
 	Box[int]{}.show()
 	held()
+}
+-- function_casts.v --
+module main
+
+type Check = fn () bool
+
+fn yes() bool {
+	return true
+}
+
+fn main() {
+	n := 1
+	a := ?Check(yes)
+	b := ?Check(none)
+	c := unsafe { ?Check(0) }
+	d := ?Check(0) // ERROR a number is no function: give a function or `none`
+	e := ?Check(n) // ERROR a number is no function: give a function or `none`
+	println('${a} ${b} ${c} ${d} ${e}')
 }
