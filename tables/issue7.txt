@@ -1,0 +1,35 @@
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int {⏎⇥⇥⇥⇥println(x - 4)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int {⏎⇥⇥⇥⇥println(x)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int {⏎⇥⇥⇥⇥println(1)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥y := x as int⏎⇥⇥⇥println(y)⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥if x is int && x > 1 {⏎⇥⇥⇥⇥println(1)⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥match x {⏎⇥⇥int, string {⏎⇥⇥⇥match x {⏎⇥⇥⇥⇥int { println(x - 4) }⏎⇥⇥⇥⇥else {}⏎⇥⇥⇥}⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎⇥show('a')⏎}
+@@type Any = int | string | f64⏎⏎fn show(x Any) {⏎⇥if x is int {⏎⇥⇥println(x - 4)⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(5)⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥p := ?&int(five())⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn yes() bool {⏎⇥return true⏎}⏎⏎fn main() {⏎⇥p := ?&bool(yes())⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn text() string {⏎⇥return 'a'⏎}⏎⏎fn main() {⏎⇥p := ?&string(text())⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn main() {⏎⇥n := 5⏎⇥p := ?&int(n)⏎⇥println(*(p or { panic('none') }))⏎}
+@@fn main() {⏎⇥p := ?&map[string]int({⏎⇥⇥'a': 5⏎⇥})⏎⇥println(*(p or { panic('none') }))⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary]⏎⇥value T⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎⇥r := Row[int]{1, 5}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row⏎⇥}!⏎⇥println(rows.len)⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary]⏎⇥value T⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎⇥r := Row[int]{1, 5}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥sql db {⏎⇥⇥insert r into Row⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary]⏎⇥value T⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎⇥r := Row[int]{1, 5}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥sql db {⏎⇥⇥delete from Row where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary]⏎⇥value T⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎⇥r := Row[int]{1, 5}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set id = 2 where id == 1⏎⇥}!⏎}
+@@import db.sqlite⏎⏎struct Row[T] {⏎⇥id    int @[primary]⏎⇥value T⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table Row[int]⏎⇥}!⏎⇥r := Row[int]{1, 5}⏎⇥sql db {⏎⇥⇥insert r into Row[int]⏎⇥}!⏎⇥rows := sql db {⏎⇥⇥select from Row[int]⏎⇥}!⏎⇥println(rows.len)⏎}
+@@fn five() int {⏎⇥return 5⏎}⏎⏎struct Options {⏎⇥make fn () int = five⏎}⏎⏎fn main() {⏎⇥five := 7⏎⇥println(Options{}.make())⏎⇥println(five)⏎}
+@@const size = 5⏎⏎struct Options {⏎⇥n int = size⏎}⏎⏎fn main() {⏎⇥size := 7⏎⇥println(Options{}.n)⏎⇥println(size)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥l := [1, 5]⏎⇥sql db {⏎⇥⇥create table Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = sure()! where id == 1⏎⇥}!⏎⇥println(l.len)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥l := [1, 5]⏎⇥sql db {⏎⇥⇥create table Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = sure() or { 0 } where id == 1⏎⇥}!⏎⇥println(l.len)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥l := [1, 5]⏎⇥sql db {⏎⇥⇥create table Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set big = l[1] where id == 1⏎⇥}!⏎⇥println(l.len)⏎}
+@@import db.sqlite⏎⏎struct Row {⏎⇥id  int @[primary]⏎⇥n   int⏎⇥big ?int⏎}⏎⏎fn sure() !int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥l := [1, 5]⏎⇥sql db {⏎⇥⇥create table Row⏎⇥}!⏎⇥sql db {⏎⇥⇥update Row set n = l[1] where id == 1⏎⇥}!⏎⇥println(l.len)⏎}
+@@struct Point {⏎⇥x int⏎}⏎⏎type Place = Point⏎⏎fn main() {⏎⇥p := Point{5}⏎⇥a := &Place(p)⏎⇥println(a.x)⏎}
+@@struct Point {⏎⇥x int⏎}⏎⏎type Place = Point⏎⏎fn main() {⏎⇥p := Point{5}⏎⇥a := (&Place(p))⏎⇥println(a.x)⏎}
+@@struct Point {⏎⇥x int⏎}⏎⏎type Place = Point⏎⏎fn main() {⏎⇥p := Point{5}⏎⇥a := unsafe { &Place(p) }⏎⇥println(a.x)⏎}
+@@struct Point {⏎⇥x int⏎}⏎⏎type Place = Point⏎⏎fn main() {⏎⇥p := Point{5}⏎⇥println(&Place(p).x)⏎}
+@@struct Point {⏎⇥x int⏎}⏎⏎type Place = Point⏎⏎fn main() {⏎⇥p := Point{5}⏎⇥a := &Point(p)⏎⇥println(a.x)⏎}
+@@fn main() { x := $match 1 { 1 { } $else { 2 } }⏎ println(x) }
+@@fn main() { x := $match 1 { 1 { } $else { 2 } }⏎ println(x + 1) }
+@@fn main() { x := $match @OS { "linux" { } $else { 2 } }⏎ println(x) }
+@@fn main() {⏎ $int⏎ println(1)⏎}
+@@fn main() {⏎ println(1)⏎ $int⏎}
+@@fn main() {⏎ $int⏎}
+@@fn main() {⏎ $string⏎ $sumtype⏎ println(1)⏎}

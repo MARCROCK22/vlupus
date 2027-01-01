@@ -24,6 +24,12 @@ drops	select from User order by age limit 1 limit 2
 fails	select from User where id == 1 where id == 2
 drops	select from User word
 writes	select id, name from User
+writes	select from Pair[int] where value == 1
+fails	select from Pair
+fails	select from Pair where id == 1
+fails	select count from Pair
+fails	update Pair set id = 2 where id == 1
+writes	select from User where age in (select id from Pair[int])
 drops	select id name from User
 fails	select User.id from User
 writes	select distinct from User
@@ -277,6 +283,8 @@ fails	dynamic select from User where { name == 'x and y' }
 fails	dynamic select from User where { name == 'x , y' }
 writes	dynamic select from User where { name == 'x order y' }
 refuses	update User set name = 'x from y' where id == 1
+refuses	update User set name = 'zz' where name == 'x from y z'
+writes	update User set name = 'zz' where name == 'from x y'
 refuses	select from User where name == 'x == y z'
 drops	select from User where name == 'a order b'
 drops	select from User where name == 'a limit b'

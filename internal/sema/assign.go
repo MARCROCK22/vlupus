@@ -555,7 +555,7 @@ func (c *checker) assignableDepth(to, from Type, depth int) bool {
 				return true
 			}
 			if fu == Nil {
-				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return !known(v) || isAddress(c.under(v)) || isA[*Fn](c.under(v)) })
+				return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return !known(v) || isAddress(c.under(v)) })
 			}
 			if f, ok := fu.(*Named); ok && c.w.decl(c.pkg, f) == o && c.otherArgs(n, f) {
 				args := typeArgs(o.TypeParams(), n.Args)
