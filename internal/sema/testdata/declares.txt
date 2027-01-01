@@ -6933,3 +6933,5 @@ fn main() {
 	e, f, g := 1, e + 1, e + f
 	_, _, _, _, _, _, _ = a, b, c, d, e, f, g
 }
+-- only_its_module_test.v --
+module main // ERROR this file has nothing to test: a function for it has a name that begins with `test_`

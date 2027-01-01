@@ -3360,3 +3360,80 @@
 -	@@import veb⏎type Context = veb.Context⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
 3:46 undefined name `ctx`	@@import veb⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
 -	@@import veb⏎pub struct Context { veb.Context }⏎pub struct Ap {}⏎pub fn (app &Ap) index() veb.Result { return ctx.text('a') }⏎fn main() {}
+-	@@enum En {⏎a⏎b⏎}⏎fn main() {⏎$for v in En.values {⏎$if v.value == En.a {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎}
+-	@@enum En {⏎a⏎b⏎}⏎fn main() {⏎$for v in En.values {⏎$if v.value == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎}
+-	@@enum En {⏎a⏎b⏎}⏎fn main() {⏎$for v in En.values {⏎$if v.name == 'a' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎}
+-	@@enum En {⏎a⏎b⏎}⏎fn main() {⏎$for v in En.values {⏎$if v.name.len == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if x == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if x > 0 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if x is int {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if x.str() == '1' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if c == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if sizeof(x) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if sizeof(int) > 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if isreftype(T) {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if typeof(x).idx == 5 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T.idx == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T in [int, string] {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T is string && sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 a `$if` asks for the type of a value with its name alone, as in `$if x is int`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if typeof(x) is int {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T.name in ['int'] {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: use an `if` without the `$`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T.name.contains('i') {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+4:5 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if T == int || T == string {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if y == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+-	@@const c = 1⏎fn g[T](x T) {⏎y := 1⏎$if -1 == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎println(y)⏎}⏎fn main() {⏎g(1)⏎}
+5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x > 0 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x is int {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x.str() == '1' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if c == 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if isreftype(int) {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if typeof(x).idx == 5 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if int.name == 'int' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x == 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if c > 2 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+5:5 `x` is `mut`, so its value is not known while the program is compiled	@@const c = 1⏎fn main() {⏎mut x := 1⏎x = 2⏎$if x != 1 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}
+-	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.typ == 1 {⏎}⏎}⏎println(s)⏎}
+-	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.is_option {⏎}⏎}⏎println(s)⏎}
+-	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.name in ['a', 'b'] {⏎}⏎}⏎println(s)⏎}
+-	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.name.to_upper() == 'A' {⏎}⏎}⏎println(s)⏎}
+-	@@struct Aa {⏎a int @[skip]⏎}⏎fn main() {⏎s := Aa{1}⏎$for f in Aa.fields {⏎$if f.typ.name == 'int' {⏎}⏎}⏎println(s)⏎}
+2:5 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn son[T](val T) {⏎$if T.name == 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: ask for the type, as in `$if T !is int`	@@fn son[T](val T) {⏎$if T.name != 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+-	@@fn son[T](val T) {⏎$if T.idx == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+-	@@fn son[T](val T) {⏎$if T.typ is int {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+-	@@fn son[T](val T) {⏎$if T.unaliased_typ is int {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+-	@@fn son[T](val T) {⏎$if T.indirections == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: use an `if` without the `$`	@@fn son[T](val T) {⏎$if T.name.len == 1 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: ask for the type, as in `$if val is int`	@@fn son[T](val T) {⏎$if typeof(val).name == 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn son[T](val T) {⏎$if typeof[T]().name == 'int' {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: use an `if` without the `$`	@@fn son[T](val T) {⏎$if val == 4 {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+2:5 V does not know this while it compiles: ask for the type, as in `$if T is int`	@@fn son[T](val T) {⏎$if T == int {⏎}⏎}⏎fn main() {⏎son(1)⏎}
+-	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.name == 'a' {⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎fn main() {⏎son(Aa{})⏎}
+-	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.is_pub {⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎fn main() {⏎son(Aa{})⏎}
+-	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.name.len == 1 {⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎fn main() {⏎son(Aa{})⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name.len == 1 {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name.contains('a') {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.name[0] == `a` {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.args.len == 1 {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.attrs.contains('a') {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.name.starts_with('a') {⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎fn (a Aa) b() {}⏎fn main() {⏎$for f in Aa.methods {⏎$if f.name == 'a' || f.attrs.len > 0 {⏎}⏎}⏎}
+-	@@struct Aa {⏎a u8⏎}⏎struct Bb {⏎a int⏎}⏎fn g[T](x T) {⏎$if sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g(u16(1))⏎}
+-	@@struct Aa {⏎a u8⏎}⏎struct Bb {⏎a int⏎}⏎fn g[T](x T) {⏎$if sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g(u32(1))⏎}
+-	@@struct Aa {⏎a u8⏎}⏎struct Bb {⏎a int⏎}⏎fn g[T](x T) {⏎$if sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g(Aa{})⏎}
+-	@@struct Aa {⏎a u8⏎}⏎struct Bb {⏎a int⏎}⏎fn g[T](x T) {⏎$if sizeof(T) == 4 {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g(&Aa{})⏎}
+5:5 V does not know this while it compiles: ask for the type, as in `$if T is string`	@@struct Aa {⏎a u8⏎}⏎fn g[T](x T) {⏎$if T.name == 'string' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g('a')⏎}
+5:5 V does not know this while it compiles: ask for the type, as in `$if x is string`	@@struct Aa {⏎a u8⏎}⏎fn g[T](x T) {⏎$if typeof(x).name == 'string' {⏎println('yes')⏎} $else {⏎println('no')⏎}⏎}⏎fn main() {⏎g('a')⏎}
+17:1 bad	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.typ is int {⏎} $else {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎son(Aa{})⏎son(Bb{})⏎}
+-	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Aa.fields {⏎$if f.typ is int {⏎} $else {⏎$compile_error('bad')⏎}⏎}⏎}
+11:1 bad	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.typ is int {⏎} $else {⏎$compile_error('bad')⏎}⏎}⏎}
+10:1 bad	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.typ !is int {⏎$compile_error('bad')⏎}⏎}⏎}
+9:1 bad	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$compile_error('bad')⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎struct Bb {}⏎fn main() {⏎$for f in Bb.fields {⏎$compile_error('bad')⏎}⏎}
+10:1 bad	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.name == 'a' {⏎$compile_error('bad')⏎}⏎}⏎}
+-	@@struct Aa {⏎a int⏎}⏎struct Bb {⏎a string⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.name == 'b' {⏎$compile_error('bad')⏎}⏎}⏎}
+16:1 bad	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if f.is_option {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a ?string⏎}⏎fn main() {⏎son(Aa{})⏎son(Bb{})⏎}
+17:1 bad	@@fn son[T](val T) {⏎$for f in T.methods {⏎$if f.name == 'a' {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a ?string⏎}⏎fn (b Bb) a() {}⏎fn main() {⏎son(Aa{})⏎son(Bb{})⏎}
+-	@@fn son[T](val T) {⏎$for f in T.fields {⏎$if !f.is_option {⏎$compile_error('bad')⏎}⏎}⏎}⏎struct Aa {⏎a int⏎}⏎struct Bb {⏎a ?string⏎}⏎fn main() {⏎son(Bb{})⏎}
+8:1 bad	@@type Oi = ?int⏎struct Bb {⏎a Oi⏎}⏎fn main() {⏎$for f in Bb.fields {⏎$if f.is_option {⏎$compile_error('bad')⏎}⏎}⏎}

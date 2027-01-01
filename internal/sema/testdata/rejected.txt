@@ -4952,3 +4952,151 @@ fn find(db voidptr, text string, n int) ! {
 }
 
 fn main() {}
+-- types_that_a_function_refuses.v --
+fn double[T](x T) T {
+	$if T is $int || T is $float {
+		return x + x
+	} $else {
+		$compile_error('double takes a number')
+	}
+}
+
+fn show[T](x T) {
+	$if T !is int && T !is string {
+		$compile_error('show takes an int or a string')
+	}
+	println(x)
+}
+
+fn both[T](x T) {
+	show(x) // ERROR show takes an int or a string, when `T` is `rune`
+}
+
+struct Box[T] {
+	value T
+}
+
+fn (b Box[T]) open() T {
+	$match T {
+		int {}
+		string {}
+		$else { $compile_error('boxes have an int or a string') }
+	}
+	return b.value
+}
+
+fn main() {
+	println(double(2))
+	println(double('a')) // ERROR double takes a number
+	println(double[f64](1.5))
+	println(double[bool](true)) // ERROR double takes a number
+	show(1)
+	show('a')
+	show(true) // ERROR show takes an int or a string
+	show(false) // ERROR show takes an int or a string
+	both(1)
+	both(`a`)
+	println(Box[int]{1}.open())
+	println(Box[bool]{true}.open()) // ERROR boxes have an int or a string
+}
+-- what_is_not_known_while_it_compiles.v --
+struct User {
+	name string @[required]
+	age  int
+}
+
+enum Color {
+	red
+}
+
+fn kind[T](x T) string {
+	$if T.name == 'string' { // ERROR V does not know this while it compiles: ask for the type, as in `$if T is string`
+		return 'a'
+	}
+	$if typeof(x).name != 'int' { // ERROR V does not know this while it compiles: ask for the type, as in `$if x !is int`
+		return 'b'
+	}
+	$if typeof(x) is int { // ERROR a `$if` asks for the type of a value with its name alone, as in `$if x is int`
+		return 'c'
+	}
+	$if T == int { // ERROR V does not know this while it compiles: ask for the type, as in `$if T is int`
+		return 'd'
+	}
+	$if x == 1 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+		return 'e'
+	}
+	$if T.name.len > 3 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+		return 'f'
+	}
+	$if sizeof(T) == 2 {
+		return 'g'
+	}
+	$if T.name in ['f32', 'f64'] {
+		return 'h'
+	}
+	$if T is int && T.idx == 5 {
+		return 'i'
+	}
+	return ''
+}
+
+fn main() {
+	println(kind(1))
+	user := User{
+		name: 'a'
+	}
+	$if sizeof(User) > 10 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+		println('big')
+	}
+	$for field in User.fields {
+		$if field.attrs.len > 0 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+			println(field.name)
+		}
+		$if 'required' in field.attrs { // ERROR V does not know this while it compiles: use an `if` without the `$`
+			println(field.name)
+		}
+		$if field.typ is int && field.attrs.contains('required') { // ERROR V does not know this while it compiles: use an `if` without the `$`
+			println(field.name)
+		}
+		$if user.$(field.name) == 1 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+			println(field.name)
+		}
+		$if typeof(user.$(field.name)).name == 'int' { // ERROR V does not know this while it compiles: ask for the type, as in `$if field.typ is int`
+			println(field.name)
+		}
+		$if field.name == 'age' && field.typ is int {
+			println(user.$(field.name) + 1)
+		}
+	}
+	$for value in Color.values {
+		$if value.attrs.len > 0 { // ERROR V does not know this while it compiles: use an `if` without the `$`
+			println(value.name)
+		}
+	}
+}
+-- methods_called_by_their_name.v --
+struct Tool {}
+
+fn (t Tool) one(a string) {
+	println(a)
+}
+
+fn (t Tool) two(a int, b int) int {
+	return a + b
+}
+
+fn main() {
+	tool := Tool{}
+	$for method in Tool.methods {
+		if method.name == 'one' {
+			tool.$method('a')
+			tool.$method('a', 1) // ERROR this calls all the methods, and `one` expects 1 argument, not 2
+		} else {
+			println(tool.$method(1, 2))
+			tool.$method('a') // ERROR this calls all the methods, and `two` expects 2 arguments, not 1
+		}
+		$if method.name == 'one' && true {
+			println(tool.$method('a')) // ERROR this calls all the methods, and `one` returns nothing: ask first, as in `$if method.return_type is string`
+		}
+	}
+}

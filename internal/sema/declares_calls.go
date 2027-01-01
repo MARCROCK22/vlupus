@@ -192,6 +192,10 @@ func (in *Info) untested(f func(*Unit, Diag)) {
 		return
 	}
 	var at *syntax.Ident
+	if m := in.Unit.File.Module; m != nil {
+		at = m.Name
+	}
+	named := false // at is a function
 	for _, d := range in.Unit.File.Decls {
 		switch d := d.(type) {
 		case *syntax.ComptimeIfDecl:
@@ -200,8 +204,8 @@ func (in *Info) untested(f func(*Unit, Diag)) {
 			if d.Receiver == nil && d.Static == nil && isTest(d.Name.Name) {
 				return
 			}
-			if at == nil && d.Lang == "" {
-				at = d.Name
+			if !named && d.Lang == "" {
+				at, named = d.Name, true
 			}
 		}
 	}

@@ -18,6 +18,7 @@ import (
 type request struct {
 	of *Object
 	as map[string]Type
+	at syntax.Span
 }
 
 // instance is a generic function read with some types.
@@ -37,6 +38,9 @@ type instanceKey struct {
 	d  *syntax.FnDecl
 	as string
 }
+
+// refused is the code of what a `$compile_error` says.
+const refused = "compile-time"
 
 // maxRequests is how many instances are read in a file, for functions that call themselves with
 // other types each time.
@@ -69,8 +73,8 @@ func (c *checker) argsOf(o *Object, given map[string]Type, fixed []Type) map[str
 	return as
 }
 
-// request records a call of o with as for its type parameters, if all are known.
-func (c *checker) request(o *Object, as map[string]Type) {
+// request records x, a call of o with as for its type parameters, if all are known.
+func (c *checker) request(x *syntax.Call, o *Object, as map[string]Type) {
 	parts := 0
 	for _, id := range ParamsOf(o.Node.(*syntax.FnDecl)) {
 		t := settle(as[id.Name])
@@ -79,7 +83,7 @@ func (c *checker) request(o *Object, as map[string]Type) {
 		}
 		as[id.Name] = t
 	}
-	c.info.asks = append(c.info.asks, request{o, as})
+	c.info.asks = append(c.info.asks, request{o, as, syntax.Span{P: int32(x.Pos()), E: int32(x.End())}})
 }
 
 // fullNames tells apart the types of modules with the same name, and those of functions.
@@ -157,20 +161,31 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 	type caller struct {
 		at   int32
 		asks []request
+		in   *Info
 	}
 	var callers []caller
 	for _, p := range in.summed().asks {
 		if in.replaced(p, again) == nil {
-			callers = append(callers, caller{p.span.P, p.asks})
+			callers = append(callers, caller{p.span.P, p.asks, in})
 		}
 	}
 	for _, a := range again {
-		callers = append(callers, caller{int32(a.was.Pos()), a.parts[0].get().asks})
+		callers = append(callers, caller{int32(a.was.Pos()), a.parts[0].get().asks, a})
 	}
 	slices.SortStableFunc(callers, func(a, b caller) int { return int(a.at - b.at) }) // the first tells the types
-	var todo []request
+	type ask struct {
+		request
+		in   *Info  // where it is
+		when string // and with what types
+	}
+	var todo []ask
+	add := func(asks []request, in *Info, when string) {
+		for _, r := range asks {
+			todo = append(todo, ask{r, in, when})
+		}
+	}
 	for _, c := range callers {
-		todo = append(todo, c.asks...)
+		add(c.asks, c.in, "")
 	}
 	if len(todo) == 0 {
 		return
@@ -193,11 +208,23 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 			continue
 		}
 		i := of.instance(d, todo[0].as)
+		for _, g := range i.diags {
+			if at := (place{todo[0].in, todo[0].at}); g.Code == refused && !said[at] { // the function says what is wrong with the call
+				said[at] = true
+				g.Span, g.Msg = at.at, g.Msg+todo[0].when
+				f(at.in.Unit, g)
+			}
+		}
 		if seen[i] {
 			continue
 		}
 		seen[i] = true
-		todo = append(todo, i.asks...)
+		var with []string
+		for _, id := range ParamsOf(d) {
+			with = append(with, "`"+id.Name+"` is `"+Format(todo[0].as[id.Name], in.Pkg)+"`")
+		}
+		when := ", when " + strings.Join(with, " and ")
+		add(i.asks, of, when)
 		if len(i.diags) == 0 {
 			continue
 		}
@@ -215,13 +242,9 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 			faulty[d] = wrong
 		}
 		for _, g := range i.diags {
-			if at := (place{of, g.Span}); !wrong[places.around(g.Span)] && !said[at] {
+			if at := (place{of, g.Span}); g.Code != refused && !wrong[places.around(g.Span)] && !said[at] {
 				said[at] = true
-				var with []string
-				for _, id := range ParamsOf(d) {
-					with = append(with, "`"+id.Name+"` is `"+Format(todo[0].as[id.Name], in.Pkg)+"`")
-				}
-				g.Msg += ", when " + strings.Join(with, " and ")
+				g.Msg += when
 				f(of.Unit, g)
 			}
 		}
@@ -270,7 +293,7 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		}
 	}
 	switch g.Code {
-	case "no-member", "field-type":
+	case "no-member", "field-type", refused:
 		return true
 	case "constraint", "required":
 		return true

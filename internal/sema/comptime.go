@@ -190,8 +190,13 @@ func (c *checker) says(x *syntax.ComptimeCall) {
 		}
 		return
 	}
-	if text := c.textOf(s); len(c.tparams) == 0 && text != "" {
-		c.rule(x, sev, "compile-time", text)
+	text := c.textOf(s)
+	switch {
+	case text == "":
+	case c.given != nil && sev == Error: // only what is there for these types is read
+		c.errorf(x, refused, text)
+	case len(c.tparams) == 0:
+		c.rule(x, sev, refused, text)
 	}
 }
 
@@ -387,6 +392,9 @@ func (c *checker) asksNow(x syntax.Expr) {
 	if c.silent() || c.given != nil || c.raw != nil {
 		return
 	}
+	if !c.decidable(x) {
+		return
+	}
 	switch y := x.(type) {
 	case *syntax.Ident:
 		name := Plain(y.Name)
@@ -446,13 +454,165 @@ func (c *checker) fixedNow(x syntax.Expr) {
 	default:
 		return
 	}
-	root := y.X
-	for sel, ok := root.(*syntax.Selector); ok; sel, ok = root.(*syntax.Selector) {
-		root = sel.X
-	}
+	root := beginning(y.X)
 	if o := c.variable(root); o != nil && !c.unstable(root, o) && o.Kind == VarObj {
 		if init := c.initializer(o); init != nil && !c.isFixed(init) {
 			c.rule(root, Error, "comptime", "the value of `"+o.Name+"` is not known while the program is compiled: use a constant, or `if` without the `$`")
+		}
+	}
+}
+
+// beginning returns what the fields, the methods and the elements that x names are of.
+func beginning(x syntax.Expr) syntax.Expr {
+	for {
+		switch y := x.(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Call:
+			sel, ok := y.Fn.(*syntax.Selector)
+			if !ok {
+				return x
+			}
+			x = sel.X
+		default:
+			return x
+		}
+	}
+}
+
+// decidable reports what a condition of a `$if` compares that V never knows while it compiles, x or a part of it.
+func (c *checker) decidable(x syntax.Expr) bool {
+	switch y := x.(type) {
+	case *syntax.Paren:
+		return c.decidable(y.X)
+	case *syntax.Unary:
+		return y.Op != syntax.Not || c.decidable(y.X)
+	case *syntax.Binary:
+		switch y.Op {
+		case syntax.AndAnd, syntax.OrOr:
+			return c.decidable(y.X) && c.decidable(y.Y)
+		case syntax.KwIs, syntax.NotIs:
+			if of, ok := bare(y.X).(*syntax.Builtin); ok && of.Kind == syntax.KwTypeOf && len(of.Args) == 1 {
+				defer c.evenSeveral()()
+				c.rule(of, Error, "comptime", "a `$if` asks for the type of a value with its name alone, as in `$if "+c.typeAs(of.Args[0])+" is "+c.text(y.Y)+"`")
+				return false
+			}
+			return true
+		case syntax.Eq, syntax.Ne, syntax.Lt, syntax.Gt, syntax.Le, syntax.Ge, syntax.KwIn, syntax.NotIn:
+			in := y.Op == syntax.KwIn || y.Op == syntax.NotIn
+			is := ""
+			if y.Op == syntax.Ne {
+				is = "!is "
+			} else if y.Op == syntax.Eq {
+				is = "is "
+			}
+			return c.knownNow(y.X, in, is, y.Y) && (isA[*syntax.ArrayLit](y.Y) || c.knownNow(y.Y, false, "", nil))
+		}
+	case *syntax.Call:
+		return c.knownNow(x, false, "", nil)
+	}
+	return true
+}
+
+// knownNow reports x, which is compared with y, unless V may know it while it compiles. in tells that it is the left side of an
+// `in`, and is how to ask for a type instead, if that is what it is compared with.
+func (c *checker) knownNow(x syntax.Expr, in bool, is string, y syntax.Expr) bool {
+	x = bare(x)
+	no := func(hint string) bool {
+		if hint == "" {
+			hint = "use an `if` without the `$`"
+		}
+		defer c.evenSeveral()()
+		c.rule(x, Error, "comptime", "V does not know this while it compiles: "+hint)
+		return false
+	}
+	ask := func(of string) string { // `T.name == 'int'`
+		if s, ok := bare(y).(*syntax.StringLit); ok && y != nil && is != "" && len(s.Parts) == 0 && c.textOf(s) != "" {
+			return "ask for the type, as in `$if " + of + " " + is + c.textOf(s) + "`"
+		}
+		return ""
+	}
+	switch z := x.(type) {
+	case *syntax.Builtin:
+		if z.Kind == syntax.KwSizeOf && len(z.Args) == 1 {
+			of, ok := z.Args[0].(*syntax.Ident)
+			return ok && slices.Contains(c.tparams, of.Name) || no("") // V knows that of many types then
+		}
+	case *syntax.Ident:
+		if slices.Contains(c.tparams, z.Name) && is != "" {
+			return no("ask for the type, as in `$if " + z.Name + " " + is + c.text(y) + "`")
+		}
+	case *syntax.ComptimeSelector:
+		return no("")
+	}
+	root := beginning(x)
+	if o := c.variable(root); o != nil && o.Kind == ParamObj && len(c.tparams) > 0 && !in {
+		return no("")
+	}
+	sel, ok := firstOf(x)
+	if !ok {
+		return true
+	}
+	switch of := sel.X.(type) {
+	case *syntax.Builtin:
+		if of.Kind == syntax.KwTypeOf && sel.Sel.Name == "name" && len(of.Args) == 1 {
+			if sel == x {
+				return no(ask(c.typeAs(of.Args[0])))
+			}
+			return no("")
+		}
+	case *syntax.Ident:
+		if slices.Contains(c.tparams, of.Name) && sel.Sel.Name == "name" && !(in && sel == x) {
+			if sel == x {
+				return no(ask(of.Name))
+			}
+			return no("")
+		}
+		n, isNamed := c.under(c.typeQuietly(of)).(*Named)
+		if !isNamed || n.Pkg != c.w.Builtin.Key || c.variable(of) == nil {
+			break
+		}
+		switch {
+		case sel.Sel.Name == "attrs" && (n.Name == "FieldData" || n.Name == "EnumData"):
+			return no("")
+		}
+	}
+	return true
+}
+
+// evenSeveral lets what is wrong for any of the types that severally speaks of be reported, until the function it
+// returns is called.
+func (c *checker) evenSeveral() (done func()) {
+	old := c.onlyNames
+	c.onlyNames = 0
+	return func() { c.onlyNames = old }
+}
+
+// typeAs returns what the condition of a `$if` calls the type of x.
+func (c *checker) typeAs(x syntax.Expr) string {
+	if s, ok := x.(*syntax.ComptimeSelector); ok {
+		if name, ok := s.Name.(*syntax.Selector); ok && name.Sel.Name == "name" {
+			return c.text(name.X) + ".typ"
+		}
+	}
+	return c.text(x)
+}
+
+// firstOf returns the field that is next to what x begins with.
+func firstOf(x syntax.Expr) (*syntax.Selector, bool) {
+	var last *syntax.Selector
+	for {
+		switch y := x.(type) {
+		case *syntax.Selector:
+			last, x = y, y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Call:
+			x = y.Fn
+		default:
+			return last, last != nil
 		}
 	}
 }
@@ -697,10 +857,10 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 		case *syntax.ForIn:
 			return !n.Comptime
 		case *syntax.If:
-			if !n.Comptime { // V lets what is asked of a method tell which
-				return c.field.of.Kind != MethodObj || !slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool {
-					return b.Cond != nil && hasWord(c.text(b.Cond), c.field.name)
-				})
+			if !n.Comptime && (c.field.of.Kind != MethodObj || !slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool {
+				return b.Cond != nil && hasWord(c.text(b.Cond), c.field.name)
+			})) { // what is asked of a method tells which, as in a `$if`
+				return true
 			}
 			for _, b := range n.Branches {
 				truth := c.holdsFor(b.Cond)
@@ -712,6 +872,13 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 				}
 			}
 			return false
+		case *syntax.ComptimeCall:
+			if _, again := told[n]; !again && n.Name.Name == "compile_error" && len(c.tparams) == 0 && len(n.Args) > 0 {
+				if s, ok := n.Args[0].(*syntax.StringLit); ok && len(s.Parts) == 0 && c.textOf(s) != "" {
+					told[n] = nil
+					c.errorf(n, refused, c.textOf(s))
+				}
+			}
 		case *syntax.Call:
 			if c.field.of.Kind == MethodObj {
 				c.callsEach(n, in, told, syntax.Expr(n) != alone)
@@ -813,6 +980,9 @@ func (c *checker) unlikeEach(a *syntax.Arg, p *Param, pos int) bool {
 		c.rule(a, Error, "mismatch", "`"+name+"` expects `"+c.fmt(p.Type)+"`: to give each element as an argument, write `..."+c.text(a.X)+"`")
 		return true
 	}
+	if pos == 1 && a.Mut && c.embeds(at, p.Type, true, map[*Object]bool{}) { // V gives what it embeds, as the context of veb
+		return false
+	}
 	to, from := c.shape(p.Type), c.shape(at)
 	if to == 0 || from == 0 || to == from && (!a.Mut || c.assignable(p.Type, at)) || c.assignable(p.Type, at) {
 		return false
@@ -854,6 +1024,37 @@ func (c *checker) always(x syntax.Expr) bool {
 
 // holdsFor tells whether the condition x of a `$if` is true for c.field.
 func (c *checker) holdsFor(x syntax.Expr) project.Truth {
+	if y, ok := x.(*syntax.Binary); ok && (y.Op == syntax.AndAnd || y.Op == syntax.OrOr) {
+		a, b, ends := c.holdsFor(y.X), c.holdsFor(y.Y), project.No
+		if y.Op == syntax.OrOr {
+			ends = project.Yes
+		}
+		switch {
+		case a == ends || b == ends:
+			return ends
+		case a == b:
+			return a
+		}
+		return project.Maybe
+	}
+	if y, ok := x.(*syntax.Unary); ok && y.Op == syntax.Not {
+		switch c.holdsFor(y.X) {
+		case project.Yes:
+			return project.No
+		case project.No:
+			return project.Yes
+		}
+		return project.Maybe
+	}
+	if p, ok := x.(*syntax.Paren); ok {
+		return c.holdsFor(p.X)
+	}
+	if path(x) == c.field.name+".is_option" && known(c.field.t) {
+		if isOption(c.under(c.field.t)) {
+			return project.Yes
+		}
+		return project.No
+	}
 	if y, ok := x.(*syntax.Binary); ok && (y.Op == syntax.Eq || y.Op == syntax.Ne) && path(y.X) == c.field.name+".name" {
 		s, ok := y.Y.(*syntax.StringLit)
 		if !ok || len(s.Parts) > 0 {

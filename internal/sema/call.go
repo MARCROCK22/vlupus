@@ -863,7 +863,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 	}
 	if as != nil {
-		c.request(obj, as)
+		c.request(x, obj, as)
 	}
 	return ret
 }

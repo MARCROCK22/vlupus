@@ -364,7 +364,7 @@ func TestReadsAs(t *testing.T) {
 		{in("a++\n?\nb()"), in("a++?\nb()")},
 		{in("a++\n! for (b) {\n}"), in("a++!\nfor (b) {\n}")},
 		{"fn f(module , a []u8) {}\n", "fn f(module, a []u8) {}\n"},
-		{"interface Aa[T] {\n\ta[]int\n\tb[T](c T)\n}\n", "interface Aa[T] {\n\ta []int\n\tb[T](c T)\n}\n"},
+		{"interface Aa[T] {\n\ta[]int\n\tb[U](c U)\n}\n", "interface Aa[T] {\n\ta []int\n\tb[U](c U)\n}\n"},
 	} {
 		if got, want := parts(t, tt[0]), parts(t, tt[1]); !slices.Equal(got, want) {
 			t.Errorf("%q gives\n%q, and %q\n%q", tt[0], got, tt[1], want)
