@@ -253,6 +253,9 @@ func (c *checker) stood(want, p Param) bool {
 		return true
 	}
 	a, b := want.Type, p.Type
+	if (want.Kind == syntax.KwShared) != (p.Kind == syntax.KwShared) {
+		return false
+	}
 	if want.Mut && c.isPtr(a) || p.Mut && c.isPtr(b) {
 		return !c.takesOther(p, want)
 	}

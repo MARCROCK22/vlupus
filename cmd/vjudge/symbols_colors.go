@@ -228,7 +228,7 @@ func (j *judge) colors(s *session, f *listed, said []answer) {
 }
 
 // Types of the language, and what is not of V.
-var basic = regexp.MustCompile(`^(void|bool|string|rune|char|[iu](8|16|32|64|128)|int|uint|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|map|chan|thread|C|JS|WASM)$`)
+var basic = regexp.MustCompile(`^(void|bool|string|rune|char|[iu](8|16|32|64|128)|int|uint|byte|isize|usize|f32|f64|voidptr|byteptr|charptr|any|map|chan|thread|C|JS|WASM|WASI)$`)
 
 // plain tells what a name without a color is, if it is one of those that have none: the
 // grammar of the editor paints most of them.
@@ -240,6 +240,8 @@ func (f *listed) plain(n span, around string) string {
 		return "types of the language, C and JS"
 	case name == "_":
 		return "_, which names nothing"
+	case name == "bitsof", strings.HasSuffix(before, "bitsof("):
+		return "bitsof, and what it is of"
 	case name == "implements" && around == "StructDecl", name == "module" && around == "ModuleDecl",
 		name == "struct" && strings.HasPrefix(around, "StructDecl in StructType"), slices.Contains([]string{"fn", "shared", "atomic"}, name):
 		return "words of the language that V takes for names"

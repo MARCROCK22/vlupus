@@ -70,7 +70,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Cond != nil {
 			if told := c.told(); !s.Parts {
 				c.condition(s.Cond, "for")
-			} else if t := c.gives(s.Cond, Bool); c.told() == told && !c.isReferenceType(t) { // V takes `for p := first; p; p = p.next`
+			} else if t := c.gives(s.Cond, Bool); !c.failed(told) && !c.isReferenceType(t) { // V takes `for p := first; p; p = p.next`
 				c.isBool(s.Cond, t, "for")
 			}
 			c.saysMut(s.Cond, true)
@@ -104,7 +104,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 	case *syntax.Assert:
 		told := c.told()
 		c.condition(s.X, "assert")
-		if c.told() == told {
+		if !c.failed(told) {
 			c.asserts(s.X)
 		}
 		if s.Msg != nil {
@@ -286,7 +286,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
-	} else if !c.failed(told) {
+	} else if !c.failed(told) && !(isA[*syntax.Paren](x) && c.idleEnd(x, "")) {
 		c.idle(x, t)
 	}
 }
@@ -359,7 +359,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if list, isList := x.Y.(*syntax.ArrayLit); isList {
 		one := false // the list is a single element
 		if own = c.typeQuietly(list); known(own) && known(arr.Elem) {
-			one = c.assignable(arr.Elem, own)
+			one = c.assignable(arr.Elem, own) || c.beginsWithC(list, elemOf(c.under(arr.Elem)))
 		} else {
 			one = elemOf(c.under(arr.Elem)) != nil && nested(list) < c.levels(arr)
 		}
@@ -424,7 +424,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	} else if c.unit.File.Translated {
 		return
 	} else if isTypeless(x.Y) {
-		if !known(own) || c.appends(arr.Elem, own) {
+		if !known(own) || c.appends(arr.Elem, own) || c.beginsWithC(x.Y, arr.Elem) {
 			return
 		}
 		rt = own
@@ -644,7 +644,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 				}
 				c.clonesSlice(r, t, s.Vars[i].Mut)
 			}
-			if types[i] == nil && c.choices(r) != nil { // a new variable can have any of them
+			if (types[i] == nil || c.isEach(r)) && c.choices(r) != nil { // a new variable can have any of them
 				types[i] = c.whole(r)
 			}
 			if s.Vars[i].Name.Name != "_" {
@@ -665,7 +665,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		t := c.valued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
 		copy(types, c.spread(s, len(s.Vars), s.Rhs[0], t))
-		if len(s.Vars) > 1 && c.told() == told {
+		if len(s.Vars) > 1 && !c.failed(told) {
 			c.lastsAgree(s.Rhs[0])
 		}
 		if slices.Contains(types, Type(None)) { // each branch gives it
@@ -1033,6 +1033,10 @@ func (c *checker) noValue(x syntax.Expr) {
 			c.errorf(x, "no-value", "`"+x.Op.String()+"` only puts a value there: it gives none")
 		}
 	case *syntax.Unsafe:
+		if n := len(x.Body.Stmts); (n == 0 || !isA[*syntax.ExprStmt](x.Body.Stmts[n-1])) && c.ruled() && !x.Comptime {
+			c.errorf(x, "no-value", "this block gives nothing: its last line has to be a value")
+			break
+		}
 		c.noLast(x.Body)
 	case *syntax.If:
 		for _, b := range x.Branches {
@@ -1135,6 +1139,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		c.halfDeclared(s)
 		return
 	}
+	c.givenTwice(s)
 	lts := make([]Type, len(s.Lhs))
 	for i, l := range s.Lhs {
 		if id, ok := l.(*syntax.Ident); ok && id.Name == "_" {
@@ -1176,7 +1181,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		told := c.told()
 		t := c.valued(s.Rhs[0], &Tuple{lts})
 		c.mustHandleAll(s.Rhs[0], t)
-		if c.told() == told {
+		if !c.failed(told) {
 			c.lastsAgree(s.Rhs[0])
 		}
 		for i, et := range c.spread(s, len(s.Lhs), s.Rhs[0], t) {
@@ -1241,6 +1246,10 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			if c.storesReference(s.Lhs[i], r, lt, rt) {
 				continue
 			}
+			if o != nil && o.boxed && isA[*syntax.StructLit](bare(r)) && c.plainlyOrUnsafe() {
+				c.rule(r, Error, "mismatch", "the elements are references to `"+c.fmt(lt)+"`: give another one with `&` before the value, or change this one field by field")
+				continue
+			}
 			if c.noFunction(s.Lhs[i], r, lt, rt, "assignment") || id == nil && rt == Nil && c.nilOption(r, lt, true) {
 				continue
 			}
@@ -1286,7 +1295,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 				c.operands(r, s.Op, lt, rt)
 			}
 			c.addsStruct(r, s.Op, lt, rt)
-			if c.told() == told {
+			if !c.failed(told) {
 				c.changes(s, s.Lhs[i], r, lt, rt)
 			}
 		default:
@@ -1296,7 +1305,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			}
 			told := c.told()
 			c.addsStruct(r, s.Op, lt, rt)
-			if c.told() == told {
+			if !c.failed(told) {
 				c.changes(s, s.Lhs[i], r, lt, rt)
 			}
 		}
@@ -1383,7 +1392,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 			c.handed = s.Results[0]
 			told := c.told()
 			t := c.exprValued(s.Results[0], ret)
-			if c.told() == told {
+			if !c.failed(told) {
 				c.notType(s.Results[0], t)
 			}
 			c.returned(s.Results[0], ret)
@@ -1501,9 +1510,109 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		c.errorf(x, "mismatch", "return value: expected a pointer, not `"+c.fmt(got)+"`")
 		return
 	}
-	if !c.nullResult(x, want) && !c.constantReference(x, want, got) {
+	if !c.nullResult(x, want) && !c.constantReference(x, want, got) && !c.handsOnOthers(x, want, got) {
 		c.assign(x, want, got, "return value")
 	}
+}
+
+// handsOnOthers reports the values of a call that are returned as they come, in a function that gives
+// others: nothing converts a number there, nor takes what a pointer points to or makes an option.
+func (c *checker) handsOnOthers(x syntax.Expr, want, got Type) bool {
+	if !c.plain() {
+		return false
+	}
+	how := "`return` does not convert"
+	some := false
+	switch y := bare(x).(type) {
+	case *syntax.If, *syntax.Match: // whose branches give the values one by one
+		return false
+	case *syntax.Postfix:
+		some = true
+	case *syntax.Unsafe:
+		some, how = true, "V does not convert"
+		if s, ok := last(y.Body).(*syntax.ExprStmt); !ok {
+			return c.listsOthers(x, want, got)
+		} else if in := bare(s.X); isA[*syntax.If](in) || isA[*syntax.Match](in) {
+			return false
+		}
+	}
+	w, g := c.mustConvert(want, got, some)
+	if w == nil {
+		return false
+	}
+	c.errorf(x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(got)+"`: "+how+" `"+c.fmt(g)+"` to `"+c.fmt(w)+"`")
+	return true
+}
+
+// mustConvert returns the first of the types of several values, got, that V would have to convert to give those of want, and does
+// not. some tells that it converts not even to an interface or a sum type.
+func (c *checker) mustConvert(want, got Type, some bool) (w, g Type) {
+	to, _ := unwrap(c.option(want))
+	from, _ := unwrap(c.option(got))
+	ws, ok := to.(*Tuple)
+	gs, several := from.(*Tuple)
+	if !ok || !several || len(ws.Elems) != len(gs.Elems) {
+		return nil, nil
+	}
+	for i, w := range ws.Elems {
+		g := gs.Elems[i]
+		if !known(w) || !known(g) || isParam(w) || isParam(g) || identical(w, g) {
+			continue
+		}
+		_, optional := unwrap(w)
+		_, already := unwrap(g)
+		numbers := isNumber(c.under(w)) && isNumber(c.under(g))
+		pointed := identical(deref(w), g) || identical(w, deref(g))
+		if numbers || pointed || optional && !already || some && (c.isSum(w) || c.isInterface(w)) {
+			return w, g
+		}
+		if to, from := pointerInC(c.under(w)), pointerInC(c.under(g)); to != nil && from != nil && !identical(to, from) {
+			return w, g
+		}
+	}
+	return nil, nil
+}
+
+// listsOthers reports the values that an `unsafe` block x ends with, if V does not convert one to what the function gives.
+func (c *checker) listsOthers(x syntax.Expr, want, got Type) bool {
+	to, _ := unwrap(c.option(want))
+	ws, ok := to.(*Tuple)
+	gs, several := got.(*Tuple)
+	if !ok || !several || len(ws.Elems) != len(gs.Elems) {
+		return false
+	}
+	if c.endsInOption(ws) && c.endsInOption(gs) {
+		c.errorf(x, "mismatch", "V cannot return several values from an `unsafe` block if the last one is an option: write `return` inside of the block")
+		return true
+	}
+	for i, w := range ws.Elems {
+		g := gs.Elems[i]
+		if !known(w) || !known(g) || isParam(w) || isParam(g) || identical(w, g) || g == IntLit || g == FloatLit {
+			continue
+		}
+		numbers := isNumber(c.under(w)) && isNumber(c.under(g)) && c.under(w) != c.under(g)
+		if numbers || c.isSum(w) || c.isInterface(w) || identical(w, deref(g)) {
+			c.errorf(x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(got)+"`: V does not convert `"+c.fmt(g)+"` to `"+c.fmt(w)+"` in an `unsafe` block")
+			return true
+		}
+	}
+	return false
+}
+
+// pointerInC returns the pointer that t is in C, nil if it is something else.
+func pointerInC(t Type) Type {
+	switch t {
+	case Byteptr:
+		return &Pointer{U8}
+	case Charptr:
+		return &Pointer{Char}
+	case Voidptr:
+		return t
+	}
+	if p, ok := t.(*Pointer); ok {
+		return p
+	}
+	return nil
 }
 
 func (c *checker) forIn(s *syntax.ForIn) {
@@ -1539,8 +1648,12 @@ func (c *checker) forIn(s *syntax.ForIn) {
 	// the list is one.
 	value := func(t Type, byRef bool) {
 		i := len(s.Vars) - 1
-		_, ptr := c.under(t).(*Pointer)
+		p, ptr := c.under(t).(*Pointer)
 		_, opt := c.under(t).(*Option)
+		boxed := ptr && !byRef && !s.Comptime && i >= 0 && s.Vars[i].Mut && c.isStruct(p.Elem)
+		if boxed {
+			t = p.Elem
+		}
 		if byRef && t != nil && !ptr && !opt && i >= 0 && (named || !s.Vars[i].Mut) {
 			t = &Pointer{settle(t)}
 		}
@@ -1552,7 +1665,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		if o == nil {
 			return
 		}
-		o.inner = byRef && s.Vars[i].Mut
+		o.inner, o.boxed = byRef && s.Vars[i].Mut, boxed
 		_, slice := bare(s.X).(*syntax.Index) // which is not what it is of
 		o.far = o.inner && !ptr && !opt && !slice
 		c.farther = c.farther || o.far
@@ -1574,6 +1687,10 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		}
 	}
 	t := c.gives(s.X, nil)
+	switch bare(s.X).(type) {
+	case *syntax.ArrayType, *syntax.MapType:
+		c.errorf(s.X, "for", "`"+c.text(s.X)+"` is a type: there is nothing in it to go through")
+	}
 	if isA[*syntax.Lambda](bare(s.X)) {
 		c.rule(s.X, Error, "for", "cannot iterate over a function")
 	}
@@ -2042,7 +2159,7 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 				return append(c.casting(x.X, truth), c.casting(x.Y, truth)...)
 			}
 		case syntax.KwIs, syntax.NotIs:
-			p := path(x.X)
+			p := asked(x.X)
 			if p == "" || (x.Op == syntax.KwIs) != truth {
 				return nil
 			}
@@ -2412,6 +2529,8 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			fails = false
 			c.condition(cond, "if")
+			c.enclosedCond(cond, "if")
+			c.alwaysSo(cond)
 			c.saysMut(cond, true)
 			c.narrow(unwrapped(c.casting(cond, true), cond, true), cond.End())
 			c.narrow(c.emptied(cond, true), cond.End())
@@ -2930,7 +3049,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	if r, ok := st.(*Result); ok && slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return slices.ContainsFunc(b.Conds, isEnumVal) }) {
 		c.mustUnwrap(x.Subject, r) // V does not know the type of `.x` then
 	}
-	p := path(x.Subject)
+	p, narrows := path(x.Subject), asked(x.Subject)
 	subject := c.base(st)
 	var result Type
 	typed, hasElse := false, false
@@ -2945,6 +3064,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	var taken cases
 	odd := false // what the branches are for is not compared with the subject
 	if !x.Comptime && !onType {
+		c.enclosedCond(x.Subject, "match")
 		odd = c.cannotMatch(x, st)
 		c.afterElse(x)
 	}
@@ -2960,7 +3080,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		s, instance := c.open(b), c.instance
 		s.branch, s.thin = int32(x.Pos())+1, true
 		hasElse = hasElse || b.Else
-		var casts []cast
+		var casts, each []cast
 		for _, cond := range b.Conds {
 			if v := c.pattern(cond, subject, len(b.Conds) == 1); v != nil {
 				if len(b.Conds) > 1 {
@@ -2987,6 +3107,9 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				c.takenCase(cond, subject, nil, &taken)
 				continue
 			}
+			if !x.Comptime && !onType {
+				c.readsBranch(cond, ct, st)
+			}
 			if ct == Void {
 				c.noValue(cond)
 				ct = nil
@@ -2994,8 +3117,8 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			switch v := ct.(type) {
 			case *typeValue:
 				tested = append(tested, v.T)
-				if p != "" {
-					casts = append(casts, cast{path: p, t: v.T})
+				if narrows != "" {
+					casts = append(casts, cast{path: narrows, t: v.T})
 				}
 				if v.T == nil {
 					complete = false
@@ -3028,12 +3151,13 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 				}
 				if !x.Comptime {
 					c.takenCase(cond, subject, nil, &taken)
+					c.alwaysThis(x.Subject, cond, b != x.Branches[len(x.Branches)-1])
 				}
 				if ct == nil {
 					if !isEnumVal(cond) { // it may be a type
 						complete = false
-						if p != "" {
-							casts = append(casts, cast{path: p})
+						if narrows != "" {
+							casts = append(casts, cast{path: narrows})
 						}
 					}
 				} else if _, isRange := cond.(*syntax.Range); !isRange && !odd && st != nil && (!c.comparable(st, ct) && !c.unmixable(st, ct) || ct == None && c.neverNone(st) || c.neverMatches(x.Subject, cond, st, ct)) {
@@ -3044,9 +3168,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if byName && !b.Else {
 			c.narrow([]cast{{path: p + oneVariant, t: subject}}, b.Body.Pos())
 		}
-		if len(casts) == 1 {
+		again := len(casts) > 0 && c.asksAgain(x.Subject, mentions(b.Body, x.Subject))
+		if !again && len(casts) == 1 {
 			c.narrow(casts, b.Body.Pos())
-		} else if len(casts) > 1 {
+		}
+		if len(casts) > 1 {
 			one := cast{path: p}
 			if named, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
 				o := c.w.decl(c.pkg, named)
@@ -3054,16 +3180,22 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					for _, k := range casts {
 						one.any = append(one.any, k.t)
 					}
+					each = casts
 				} else if o != nil && o.Kind == InterfaceObj {
-					one.any = []Type{st} // or an interface that all of them have
+					one.t = st
+					for _, k := range casts {
+						one.also = append(one.also, k.t)
+					}
 				}
 			}
-			c.narrow([]cast{one}, b.Body.Pos())
+			if !again {
+				c.narrow([]cast{one}, b.Body.Pos())
+			}
 		}
 		if onType && x.Comptime && len(casts) == 1 && len(b.Conds) == 1 {
 			c.instanceOf(param.T, casts[0].t)
 		}
-		outer := c.matched
+		outer, told := c.matched, c.told()
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
 			c.matched = &matched{p, values, outer}
 		}
@@ -3093,6 +3225,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		} else {
 			c.block(b.Body)
 		}
+		c.asEach(x.Subject, b, each, told, valued, want)
 		c.matched, c.instance = outer, instance
 		c.close(s)
 	}

@@ -160,6 +160,13 @@ func (c *checker) oldInteger(n *syntax.Ident, b *Basic) {
 	c.note(n, Warning, "deprecated", "`"+n.Name+"` is deprecated: use `"+now+"`")
 }
 
+// ofWidth records the use of b if it is an integer such as u24, which an editor does not know by its name. c can be nil.
+func (c *checker) ofWidth(n *syntax.Ident, b *Basic) {
+	if c != nil && b.ofWidth() {
+		c.role(n, Integer, nil)
+	}
+}
+
 // mustUse reports the statement x if it drops the result of a function that asks to use it.
 func (c *checker) mustUse(x *syntax.Call) {
 	if len(c.tparams) > 0 || c.silent() {

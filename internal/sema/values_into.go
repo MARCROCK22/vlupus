@@ -162,11 +162,11 @@ func widens(to, from Type) bool {
 		return true
 	}
 	if isFloat(to) {
-		return from != I64 && from != U64 && from != F64
+		return from != I64 && from != U64 && from != Uint && from != F64
 	}
 	a, b := rank(from), rank(to)
 	if a == 0 || b == 0 {
-		return true // V has others, of which vlupus says nothing
+		return holdsBits(to, from)
 	}
 	low, high := min(a, b), max(a, b)
 	switch {
@@ -187,6 +187,25 @@ func widens(to, from Type) bool {
 		return b == low && low >= 9
 	}
 	return b == low && low >= 10
+}
+
+// holdsBits is widens for the integers that are named by their width, like u24, and those of 128 bits.
+func holdsBits(to, from Type) bool {
+	t, ok := to.(*Basic)
+	f, ok2 := from.(*Basic)
+	if !ok || !ok2 || t.num != signed && t.num != unsigned || f.num != signed && f.num != unsigned {
+		return true
+	}
+	plus := func(b *Basic) bool { return b.num != signed && b != Rune } // V takes a rune for an i32
+	switch wide := t == I128 || t == U128; {
+	case t == Rune && (f == I128 || f == U128), t == U128 && f == I128:
+		return true
+	case wide && rank(f) != 0 && !plus(f), plus(t) && !plus(f):
+		return false // V turns an i7 into an i128, and not an i8
+	case plus(f) && !plus(t):
+		return t.bits > f.bits
+	}
+	return t.bits >= f.bits
 }
 
 // converts reports whether V takes x, of type from, which assignable says can go where one of type
@@ -278,8 +297,8 @@ func (c *checker) mayLose(x syntax.Expr, to, from Type) bool {
 			return false
 		}
 	}
-	_, constant := c.constInt(x)
-	return !constant
+	n, constant := c.constInt(x)
+	return !constant || n < 0 && t.num == unsigned && t != Rune
 }
 
 // anyInt reports whether the method called name is one of those of the lists that take any

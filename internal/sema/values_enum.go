@@ -31,9 +31,9 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 		if f.Value != nil {
 			told := c.told()
 			t = c.enumValue(d, i, own)
-			if x := c.onlyRunning(f.Value, 0); flag && x != nil && c.told() == told {
+			if x := c.onlyRunning(f.Value, 0); flag && x != nil && !c.failed(told) {
 				c.rule(f.Value, Error, "mismatch", "V has to know the bit of `"+f.Name.Name+"` while it compiles, and it does not compute `"+c.text(x)+"`")
-			} else if c.told() == told {
+			} else if !c.failed(told) {
 				c.powers(d, f.Value)
 			}
 		}
@@ -289,7 +289,7 @@ func (c *checker) enumValue(d *syntax.EnumDecl, i int, own Type) Type {
 	if short {
 		c.mute--
 	}
-	if c.told() != told {
+	if c.failed(told) {
 		return t
 	}
 	calls := false
