@@ -661,6 +661,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		return nil
 	}
 	if looksGeneric(name) && (len(c.tparams) > 0 || c.typed == x) {
+		if len(c.tparams) > 0 {
+			c.letter(x)
+		}
 		return &typeValue{&TypeParam{name}}
 	}
 	if o := c.global(name); o != nil {

@@ -3391,10 +3391,10 @@ fn main() {
 	}
 	$if linux || windows || macos {
 		println(5)
-	} $else $if another_flag {
+	} $else $if another_flag ? {
 		println(6)
 	}
-	$if a_flag_of_mine { // V takes it with -d a_flag_of_mine
+	$if glibc {
 		println(7)
 	}
 }
@@ -3973,4 +3973,41 @@ fn second(x All) int {
 
 fn main() {
 	println(first(Vec{}, 1) + second(Vec{}))
+}
+-- methods_that_a_for_goes_through.v --
+struct App {
+	on ?int
+}
+
+pub fn (a App) start() {
+	println('start')
+}
+
+pub fn (a App) stop() {
+	println('stop')
+}
+
+const path = '/api/posts'
+
+fn main() {
+	app := App{}
+	$for method in App.methods {
+		$if method.is_pub {
+			app.$method()
+			app.$(method)()
+			app.$(method.name)()
+			println(method.params.len)
+		}
+	}
+	$for field in App.fields {
+		println(field.is_opt)
+	}
+	last := path[1..].all_after('/')
+	$if last == 'posts' {
+		println(last)
+	}
+	mut i := 1
+	mut j := 1
+	i, mut j = 2, 3
+	println('${i} ${j}')
 }

@@ -471,6 +471,17 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 			return false
 		}
 		what = "`" + c.fmt(in) + "`"
+	} else if a, ok := in.(*Option); ok && lent {
+		b, ok := has.(*Option)
+		if !ok || c.storedAlike(deref(a.Elem), deref(b.Elem)) {
+			return false
+		}
+		what = "a `" + c.fmt(in) + "`"
+	} else if _, ok := in.(*Map); ok && lent && isA[*Map](has) {
+		if c.storedAlike(in, has) {
+			return false
+		}
+		what = "`" + c.fmt(in) + "`"
 	} else {
 		return false
 	}
@@ -480,6 +491,25 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 	}
 	c.errorf(a.X, "mismatch", "`"+name+"` "+verb+" this where it is, as "+what+": it needs a variable of that type, and this is `"+c.fmt(settle(t))+"`")
 	return true
+}
+
+// storedAlike reports whether V can read a value of type b where it is, as one of type a. It says that it
+// can if something is not known.
+func (c *checker) storedAlike(a, b Type) bool {
+	a, b = c.under(a), c.under(b)
+	if !known(a) || !known(b) {
+		return true
+	}
+	if x, ok := a.(*Map); ok {
+		y, ok := b.(*Map)
+		return ok && c.storedAlike(x.Key, y.Key) && c.storedAlike(x.Val, y.Val)
+	}
+	if x, ok := a.(*Array); ok {
+		if y, ok := b.(*Array); ok {
+			return c.storedAlike(x.Elem, y.Elem)
+		}
+	}
+	return identical(a, b)
 }
 
 // pointersOf returns how many pointers there are before what t is in the end.

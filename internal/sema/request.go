@@ -233,14 +233,20 @@ func (in *Info) called(again []*Info, f func(*Unit, Diag)) {
 // not know well there.
 func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 	var at syntax.Node
+	param := false // it is in a `T{}`
 	is := func(n syntax.Node) bool { return int32(n.Pos()) == g.Span.P && int32(n.End()) == g.Span.E }
 	syntax.Walk(d.Body, func(n syntax.Node) bool {
 		if at != nil {
 			return false
 		}
 		switch n := n.(type) {
+		case *syntax.StructLit:
+			if slices.ContainsFunc(n.Fields, func(f *syntax.Arg) bool { return is(f.X) }) {
+				id, ok := n.Type.(*syntax.Ident)
+				param = ok && slices.ContainsFunc(ParamsOf(d), func(p *syntax.Ident) bool { return p.Name == id.Name })
+			}
 		case *syntax.Arg:
-			return n.Name == nil // V does not compare the values of fields
+			return true
 		case *syntax.MatchBranch:
 			return !slices.ContainsFunc(n.Conds, func(x syntax.Expr) bool { return is(x) }) // nor these
 		case *syntax.AssignStmt:
@@ -268,6 +274,8 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		return true
 	case "constraint", "required":
 		return true
+	case "count":
+		return strings.Contains(g.Msg, " field, got ") || strings.Contains(g.Msg, " fields, got ")
 	case "guard":
 		x, ok := at.(syntax.Expr)
 		return ok && plain(x) && !tested(d.Body, x)
@@ -275,6 +283,9 @@ func (c *checker) certain(d *syntax.FnDecl, g Diag) bool {
 		x, ok := at.(*syntax.Index)
 		return ok && plain(x.X) && !tested(d.Body, x.X)
 	case "mismatch", "operand":
+		if strings.HasPrefix(g.Msg, "field `") { // V compares only these
+			return param
+		}
 		switch x := at.(type) {
 		case *syntax.Binary:
 			switch x.Op {

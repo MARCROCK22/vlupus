@@ -402,8 +402,8 @@ func (c *checker) asksNow(x syntax.Expr) {
 	switch y := x.(type) {
 	case *syntax.Ident:
 		name := Plain(y.Name)
-		if o, _ := c.local(name); o == nil && c.pkg.Lookup(name) == nil && !project.IsFlag(name) && c.w.Target.Flag(name) == project.Maybe && !slices.Contains(c.tparams, name) {
-			c.rule(y, Error, "undefined", "`"+y.Name+"` is no flag that V knows: one of your own needs a `?` after it, as in `$if "+y.Name+" ?`")
+		if o, _ := c.local(name); o == nil && c.pkg.Lookup(name) == nil && !project.Knows(name) && c.w.Target.Flag(name) == project.Maybe && !slices.Contains(c.tparams, name) {
+			c.rule(y, Warning, "undefined", "V knows no flag `"+y.Name+"`, so this compiles only with `-d "+y.Name+"`: a `?` after it takes it as false without that, as in `$if "+y.Name+" ?`")
 		}
 	case *syntax.Binary:
 		if y.Op != syntax.KwIs && y.Op != syntax.NotIs {
@@ -433,8 +433,12 @@ func (c *checker) asksType(x syntax.Expr) {
 	if sel, isSel := named.(*syntax.Selector); isSel {
 		id, ok = sel.X.(*syntax.Ident)
 	}
-	if ok && !looksGeneric(id.Name) {
-		c.anew(func() { c.typ(x) })
+	if ok && !slices.Contains(c.tparams, id.Name) {
+		c.anew(func() {
+			defer func(old syntax.Expr) { c.branch = old }(c.branch)
+			c.branch = id
+			c.typ(x)
+		})
 	}
 }
 
@@ -491,6 +495,10 @@ func (c *checker) initializer(o *Object) (init syntax.Expr) {
 	return init
 }
 
+// nowMethods are the methods of strings that V can call while it compiles.
+var nowMethods = strings.Fields(`starts_with ends_with contains count all_before all_after all_before_last all_after_last
+	trim trim_left trim_right trim_space trim_string_left trim_string_right replace to_lower to_upper split split_any fields`)
+
 // isFixed reports whether V may know the value of x, with which a variable is declared, while it compiles.
 func (c *checker) isFixed(x syntax.Expr) bool {
 	switch x := bare(x).(type) {
@@ -506,7 +514,14 @@ func (c *checker) isFixed(x syntax.Expr) bool {
 		return false
 	case *syntax.Call:
 		sel, ok := x.Fn.(*syntax.Selector)
-		return ok && isA[*syntax.StringLit](sel.X)
+		return ok && slices.Contains(nowMethods, sel.Sel.Name) && c.isFixed(sel.X) && !slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool { return !c.isFixed(a.X) })
+	case *syntax.Index:
+		for _, a := range x.Args {
+			if r, ok := a.(*syntax.Range); !ok || r.Lo != nil && !c.isFixed(r.Lo) || r.Hi != nil && !c.isFixed(r.Hi) {
+				return false
+			}
+		}
+		return c.isFixed(x.X)
 	case *syntax.StructLit:
 		return false
 	case *syntax.Ident:

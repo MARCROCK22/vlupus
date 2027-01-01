@@ -912,6 +912,12 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if c.noneForName(a.X, pt, at, "argument") {
 		return
 	}
+	if _, face := c.iface(pt); face != nil && c.plain() && !a.Mut { // V takes it only where it is kept
+		if _, isFn := c.under(at).(*Fn); isFn {
+			c.errorf(a.X, "mismatch", "`"+name+"` expects `"+c.fmt(pt)+"`, not `"+c.fmt(at)+"`: a function implements no interface")
+			return
+		}
+	}
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
 		return
 	}

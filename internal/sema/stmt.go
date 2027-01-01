@@ -553,7 +553,11 @@ func single(x syntax.Expr, t Type) bool {
 	if _, wrapped := unwrap(t); wrapped || !known(t) || t == Void {
 		return false
 	}
-	var blocks []*syntax.Block
+	return !slices.ContainsFunc(blocksOf(x), func(b *syntax.Block) bool { return len(b.Stmts) > 1 })
+}
+
+// blocksOf returns the blocks that can end with the value of x.
+func blocksOf(x syntax.Expr) (blocks []*syntax.Block) {
 	switch x := x.(type) {
 	case *syntax.If:
 		for _, b := range x.Branches {
@@ -568,7 +572,7 @@ func single(x syntax.Expr, t Type) bool {
 	case *syntax.Unsafe:
 		blocks = append(blocks, x.Body)
 	}
-	return !slices.ContainsFunc(blocks, func(b *syntax.Block) bool { return len(b.Stmts) > 1 })
+	return blocks
 }
 
 func (c *checker) define(s *syntax.DefineStmt) {
@@ -1090,7 +1094,7 @@ func (c *checker) halfDeclared(s *syntax.AssignStmt) {
 }
 
 func (c *checker) assignStmt(s *syntax.AssignStmt) {
-	if s.Op != syntax.Define && slices.ContainsFunc(s.Lhs, func(l syntax.Expr) bool { return isA[*syntax.MutExpr](l) }) {
+	if s.Op != syntax.Define && len(s.Lhs) > 0 && isA[*syntax.MutExpr](s.Lhs[0]) { // V says nothing of a further one
 		c.halfDeclared(s)
 		return
 	}
@@ -2634,6 +2638,9 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	}
 	tup, _ := inner.(*Tuple)
 	c.counted(g, inner, wrapped)
+	if wrapped && isVoid(inner) && slices.ContainsFunc(g.Vars, func(v *syntax.Binding) bool { return v.Name.Name != "_" }) {
+		c.rule(g.Vars[0], Error, "guard", "`"+c.fmt(t)+"` has no value to keep: write `if _ := ...` to know only whether it failed")
+	}
 	for i, v := range g.Vars {
 		vt := inner
 		if len(g.Vars) > 1 {

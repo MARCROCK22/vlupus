@@ -31,6 +31,8 @@ type headed struct {
 func (c *checker) letter(id *syntax.Ident) {
 	h := &c.heading
 	switch {
+	case h.what == "" && len(c.tparams) > 0 && c.fn != nil: // V sees it only in some places
+		c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameter with that name")
 	case h.what == "" || h.told || h.lax:
 	case h.what == "function" || h.own:
 		c.rule(id, Error, "type-parameter", "`"+id.Name+"` is not a type parameter of this "+h.what)
@@ -603,12 +605,39 @@ func (c *checker) sameCall(a, b *Fn) bool {
 // failing says why a type t does not implement the interface n, declared by o. It says nothing if it
 // does, or if something is not known.
 func (c *checker) failing(t Type, n *Named, o *Object) string {
-	if t = deref(t); !known(t) || t == Nil || !known(n) {
+	given := t
+	if t = deref(t); !known(t) || !known(n) {
 		return ""
 	}
 	p := &proof{env: c.env, bound: map[string]Type{}, open: []comparison{{o, t}}}
 	_, from := p.iface(t)
-	for _, want := range p.demands(n, o) {
+	demands := p.demands(n, o)
+	if len(demands) > 0 && !c.unit.File.Translated {
+		first := "field `" + demands[0].Name + "`"
+		if demands[0].Method {
+			first = "method `" + demands[0].Name + "`"
+		}
+		switch u := t.(type) {
+		case *Basic:
+			switch {
+			case u == Char, u == Charptr:
+				if demands[0].Name != "hex" {
+					return "it has no " + first
+				}
+			case u == Nil && given != t, u == Voidptr && (given != t || c.lending):
+			case u == Nil:
+				return "only a reference, as `&" + c.fmt(n) + "`, can be `nil`"
+			case u == Voidptr:
+				return "nobody knows what it points to"
+			}
+		case *Array, *Map, *Fixed, *Chan: // not even what V declares for them
+			return "for an interface, it has no " + first
+		}
+	}
+	if t == Nil {
+		return ""
+	}
+	for _, want := range demands {
 		got, ok := p.gives(t, want.Name, want.Method, map[*Object]bool{})
 		if !ok {
 			if f, _ := want.Type.(*Fn); from == nil && want.Name == "str" && f != nil && len(f.Params) == 0 && f.Ret == String && p.printable(t) {

@@ -11,7 +11,11 @@ import (
 
 // litRules reports a literal x whose type, t, is not complete.
 func (c *checker) litRules(x *syntax.StructLit, t Type) {
-	if len(c.tparams) > 0 || !c.ruled() { // V leaves generic code for its calls
+	if !c.ruled() {
+		return
+	}
+	if len(c.tparams) > 0 { // V leaves generic code for its calls
+		c.genericLit(x, t)
 		return
 	}
 	switch typ := x.Type.(type) {
@@ -41,6 +45,23 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 		case has != len(typ.Args):
 			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
 		}
+	}
+}
+
+// genericLit reports the types that a literal of a generic function gives to a struct, when they are
+// not as many as it has.
+func (c *checker) genericLit(x *syntax.StructLit, t Type) {
+	typ, ok := x.Type.(*syntax.Index)
+	n, isNamed := t.(*Named)
+	if !ok || !isNamed {
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 || len(o.TypeParams()) == 0 {
+		return
+	}
+	if has := len(o.TypeParams()); has != len(typ.Args) {
+		c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
 	}
 }
 
@@ -238,10 +259,19 @@ func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type
 
 // paramsOf reports the type parameters that x gives to the generic function o where there are none.
 func (c *checker) paramsOf(x *syntax.Index, o *Object) {
-	if o.Kind != FnObj || len(c.tparams) > 0 || len(x.Args) != len(o.TypeParams()) {
+	if len(x.Args) != len(o.TypeParams()) && o.Kind == FnObj {
 		return
 	}
 	for _, a := range x.Args {
+		if n, ok := c.typeWritten(a).(*Named); ok && len(c.tparams) == 0 && len(n.Args) == 0 && !isA[*syntax.Index](a) && c.ruled() {
+			if of := c.w.decl(c.pkg, n); of != nil && of.Kind != InterfaceObj && !of.Unsure && len(of.TypeParams()) > 0 {
+				c.needsArgs(a, of)
+				continue
+			}
+		}
+		if len(c.tparams) > 0 || o.Kind != FnObj {
+			continue
+		}
 		if id, ok := a.(*syntax.Ident); ok && looksGeneric(id.Name) && c.ruled() {
 			if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
 				c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameters")

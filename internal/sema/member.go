@@ -81,6 +81,14 @@ func (e *env) memberDepth(t Type, name string, call bool, depth int) (Member, fo
 				f = absent
 			}
 		}
+		if f == absent && t.Pkg == e.w.Builtin.Key {
+			switch t.Name + "." + name { // what only the compiler knows
+			case "FunctionData.is_pub", "FieldData.is_opt":
+				return Member{Name: name, Type: Bool}, present
+			case "FunctionData.params":
+				return e.namedMember(t, "args", call, depth)
+			}
+		}
 		return m, f
 	case *Basic:
 		if t == String && !call {

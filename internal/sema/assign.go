@@ -1035,7 +1035,7 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 	if c.silent() {
 		return
 	}
-	free := c.unsafe > 0 || c.fn != nil && c.fn.unsafe
+	free, field := c.unsafe > 0 || c.fn != nil && c.fn.unsafe, false
 	for len(c.locked) == 0 || !slices.Contains(c.locked, path(x)) {
 		switch t := x.(type) {
 		case *syntax.Paren:
@@ -1051,10 +1051,17 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 				c.constantOf(t, action)
 				return
 			}
-			x = t.X
+			x, field = t.X, true
 		case *syntax.Ident:
 			if o, _ := c.local(Plain(t.Name)); o == nil || !free {
 				c.immutable(t, action)
+			}
+			return
+		case *syntax.If, *syntax.Match: // what its branches give
+			for _, b := range blocksOf(x) {
+				if s, ok := last(b).(*syntax.ExprStmt); ok && !field { // V does not look at those of a field
+					c.mutable(s.X, action)
+				}
 			}
 			return
 		default:
