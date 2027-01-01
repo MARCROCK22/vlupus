@@ -242,7 +242,7 @@ func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type
 		}
 		old := c.info.typeOf(x.Args[at].X)
 		switch {
-		case old != IntLit && old != FloatLit:
+		case old != IntLit && old != FloatLit || !isA[*syntax.Lit](x.Args[at].X): // the types of the others are of no use
 		case c.notNumber(got):
 			c.rule(x.Args[at], Error, "mismatch", "`"+p.Name+"` of `"+name+"` cannot be both a number and a `"+c.fmt(got)+"`")
 			return

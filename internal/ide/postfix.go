@@ -375,6 +375,11 @@ func (p *pen) match(d *draft, x string, o *sema.Object) bool {
 		d.stop("")
 		d.add("}\n")
 	}
+	if o.HasAttr("non_exhaustive") && o.Pkg != p.in.Pkg && !o.HasAttr("flag") { // it may have more in the future
+		d.add("\telse {")
+		d.stop("")
+		d.add("}\n")
+	}
 	d.add("}")
 	return true
 }
@@ -448,7 +453,7 @@ func (c *completer) handlers(in surroundings, t sema.Type, bare bool) (all []han
 			all = append(all, handler{"or { ", value, " }"})
 		}
 	}
-	if d, _ := in.fn.(*syntax.FnDecl); leaves && in.ret == nil && (d == nil || d.Name.Name != "main") {
+	if d, _ := in.fn.(*syntax.FnDecl); leaves && in.ret == nil && (d == nil || d.Name.Name != "main" && !sema.NeverReturns(d, c.src)) {
 		all = append(all, handler{before: "or { return }"})
 	}
 	return append(all, fail("panic"))

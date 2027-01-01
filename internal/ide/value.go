@@ -190,7 +190,7 @@ func (p *pen) typ(t sema.Type) string {
 // [2]fn () int{ V reads a function, and it does not take [2]struct{}.
 func (p *pen) opened(t sema.Type) string {
 	if list, ok := t.(*sema.Fixed); ok {
-		if _, ok := list.Elem.(*sema.Fn); ok || sema.NameOf(list.Elem) == "struct" {
+		if sema.NameOf(list.Elem) == "struct" || p.in.World.Valueless(p.in.Pkg, list.Elem) { // it needs an `init:`
 			return ""
 		}
 	}
@@ -304,8 +304,9 @@ func literalName(m sema.Member) string {
 	return m.Name
 }
 
-// returned writes an empty value for each thing that a function gives, nil if one of them has none.
-func (p *pen) returned(ret sema.Type) (out []string) {
+// returned writes an empty value for each thing that a function gives, nil if one of them has none. unsafe tells that the
+// function is `@[unsafe]`.
+func (p *pen) returned(ret sema.Type, unsafe bool) (out []string) {
 	values, write := []sema.Type{ret}, func(t sema.Type) string { return p.zero(t, 0) }
 	if t, ok := ret.(*sema.Tuple); ok { // V does not tell them which type they have
 		values, write = t.Elems, p.typed
@@ -313,7 +314,7 @@ func (p *pen) returned(ret sema.Type) (out []string) {
 	for _, t := range values {
 		value := write(t)
 		_, named := p.in.World.Under(p.in.Pkg, t).(*sema.Named)
-		if value == "" || value == null && named { // V does not return nil as an interface
+		if value == "" || value == null && (named || !unsafe && !p.in.Unit.ReturnsNull(p.in.World, p.in.Pkg, t)) { // V does not return nil as an interface
 			return nil
 		}
 		out = append(out, value)

@@ -164,7 +164,7 @@ func (p *pen) missing(m sema.Member, local variable, infers, heap bool) string {
 		if !constant(f.Default) {
 			return ""
 		}
-		if reference { // V takes a 0 for it only where it is declared
+		if nothing, ok := f.Default.(*syntax.Lit); reference || ok && nothing.Kind == syntax.KwNil { // V takes a 0 or a nil only where it is declared
 			return null
 		}
 		return m.Obj.Unit.File.Src[f.Default.Pos():f.Default.End()]

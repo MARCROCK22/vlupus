@@ -49,6 +49,7 @@ const (
 	OwnField       // of the compiler
 	OwnMethod      // of the compiler
 	Flag           // such as linux in `$if linux`
+	Integer        // such as u24, a type that has its name from how many bits it has
 )
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
@@ -76,6 +77,7 @@ type cast struct {
 	path string
 	t    Type
 	any  []Type // the types it can be, when they are several
+	also []Type // those that a value of the interface t can have here, each of which has what t lacks
 	// late tells that the cast comes from a statement before, as in
 	// `if v !is T { return }`, not from the branch that the code is in.
 	late   bool
@@ -83,6 +85,7 @@ type cast struct {
 	opened bool  // an option that is not none
 	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
 	empty  bool  // an option that is none, until something is assigned to it
+	each   bool  // it is one of those that it can be: see asEach
 	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
 	from   int32 // where it begins to hold
 }
@@ -193,8 +196,9 @@ type checker struct {
 	info      *part // nil when only the type of an expression is wanted
 	scope     *Scope
 	fn        *fnInfo
-	mute      int // above zero, problems are not reported
-	onlyNames int // above zero, only the names that are not there are reported
+	mute      int  // above zero, problems are not reported
+	single    bool // a branch for several types is being read again with one of them: see asEach
+	onlyNames int  // above zero, only the names that are not there are reported
 	each      *each
 	// loose is where V goes on although something is missing or left over, and doubt tells
 	// that one of them touches what is being checked, so that nothing about it is certain.
@@ -264,6 +268,7 @@ type checker struct {
 	field     oneField          // the field for which the body of a `$for` is being read
 	anyC      bool              // a name of C may be one that nobody declares
 	nameless  *syntax.Selector  // the last of them where nothing did
+	passing   syntax.Expr       // the last operation that was given to a function
 	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
@@ -967,6 +972,9 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 		for _, f := range d.Fields { // V says nothing of those that are repeated
 			if f.Name != nil {
 				c.lower(f.Name, "field")
+				if n := f.Name.Name; c.unit.File.Generated && (n == "_typ" || n == "_object" || n == "_object_is_boxed") {
+					c.rule(f.Name, Error, "name", "every value of an interface has a `"+n+"` in C already: give the field another name")
+				}
 			}
 		}
 		for _, m := range d.Methods {
@@ -1380,6 +1388,15 @@ func path(x syntax.Expr) string {
 		}
 	}
 	return ""
+}
+
+// asked spells x, which something asks for its type, "" if that tells nothing about it later: V does not learn it
+// from `*p is T`.
+func asked(x syntax.Expr) string {
+	if u, ok := bare(x).(*syntax.Unary); ok && u.Op == syntax.Star {
+		return ""
+	}
+	return path(x)
 }
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {
@@ -1798,6 +1815,7 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 			c.mute++
 			c.expr(x, nil)
 			c.mute--
+			c.notOption(x, x)
 			return nil
 		case syntax.KwShared:
 			if id, ok := x.X.(*syntax.Ident); ok {
@@ -1816,9 +1834,11 @@ func (c *checker) exprValued(x syntax.Expr, want Type) Type {
 	t := c.expr(x, want)
 	if t == nil && c.casts > 0 { // one of several types: it is what it was
 		if k, ok := c.findCast(path(x)); ok && k.t == nil {
-			if whole := c.whole(x); want == nil || c.assignable(want, whole) {
-				return whole
+			whole := c.whole(x)
+			if want != nil && !c.assignable(want, whole) && !slices.ContainsFunc(k.any, func(t Type) bool { return known(t) && !c.assignable(want, t) }) {
+				return nil // V looks at each of the types that it can have
 			}
+			return whole
 		}
 	}
 	return t
