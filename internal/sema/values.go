@@ -342,6 +342,11 @@ func (c *checker) isConstant(x syntax.Expr) bool {
 	return constant
 }
 
+func isWrittenZero(x syntax.Expr) bool {
+	w, ok := writtenIn(x)
+	return ok && w.n == 0 && !w.huge
+}
+
 // compare reports a comparison between types that do not have it.
 func (c *checker) compare(x *syntax.Binary, lt, rt Type) {
 	if lt == rt && isNumber(lt) || lt == nil || rt == nil || c.unit.File.Translated {
@@ -352,6 +357,9 @@ func (c *checker) compare(x *syntax.Binary, lt, rt Type) {
 		return
 	}
 	equal := x.Op == syntax.Eq || x.Op == syntax.Ne
+	if equal && c.unsafe > 0 && (a == aStruct && c.isReference(x.X) && isWrittenZero(x.Y) || b == aStruct && c.isReference(x.Y) && isWrittenZero(x.X)) {
+		return // whether the pointer that a `mut` parameter is has nothing
+	}
 	switch {
 	case a == aNumber && b == aNumber:
 		c.compareNumbers(x, lt, rt, equal)
@@ -516,6 +524,36 @@ func isWrittenList(x syntax.Expr) bool {
 	return false
 }
 
+// retired warns of a type that has another name now. Two modules of V still need isize.
+func (c *checker) retired(id *syntax.Ident, b *Basic) {
+	now, src := "uint", c.unit.File.Src
+	if id.P > 0 && src[id.P-1] == '&' && int(id.E) < len(src) && src[id.E] == '(' { // V says nothing of `&usize(p)`
+		return
+	}
+	if b == Isize {
+		if now = "int"; c.unit.Module == "strconv" {
+			return
+		}
+	}
+	c.rule(id, Warning, "deprecated", "`"+id.Name+"` is an old name: use `"+now+"`")
+}
+
+// comparesAlone reports whether V reads the list on the right of x without a thought for the one
+// on the left, of type t: both are written there, and that one has numbers or texts.
+func (c *checker) comparesAlone(x *syntax.Binary, t Type) bool {
+	list, ok := t.(*Array)
+	if !ok || !isWrittenList(x.X) || !isWrittenList(x.Y) {
+		return false
+	}
+	if y, ok := bare(x.Y).(*syntax.ArrayLit); ok && len(y.Elems) > 0 {
+		if _, missing := y.Elems[0].(*syntax.BadExpr); missing {
+			return false
+		}
+	}
+	_, basic := c.under(list.Elem).(*Basic)
+	return basic
+}
+
 // lookFor reports x, of type t, which cannot be in the list y or be a key of the map y, whose
 // type is in.
 func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
@@ -593,6 +631,33 @@ func (c *checker) otherStruct(x *syntax.Binary, lt, rt Type) bool {
 	}
 	c.reject(x, "mismatch", "`"+x.Op.String()+"` of `"+c.fmt(of)+"` needs another `"+c.fmt(of)+"`, not `"+c.fmt(settle(other))+"`")
 	return true
+}
+
+// withNone reports an operation with none, which only options can be compared with.
+func (c *checker) withNone(x *syntax.Binary, lt, rt Type) {
+	other, t := bare(x.X), lt
+	if lt == None {
+		other, t = bare(x.Y), rt
+	}
+	if x.Op != syntax.Eq && x.Op != syntax.Ne || t == None {
+		c.reject(x, "operand", "`"+x.Op.String()+"` cannot be applied to `none`: an option is only compared with it by `==` and `!=`")
+		return
+	}
+	switch other := other.(type) {
+	case *syntax.Selector, *syntax.Index: // V does not look at these
+		return
+	case *syntax.Ident:
+		if other.Name == "err" || c.wasOption(other) {
+			return
+		}
+	}
+	switch t.(type) {
+	case *Option, *Result, *typeValue, *moduleRef, nil:
+		return
+	}
+	if known(t) && !isOption(c.under(t)) {
+		c.reject(x, "mismatch", "`"+c.fmt(settle(t))+"` is not an option, so it is never `none`")
+	}
 }
 
 // negates reports a sign or a `~` before what does not have one.
@@ -696,6 +761,7 @@ const (
 	toOperate // as in `a += 300`
 	toList
 	toPass // to a function, or to a field
+	toShift
 	toReturn
 )
 
@@ -709,11 +775,15 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 	if !ok {
 		return
 	}
-	if w.minus && w.n > 0 && b.num == unsigned && b != Rune && b != Char && (as == toAssign || as == toOperate || as == toPass) {
+	if w.minus && w.n > 0 && b.num == unsigned && b != Rune && b != Char && as != toConvert && as != toList && as != toReturn {
 		c.reject(x, "overflow", "a `"+c.fmt(t)+"` cannot be negative")
 		return
 	}
-	if w.huge && as != toConvert || b.bits > 64 || (as == toAssign || as == toReturn) && b.num == signed || as == toPass || b == Rune || b == Char || b == Usize || b == Isize {
+	if as == toPass {
+		c.passedOver(x, t, w)
+		return
+	}
+	if w.huge && as != toConvert || b.bits > 64 || (as == toAssign || as == toReturn) && b.num == signed || as == toShift || b == Rune || b == Char || b == Usize || b == Isize {
 		return
 	}
 	low, high := uint64(0), uint64(1)<<(b.bits-1)<<1-1
@@ -733,6 +803,28 @@ func (c *checker) inRange(x syntax.Expr, t Type, as use) {
 	c.reject(x, "overflow", "`"+c.source(x)+"` does not fit in `"+c.fmt(t)+"`, which goes "+reach(b.bits, b.num == signed))
 }
 
+// passedOver warns of the number x, whose digits are in w, if it is given to a parameter or a field
+// of type t and is not in its range. V does not look at those of an alias.
+func (c *checker) passedOver(x syntax.Expr, t Type, w written) {
+	b, ok := t.(*Basic)
+	if !ok || b == Char || w.huge || b.bits > 64 {
+		return
+	}
+	bits, sign := b.bits, b.num == signed || b == Rune
+	if b == Usize || b == Isize {
+		bits = 64
+	}
+	high := uint64(1)<<(bits-1)<<1 - 1
+	if sign {
+		high >>= 1
+	}
+	if w.minus && w.n > high+1 || !w.minus && w.n > high {
+		if !c.unlimitedBody() {
+			c.rule(x, Warning, "range", "`"+c.source(x)+"` is not in the range of `"+c.fmt(t)+"`, which goes "+reach(bits, sign))
+		}
+	}
+}
+
 // fitsIn reports the number x that is assigned, as assign says it, if it does not fit in t.
 func (c *checker) fitsIn(x syntax.Expr, t Type, what string) {
 	switch {
@@ -740,8 +832,6 @@ func (c *checker) fitsIn(x syntax.Expr, t Type, what string) {
 		c.inRange(x, t, toAssign)
 	case what == "element":
 		c.inRange(x, t, toList)
-	case strings.HasPrefix(what, "field "):
-		c.inRange(x, t, toPass)
 	}
 }
 
@@ -806,7 +896,7 @@ func (c *checker) changes(s *syntax.AssignStmt, l, r syntax.Expr, lt, rt Type) {
 	if rt == IntLit && a == aNumber {
 		as := toOperate
 		if op == syntax.Shl || op == syntax.Shr || op == syntax.UShr {
-			as = toPass
+			as = toShift
 		}
 		c.inRange(r, lt, as)
 	}
@@ -886,7 +976,9 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 			c.reject(x, "cast", "a number can only be cast to `"+c.fmt(to)+"` inside `unsafe {}`")
 			return
 		}
-		bad = a == aString
+		if bad = a == aString; a == aNumber {
+			c.isNumberOf(x, to)
+		}
 	case aFn:
 		bad = a == aString || a == aFn && c.unsafe == 0 && c.differ(x, x, to, from)
 	case aStruct:

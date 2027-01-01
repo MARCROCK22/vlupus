@@ -1968,3 +1968,178 @@ fn from(s string, n int, o ?int, e Zed) ! {
 fn main() {
 	println(Places.a)
 }
+-- warned.v --
+module main
+
+const limit = 7
+
+enum Gear {
+	low    = 1
+	high   = 1 + 1
+	behind = -2
+}
+
+@[flag]
+enum Doors {
+	front
+	back
+}
+
+enum FromC {
+	a = C.FIRST
+	b
+}
+
+enum Built {
+	a = $comptime(square(3))
+	b
+}
+
+type GearAlias = Gear
+type Tiny = u8
+type Count16 = i16
+
+struct Car {
+mut:
+	wheels u8
+	signed i8 = 1
+	letter rune
+	tiny   Tiny
+	seats  []int
+	spare  ?u8
+}
+
+@[params]
+struct Extras {
+	wheels u8
+	price  i16
+}
+
+fn C.honk(times u8, pitch ?int)
+
+fn square(n int) int {
+	return n * n
+}
+
+fn drive(speed u8) {}
+
+fn slide(n i8, m i16, o Tiny, p ?u8) {}
+
+fn spread(all ...u8) {}
+
+fn letters(a rune, b usize, c isize) {} // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int`
+
+fn park(e Extras) {}
+
+fn (c Car) turn(by i8) {}
+
+fn ranges(c Car, n Count16) {
+	drive(255)
+	drive(256) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	drive((0x1ff)) // WARNING `(0x1ff)` is not in the range of `u8`, which goes from 0 to 255
+	drive(-1) // ERROR a `u8` cannot be negative
+	drive(200 + 100)
+	drive(limit)
+	slide(127, 32767, 300, 300)
+	slide(128, -32768, 1, 1) // WARNING `128` is not in the range of `i8`, which goes from -128 to 127
+	slide(-128, -32769, 1, 1) // WARNING `-32769` is not in the range of `i16`, which goes from -32768 to 32767
+	slide(-129, 40000, 1, 1) // WARNING `-129` is not in the range of `i8`, which goes from -128 to 127 // WARNING `40000` is not in the range of `i16`, which goes from -32768 to 32767
+	spread(1, 2)
+	spread(256) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	letters(0x7fffffff, 1, 1)
+	letters(0x80000000, 1, 1) // WARNING `0x80000000` is not in the range of `rune`, which goes from -2147483648 to 2147483647
+	letters(`a`, 18446744073709551615, 9223372036854775807)
+	c.turn(200) // WARNING `200` is not in the range of `i8`, which goes from -128 to 127
+	C.honk(256, 1) // WARNING `256` is not in the range of `u8`, which goes from 0 to 255
+	spawn drive(300) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+	println(Car{
+		wheels: 300 // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+		signed: -129 // WARNING `-129` is not in the range of `i8`, which goes from -128 to 127
+	})
+	println(Car{
+		letter: 4294967296 // WARNING `4294967296` is not in the range of `rune`, which goes from -2147483648 to 2147483647
+		tiny:   300
+		spare:  300
+	})
+	println(Car{300, 128, `a`, 1, [], none}) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255 // WARNING `128` is not in the range of `i8`, which goes from -128 to 127
+	park(wheels: 300, price: 40000)
+	park(wheels: -1)
+	park(wheels: n)
+	park(Extras{ wheels: 300 }) // WARNING `300` is not in the range of `u8`, which goes from 0 to 255
+	park(wheels: 'a') // ERROR field `wheels`: expected `u8`, not `string`
+}
+
+fn gears(n int) {
+	unsafe {
+		println(Gear(1))
+		println(Gear(2))
+		println(Gear(3)) // WARNING `3` is not the number of any value of `Gear`
+		println(Gear(-2))
+		println(Gear(-1)) // WARNING `-1` is not the number of any value of `Gear`
+		println(Gear(limit)) // WARNING `7` is not the number of any value of `Gear`
+		println(Gear(u8(7))) // WARNING `7` is not the number of any value of `Gear`
+		println(Gear(n))
+		println(GearAlias(7)) // WARNING `7` is not the number of any value of `GearAlias`
+		println(Doors(0))
+		println(Doors(3))
+		println(Doors(4)) // WARNING `4` has bits that no value of `Doors` has
+		println(Doors(-1)) // WARNING `-1` has bits that no value of `Doors` has
+		println(FromC(7))
+		println(Built(9))
+		println(Built(12))
+	}
+	println(Gear(7)) // ERROR a number can only be cast to `Gear` inside `unsafe {}`
+}
+
+fn gears_of[T](x T) Gear {
+	drive(300)
+	return unsafe { Gear(7) }
+}
+
+fn sizes_old(a usize, b []isize, c &usize) usize { // WARNING `usize` is an old name: use `uint` // WARNING `isize` is an old name: use `int` // WARNING `usize` is an old name: use `uint` // WARNING `usize` is an old name: use `uint`
+	d := usize(1) // WARNING `usize` is an old name: use `uint`
+	e := unsafe { &usize(c) }
+	f := map[string]usize{} // WARNING `usize` is an old name: use `uint`
+	println('${b}${e}${f}')
+	return a + d
+}
+
+fn lent_or(maybe ?int, c Car) {
+	if maybe == none {
+	}
+	if none != maybe {
+	}
+	if c.wheels == none {
+	}
+	n := 1
+	if n == none { // ERROR `int` is not an option, so it is never `none`
+	}
+	if square(1) == none { // ERROR `int` is not an option, so it is never `none`
+	}
+	if 'a' == none { // ERROR `string` is not an option, so it is never `none`
+	}
+}
+
+fn same(mut c Car, d Car, mut l []int) bool {
+	if [1, 2] == [3, 4] {
+	}
+	if [1, 2] == [u8(3)] {
+	}
+	if ['a'] == [1] { // ERROR cannot compare `[]string` with `[]int`
+	}
+	if [1.5] != ['a'] { // ERROR cannot compare `[]f64` with `[]string`
+	}
+	if unsafe { d == 0 } { // ERROR cannot compare `Car` with `int`
+	}
+	if unsafe { c == 1 } { // ERROR cannot compare `Car` with `int`
+	}
+	if unsafe { l == 0 } { // ERROR cannot compare `[]int` with `int`
+	}
+	if c == 0 { // ERROR cannot compare `Car` with `int`
+	}
+	return unsafe { c == 0 || 0 != c }
+}
+
+fn main() {
+	println(Gear.low)
+}

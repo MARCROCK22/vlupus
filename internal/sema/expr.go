@@ -480,6 +480,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		own = c.lookupQuiet(name) != nil
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
+		if (b == Usize || b == Isize) && x == c.callee { // V says nothing of `usize.max`
+			c.retired(x, b)
+		}
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -2092,7 +2095,11 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				given[name] = true
 			}
 			named = true
-			if got, field := c.fieldValue(f, n, infer); infer != nil && field != nil && field.Owner == o {
+			got, field := c.fieldValue(f, n, infer, false)
+			if got == IntLit && field != nil { // V does not look at the options of a call
+				c.inRange(f.X, subst(field.Type, args), toPass)
+			}
+			if infer != nil && field != nil && field.Owner == o {
 				unify(field.Type, got, infer.from)
 			}
 		case i < len(in.fields) && len(in.embeds) == 0:
@@ -2103,7 +2110,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 				if infer != nil {
 					unify(field.Type, got, infer.from)
 				}
-				c.assign(f.X, ft, got, "field `"+field.Name+"`")
+				if c.assign(f.X, ft, got, "field `"+field.Name+"`"); got == IntLit {
+					c.inRange(f.X, ft, toPass)
+				}
 			}
 			placed++
 		default:
@@ -2162,8 +2171,9 @@ func (c *checker) wantedValue(x syntax.Expr, t Type, field *Object, infer *infer
 }
 
 // fieldValue checks `name: value` against a struct, whose arguments may be still to be known. It
-// returns the type of the value, and the field.
-func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *Object) {
+// returns the type of the value, and the field. V lets the options of a call be an alias of other
+// numbers, which a literal cannot have.
+func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, option bool) (Type, *Object) {
 	m, found := c.written(n, f.Name.Name, false)
 	if found == present && !m.Method {
 		c.useMember(f.Name, &m)
@@ -2171,7 +2181,9 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred) (Type, *O
 			c.checkField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
-		c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		if _, alias := got.(*Named); !option || !alias || !isNumber(c.under(got)) || !isNumber(c.under(m.Type)) || !c.assignable(m.Type, got) {
+			c.assign(f.X, m.Type, got, "field `"+m.Name+"`")
+		}
 		return got, m.Obj
 	}
 	c.value(f.X, nil)
@@ -2865,7 +2877,7 @@ func (c *checker) operandBool(x syntax.Expr, op syntax.Kind, asked bool) {
 
 func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 	w := lt
-	if _, ok := lt.(*Array); ok && isWrittenList(x.X) && isWrittenList(x.Y) {
+	if (x.Op == syntax.Eq || x.Op == syntax.Ne) && c.comparesAlone(x, lt) {
 		w = nil
 	}
 	if lt == nil || lt == IntLit || lt == FloatLit {
@@ -2888,6 +2900,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		rt, _ = unwrap(rt)
 	}
 	if lt == None || rt == None {
+		c.withNone(x, lt, rt)
 		return Bool
 	}
 	l, left := lt.(*Result)

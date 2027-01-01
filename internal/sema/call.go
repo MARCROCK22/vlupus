@@ -491,7 +491,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 			}
 			if n := optionsAt(pos); n != nil && a.Name != nil {
 				fills = n
-				got, field := c.fieldValue(a, hint(n, false).(*Named), nil)
+				got, field := c.fieldValue(a, hint(n, false).(*Named), nil, true)
 				if o := c.w.decl(c.pkg, n); field != nil && field.Owner == o && len(generic) > 0 {
 					unify(subst(field.Type, typeArgs(o.TypeParams(), n.Args)), got, infer)
 				}
@@ -562,6 +562,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				c.mustUnwrap(a.X, r)
 			} else if foreign && !variadic && obj != nil && obj.Lang == "C" && c.misfits(pt, at) && c.decides(obj) {
 				c.misfit(a.X, pt, at, name, p, pos)
+			} else if foreign && !variadic && at == IntLit && obj != nil && obj.Lang == "C" && c.decides(obj) {
+				c.inRange(a.X, pt, toPass)
 			}
 			continue
 		}

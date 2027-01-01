@@ -451,7 +451,7 @@ type (
 		Attrs []*Attr
 		Name  *Ident
 		Value Expr
-		Comma int32 // where the one after it is, 0 if there is none
+		Comma int32 // where the one after it is, -1 if there is none
 	}
 	EnumDecl struct {
 		stmtNode

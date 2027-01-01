@@ -539,6 +539,9 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
+		if (b == Usize || b == Isize) && e.c != nil {
+			e.c.retired(id, b)
+		}
 		return b
 	}
 	switch name {
