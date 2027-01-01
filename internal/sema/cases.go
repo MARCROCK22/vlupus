@@ -360,3 +360,107 @@ func (c *checker) neverMatches(subject, cond syntax.Expr, t, of Type) bool {
 	}
 	return !c.assignable(t, of) && !c.assignable(of, t)
 }
+
+// typesLast are the types of the language that V also takes for one at the end of `Enum.int`, where a branch begins.
+var typesLast = strings.Fields("int string u8 i8 u16 i16 u32 i32 u64 i64 f32 f64 isize uint")
+
+// readsBranch reports cond, what a branch of a `match` is for, if V reads it in another way than where any value can be.
+// t is its type, and st that of what is matched.
+func (c *checker) readsBranch(cond syntax.Expr, t, st Type) {
+	if _, isType := t.(*typeValue); isType || c.silent() || c.given != nil || c.raw != nil {
+		return
+	}
+	c.idleEnd(cond, ": V takes this for a statement here, so give what it gives a name first")
+	around := func(name string) {
+		c.rule(cond, Error, "mismatch", "V takes `"+name+"` for all that this branch is for: put parentheses around it")
+	}
+	var above syntax.Expr
+	for x := cond; ; {
+		next := x
+		switch y := x.(type) {
+		case *syntax.Binary:
+			next = y.X
+		case *syntax.Range:
+			next = y.Lo
+		case *syntax.Index:
+			if list, ok := y.X.(*syntax.ArrayLit); ok && !list.Fixed {
+				c.rule(cond, Error, "mismatch", "V takes what is between `[` and `]` for a type here: put parentheses around all of this")
+				return
+			}
+			next = y.X
+		case *syntax.Call:
+			next = y.Fn
+		case *syntax.OrExpr:
+			next = y.X
+		case *syntax.AsExpr:
+			next = y.X
+		case *syntax.Postfix:
+			next = y.X
+		case *syntax.Selector:
+			id, ok := y.X.(*syntax.Ident)
+			if !ok {
+				next = y.X
+				break
+			}
+			name := id.Name + "." + y.Sel.Name
+			switch _, im := c.env.module(id.Name); {
+			case c.variable(id) != nil:
+			case id.Name == "C":
+				if cond != x && capitalized(y.Sel.Name) {
+					around(name)
+				}
+			case im == nil:
+				if n, _ := c.under(t).(*Named); cond == x && n != nil && !has(st, isParam) && slices.Contains(typesLast, y.Sel.Name) && isEnum(c.w.decl(c.pkg, n)) {
+					c.rule(cond, Error, "mismatch", "V takes `"+name+"` for the type `"+y.Sel.Name+"` here: write `."+y.Sel.Name+"`")
+				}
+			case !capitalized(y.Sel.Name):
+			case above == cond && isA[*syntax.Selector](cond):
+				if last := cond.(*syntax.Selector).Sel.Name; known(t) && !has(st, isParam) {
+					c.rule(cond, Error, "mismatch", "V takes `"+name+"."+last+"` for a type here: write `."+last+"`")
+				}
+			case isA[*syntax.Selector](above):
+				around(c.text(above))
+			}
+			return
+		default:
+			return
+		}
+		above, x = x, next
+	}
+}
+
+// idleEnd reports the value that x, an `if` or a `match` that V takes for a statement, ends in if it does nothing.
+func (c *checker) idleEnd(x syntax.Expr, why string) bool {
+	last := func(b *syntax.Block) bool {
+		if b == nil || len(b.Stmts) == 0 {
+			return false
+		}
+		s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+		if !ok {
+			return false
+		}
+		switch y := bare(s.X).(type) {
+		case *syntax.If, *syntax.Match, *syntax.Unsafe:
+			return c.idleEnd(y, why)
+		default:
+			if isIdle(y) {
+				c.rule(s.X, Error, "no-effect", "the value of this is not used"+why)
+				return true
+			}
+		}
+		return false
+	}
+	switch x := bare(x).(type) {
+	case *syntax.If:
+		return !x.Comptime && slices.ContainsFunc(x.Branches, func(b *syntax.IfBranch) bool { return last(b.Body) })
+	case *syntax.Match:
+		return !x.Comptime && slices.ContainsFunc(x.Branches, func(b *syntax.MatchBranch) bool { return last(b.Body) })
+	case *syntax.Unsafe:
+		if n := len(x.Body.Stmts); n > 0 && !x.Comptime {
+			if s, ok := x.Body.Stmts[n-1].(*syntax.ExprStmt); ok && !acts(s) {
+				return c.idleEnd(s.X, why)
+			}
+		}
+	}
+	return false
+}

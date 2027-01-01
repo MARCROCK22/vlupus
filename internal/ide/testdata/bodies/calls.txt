@@ -198,5 +198,5 @@ y f64 }
 4:1 a pointer can only be moved in an `unsafe` block	mut h := Ho{}⏎mut c := Cb{}⏎mut p := &h.pi⏎p++
 3:21 `++` needs a number, not `Bb`	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.lb { b++ }
 -	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.l { b++ }
--	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.lp { b++ }
+3:21 `++` needs a number, not `Bb`	mut h := Ho{}⏎mut c := Cb{}⏎for mut b in h.lp { b++ }
 3:17 `b` is immutable: declare it with `mut` to change it	mut h := Ho{}⏎mut c := Cb{}⏎for b in h.lp { b++ }

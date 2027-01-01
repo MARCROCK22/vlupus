@@ -1,0 +1,76 @@
+name: Table
+
+# Asks V and vlupus about small programs, those of the files tables/*.txt of the branch, and runs the ones that V
+# takes. It also writes again what is expected of the snippets of internal/ide, to see what a change does to them.
+on:
+  push:
+    branches: ["table/**"]
+
+permissions:
+  contents: read
+  actions: read # V is an artifact of another run
+
+concurrency:
+  group: table-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  v:
+    uses: ./.github/workflows/v.yml
+
+  ask:
+    needs: v
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    name: ask ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.v.outputs.name }}
+          run-id: ${{ needs.v.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}
+      - run: |
+          tar -xf "$RUNNER_TEMP/v.tar.zst" -C "$RUNNER_TEMP"
+          go build -o "$RUNNER_TEMP/vcheck" ./cmd/vcheck
+          python3 bench/scripts/ask.py ${{ matrix.shard }}/12 tables/*.txt "$RUNNER_TEMP/said.jsonl"
+        env:
+          VROOT: ${{ runner.temp }}/v
+          VCHECK: ${{ runner.temp }}/vcheck
+      - uses: actions/upload-artifact@v7
+        with:
+          name: said-${{ matrix.shard }}
+          path: ${{ runner.temp }}/said.jsonl
+          retention-days: 3
+
+  expected:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: ./.github/actions/v
+      - run: go test -run 'Snippets|Bodies' ./internal/ide
+        env:
+          WRITE: ${{ runner.temp }}/expected
+        continue-on-error: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: expected
+          path: ${{ runner.temp }}/expected
+          retention-days: 3

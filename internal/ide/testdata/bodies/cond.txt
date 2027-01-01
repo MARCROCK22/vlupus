@@ -386,7 +386,7 @@ y f64 }
 2:10 the value of `Bb` is not used	mut h := Ho{}⏎unsafe { Bb }
 2:10 `Bb` is a type, not a value	mut h := Ho{}⏎select { Bb { } }
 2:9 `Bb` is a type, not a value	mut h := Ho{}⏎y, z := Bb⏎println(y)⏎println(z)
-2:9 `Bb` has no static function `str`	mut h := Ho{}⏎y := Bb.str()⏎println(y)
+2:9 `str` is a method of the values of `Bb`, not of the type: write it after one of them	mut h := Ho{}⏎y := Bb.str()⏎println(y)
 2:1 the value of `int` is not used	mut h := Ho{}⏎int
 2:10 `int` is a type, not a value	mut h := Ho{}⏎mut y := int⏎y = int
 2:6 `int` is a type, not a value	mut h := Ho{}⏎lock int { }
@@ -396,7 +396,7 @@ y f64 }
 2:7 `int` is a type, not a value	mut h := Ho{}⏎fi(...int)
 2:15 `int` is a type, not a value	mut h := Ho{}⏎y := unsafe { int }⏎println(y)
 2:9 `int` is a type, not a value	mut h := Ho{}⏎y, z := int⏎println(y)⏎println(z)
-2:13 `int.str` expects 1 argument, got 0	mut h := Ho{}⏎y := int.str()⏎println(y)
+2:10 `str` is a method of the values of `int`: call it on one of them	mut h := Ho{}⏎y := int.str()⏎println(y)
 2:4 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎if fn () {} { }
 2:5 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎for fn () {} { }
 2:8 this is a function, not what it returns: call it, as in `f()`	mut h := Ho{}⏎assert fn () {}

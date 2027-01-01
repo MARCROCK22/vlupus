@@ -34,7 +34,7 @@ fn f4(x voidptr) {}
 1:8 `x15` returns an option, which has no error: return `none`, or declare it with `!int`	@?int@return IError(Er{})
 -	@!int@return Er{}
 2:5 assignment: expected `?int`, not `IError`	mut o := ?int(1)⏎o = error('a')⏎println(o)
--	o := ?int(error('a'))⏎println(o)
+1:11 `IError` cannot be cast to `?int`	o := ?int(error('a'))⏎println(o)
 1:16 this array holds `?int`, not `IError`	o := [?int(1), error('a')]⏎println(o)
 1:26 value: expected `?int`, not `IError`	o := {'a': ?int(1), 'b': error('a')}⏎println(o)
 2:6 cannot append `IError` to `[]?int`	mut o := []?int{}⏎o << error('a')⏎println(o)

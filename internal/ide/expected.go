@@ -33,6 +33,7 @@ type hope struct {
 	fresh     bool      // it has to be made there: a variable needs a clone, or its value is not known
 	kept      bool      // it stays in a field
 	listed    bool      // it is an element of a list
+	given     bool      // a function that is not `@[unsafe]` returns it
 	untold    bool      // V does not know there which enum .value is of
 	compared  bool      // with ==
 	asked     bool      // it is a condition
@@ -162,6 +163,7 @@ func (h *hope) around(in *sema.Info, path []syntax.Node, off int) {
 				return
 			}
 			h.short = len(n.Results) == 1
+			h.given = !surroundingsOf(path[:i]).unsafe(src)
 		case *syntax.Field, *syntax.ConstSpec, *syntax.GlobalSpec:
 			h.short = true
 		case *syntax.MatchBranch: // which value a constant has is not known here, and V wants each one once
@@ -691,7 +693,7 @@ func (c *completer) write(t sema.Type) {
 		if _, ok := w.Under(pkg, u.Elem).(*sema.Named); ok && !(alias && h.exact) {
 			c.literal(u.Elem, "&", toWrite)
 		}
-		if h.short || h.compared {
+		if h.compared || h.short && (!h.given || c.in.Unit.ReturnsNull(w, pkg, t)) {
 			c.form(KindKeyword, null, "nil", c.fmt(t), toWrite, func(_ *pen, d *draft) bool { d.add(null); return true })
 		}
 	case *sema.Array:
@@ -895,7 +897,7 @@ func (p *pen) function(d *draft, f *sema.Fn) bool {
 		d.add(" }")
 		return true
 	}
-	values := p.returned(ret)
+	values := p.returned(ret, false)
 	if values == nil {
 		if fails {
 			d.add("{ return error('")

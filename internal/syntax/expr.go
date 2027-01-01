@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -716,6 +717,14 @@ func (p *parser) anyUnary() Expr {
 	}
 	switch k := p.k(); k {
 	case Name:
+		if p.peek(1).Kind == LParen && p.peek(3).Kind == RParen && p.text(p.tok()) == "bitsof" {
+			if bits := IntegerBits(p.text(p.peek(2))); bits > 0 { // a number, for V
+				p.next()
+				p.next()
+				p.next()
+				return &Lit{exprNode{Span{int32(start), p.next().End}}, Number, strconv.Itoa(bits)}
+			}
+		}
 		return p.nameExpr()
 	case Number, Rune, KwTrue, KwFalse, KwNone, KwNil:
 		t := p.next()
@@ -953,6 +962,18 @@ func (p *parser) anonStructValue(first int) bool {
 // operand parses what a prefix operator applies to: `-a.b()` is `-(a.b())`.
 func (p *parser) operand() Expr {
 	return p.exprFrom(p.unary(), precPower+1, false)
+}
+
+// IntegerBits returns how many bits an integer with the given name has, if the name tells, as that of u24 does.
+func IntegerBits(name string) int {
+	if len(name) < 2 || len(name) > 6 || name[0] != 'i' && name[0] != 'u' || name[1] < '1' || name[1] > '9' {
+		return 0
+	}
+	bits, err := strconv.Atoi(name[1:])
+	if err != nil || bits > 65535 {
+		return 0
+	}
+	return bits
 }
 
 // beforeString looks at the name at the cursor if a string comes next.
@@ -1232,9 +1253,14 @@ func (p *parser) mapLit() Expr {
 				p.got(Comma)
 				return
 			}
-			key := p.expr(precLowest)
+			var key Expr
+			if p.inSql || p.mentions("dynamic") && p.mentions("sql") {
+				key = p.sqlFilter()
+			} else {
+				key = p.expr(precLowest)
+			}
 			var val Expr
-			_, isCond := key.(*Binary)
+			_, isCond := unparen(key).(*Binary)
 			_, isIf := key.(*If)
 			if (isCond || isIf) && (p.nl() || p.k() == RBrace || (p.k() == Comma || isIf && p.k() == KwIf) && p.mentions("sql")) {
 				val = &BadExpr{exprNode: exprNode{Span{p.prevEnd(), p.prevEnd()}}} // the conditions of a dynamic `where` have none

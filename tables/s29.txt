@@ -1,0 +1,283 @@
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l { x++ }⏎assert l[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]!⏎for mut x in l { x++ }⏎assert l[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': 1}⏎for _, mut x in l { x++ }⏎assert l['k'] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎mut l := &b⏎for mut x in l { x++ }⏎assert b[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in l { x++ }⏎assert b['k'] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in *l { x++ }⏎assert b['k'] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { x++ }⏎assert *l[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { unsafe { *x++ } }⏎assert *l[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := {'k': &a}⏎for _, mut x in l { x++ }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x++ }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?int(1)]⏎for mut x in l { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[1]]⏎for mut r in l { for mut x in r { x++ } }⏎assert l[0][0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b.clone() { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b[..1] { x++ }⏎assert b[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [1]⏎for mut x in b { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for x in b { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for i, mut x in b { x++⏎_ = i }⏎assert b[0] == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan int{cap: 1}⏎for mut x in l { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l { x = 5 }⏎assert l[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]!⏎for mut x in l { x = 5 }⏎assert l[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': 1}⏎for _, mut x in l { x = 5 }⏎assert l['k'] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎mut l := &b⏎for mut x in l { x = 5 }⏎assert b[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in l { x = 5 }⏎assert b['k'] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in *l { x = 5 }⏎assert b['k'] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { x = 5 }⏎assert *l[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { unsafe { *x = 5 } }⏎assert *l[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := {'k': &a}⏎for _, mut x in l { x = 5 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x = 5 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?int(1)]⏎for mut x in l { x = 5 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[1]]⏎for mut r in l { for mut x in r { x = 5 } }⏎assert l[0][0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b.clone() { x = 5 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b[..1] { x = 5 }⏎assert b[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [1]⏎for mut x in b { x = 5 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for x in b { x = 5 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for i, mut x in b { x = 5⏎_ = i }⏎assert b[0] == 5⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan int{cap: 1}⏎for mut x in l { x = 5 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l { x += 2 }⏎assert l[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]!⏎for mut x in l { x += 2 }⏎assert l[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': 1}⏎for _, mut x in l { x += 2 }⏎assert l['k'] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎mut l := &b⏎for mut x in l { x += 2 }⏎assert b[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in l { x += 2 }⏎assert b['k'] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 1}⏎mut l := &b⏎for _, mut x in *l { x += 2 }⏎assert b['k'] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { x += 2 }⏎assert *l[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := [&a]⏎for mut x in l { unsafe { *x += 2 } }⏎assert *l[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut l := {'k': &a}⏎for _, mut x in l { x += 2 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 1⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x += 2 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?int(1)]⏎for mut x in l { x += 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[1]]⏎for mut r in l { for mut x in r { x += 2 } }⏎assert l[0][0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b.clone() { x += 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for mut x in b[..1] { x += 2 }⏎assert b[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [1]⏎for mut x in b { x += 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for x in b { x += 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [1]⏎for i, mut x in b { x += 2⏎_ = i }⏎assert b[0] == 3⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan int{cap: 1}⏎for mut x in l { x += 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := ['a']⏎for mut x in l { x += 'b' }⏎assert l[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := ['a']!⏎for mut x in l { x += 'b' }⏎assert l[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': 'a'}⏎for _, mut x in l { x += 'b' }⏎assert l['k'] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := ['a']⏎mut l := &b⏎for mut x in l { x += 'b' }⏎assert b[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 'a'}⏎mut l := &b⏎for _, mut x in l { x += 'b' }⏎assert b['k'] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': 'a'}⏎mut l := &b⏎for _, mut x in *l { x += 'b' }⏎assert b['k'] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 'a'⏎mut l := [&a]⏎for mut x in l { x += 'b' }⏎assert *l[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 'a'⏎mut l := [&a]⏎for mut x in l { unsafe { *x += 'b' } }⏎assert *l[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 'a'⏎mut l := {'k': &a}⏎for _, mut x in l { x += 'b' }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := 'a'⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x += 'b' }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?string('a')]⏎for mut x in l { x += 'b' }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [['a']]⏎for mut r in l { for mut x in r { x += 'b' } }⏎assert l[0][0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := ['a']⏎for mut x in b.clone() { x += 'b' }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := ['a']⏎for mut x in b[..1] { x += 'b' }⏎assert b[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := ['a']⏎for mut x in b { x += 'b' }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := ['a']⏎for x in b { x += 'b' }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := ['a']⏎for i, mut x in b { x += 'b'⏎_ = i }⏎assert b[0] == 'ab'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan string{cap: 1}⏎for mut x in l { x += 'b' }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [Ss{1}]⏎for mut x in l { x.n++ }⏎assert l[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [Ss{1}]!⏎for mut x in l { x.n++ }⏎assert l[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': Ss{1}}⏎for _, mut x in l { x.n++ }⏎assert l['k'].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎mut l := &b⏎for mut x in l { x.n++ }⏎assert b[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': Ss{1}}⏎mut l := &b⏎for _, mut x in l { x.n++ }⏎assert b['k'].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': Ss{1}}⏎mut l := &b⏎for _, mut x in *l { x.n++ }⏎assert b['k'].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := [&a]⏎for mut x in l { x.n++ }⏎assert *l[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := [&a]⏎for mut x in l { unsafe { *x.n++ } }⏎assert *l[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := {'k': &a}⏎for _, mut x in l { x.n++ }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x.n++ }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?Ss(Ss{1})]⏎for mut x in l { x.n++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[Ss{1}]]⏎for mut r in l { for mut x in r { x.n++ } }⏎assert l[0][0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for mut x in b.clone() { x.n++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for mut x in b[..1] { x.n++ }⏎assert b[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [Ss{1}]⏎for mut x in b { x.n++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for x in b { x.n++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for i, mut x in b { x.n++⏎_ = i }⏎assert b[0].n == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan Ss{cap: 1}⏎for mut x in l { x.n++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [Ss{1}]⏎for mut x in l { x = Ss{4} }⏎assert l[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [Ss{1}]!⏎for mut x in l { x = Ss{4} }⏎assert l[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': Ss{1}}⏎for _, mut x in l { x = Ss{4} }⏎assert l['k'].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎mut l := &b⏎for mut x in l { x = Ss{4} }⏎assert b[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': Ss{1}}⏎mut l := &b⏎for _, mut x in l { x = Ss{4} }⏎assert b['k'].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': Ss{1}}⏎mut l := &b⏎for _, mut x in *l { x = Ss{4} }⏎assert b['k'].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := [&a]⏎for mut x in l { x = Ss{4} }⏎assert *l[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := [&a]⏎for mut x in l { unsafe { *x = Ss{4} } }⏎assert *l[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut l := {'k': &a}⏎for _, mut x in l { x = Ss{4} }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := Ss{1}⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x = Ss{4} }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?Ss(Ss{1})]⏎for mut x in l { x = Ss{4} }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[Ss{1}]]⏎for mut r in l { for mut x in r { x = Ss{4} } }⏎assert l[0][0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for mut x in b.clone() { x = Ss{4} }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for mut x in b[..1] { x = Ss{4} }⏎assert b[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [Ss{1}]⏎for mut x in b { x = Ss{4} }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for x in b { x = Ss{4} }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [Ss{1}]⏎for i, mut x in b { x = Ss{4}⏎_ = i }⏎assert b[0].n == 4⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan Ss{cap: 1}⏎for mut x in l { x = Ss{4} }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[1]]⏎for mut x in l { x << 2 }⏎assert l[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[1]]!⏎for mut x in l { x << 2 }⏎assert l[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := {'k': [1]}⏎for _, mut x in l { x << 2 }⏎assert l['k'].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [[1]]⏎mut l := &b⏎for mut x in l { x << 2 }⏎assert b[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': [1]}⏎mut l := &b⏎for _, mut x in l { x << 2 }⏎assert b['k'].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := {'k': [1]}⏎mut l := &b⏎for _, mut x in *l { x << 2 }⏎assert b['k'].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := [1]⏎mut l := [&a]⏎for mut x in l { x << 2 }⏎assert *l[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := [1]⏎mut l := [&a]⏎for mut x in l { unsafe { *x << 2 } }⏎assert *l[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := [1]⏎mut l := {'k': &a}⏎for _, mut x in l { x << 2 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎a := [1]⏎mut b := [&a]⏎mut l := &b⏎for mut x in l { x << 2 }⏎assert a == a⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [?[]int([1])]⏎for mut x in l { x << 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [[[1]]]⏎for mut r in l { for mut x in r { x << 2 } }⏎assert l[0][0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [[1]]⏎for mut x in b.clone() { x << 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [[1]]⏎for mut x in b[..1] { x << 2 }⏎assert b[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎b := [[1]]⏎for mut x in b { x << 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [[1]]⏎for x in b { x << 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut b := [[1]]⏎for i, mut x in b { x << 2⏎_ = i }⏎assert b[0].len == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := chan []int{cap: 1}⏎for mut x in l { x << 2 }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut x in 0 .. 3 { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut c in 'ab' { c++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut s := 'ab'⏎for mut c in s { c = `a` }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut x in [1, 2] { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut x in [1, 2]! { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut i, x in [1] { i++⏎_ = x }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut m := {'a': 1}⏎for mut k, v in m { k = 'b'⏎_ = v }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l { l << x }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l { x }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l {}⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut _ in l {}⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x l { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in mut l { x++ }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for mut x in l⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x, in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for , x in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for i, x, y in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for (i, x) in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for i x in l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x of l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in l. { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in l[ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in l[0 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in 0 .. { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in .. 3 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in 0 .. 3 .. 4 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in 0 ... 3 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎mut l := [1]⏎for x in 0..l { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for x in 3 .. 0 { println(x) }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for x in 0 .. 3; { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for x in 0 .. 3 if x > 1 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for x in 0 .. 3 do { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i < 3 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i < 3; { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for ; ; { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i < 3; i { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i++; i < 3 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i = 0; i < 3; i++ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for mut i := 0; i < 3; i++ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0, j := 1; i < 3; i++ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i, j := 0, 1; i < 3; i++ { _ = j }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i < 3; i++, i++ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i := 0; i < 3; i++; { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for (i := 0; i < 3; i++) { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for int i = 0; i < 3; i++ { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for true { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for 1 { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for a := true { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for x := 1 { break }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for i < 3 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for { break⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for else { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎for in [1] { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if linux { 1 } $else { 2 }⏎assert x == 1⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if linux { } $else { 2 }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if windows { 2 } $else { }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if windows { } $else { 2 }⏎assert x == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if linux { println('a') } $else { 2 }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if windows { println('a') } $else { 2 }⏎assert x == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if linux { 1 }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $if windows { 1 }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { 'linux' { 1 } $else { 2 } }⏎assert x == 1⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { 'linux' { } $else { 2 } }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { 'windows' { } $else { 2 } }⏎assert x == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { 'linux' { 1 } }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { 'windows' { 1 } }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { }⏎_ = x⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎x := $match @OS { $else { 2 } }⏎assert x == 2⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { 'linux' { } 'linux' { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { 'linux' { } $else { } $else { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { $else { } 'linux' { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { 'linux' { } else { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { 'linux' { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { linux { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS { 1 { } $else { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match { 'linux' { } }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$match @OS 'linux' { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux { } else { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux { } $else $if { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux { } $else $if windows { } $else⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux { } $elif windows { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux { } $else { } $else { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$else { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux && { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if ! { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux ? { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux? { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if foo ? && { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if (linux { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux) { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux || { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux | macos { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux & x64 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux, macos { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if linux == true { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if 'linux' { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if 1 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if true { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if false { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if @OS == 'linux' { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if @OS { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss.fields { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss.fields⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for in Ss.fields { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x Ss.fields { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss. { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss.nope { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in Ss.methods { _ = x }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x, y in Ss.fields { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for mut x in Ss.fields { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in [1, 2] { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in 0 .. 2 { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in En.values { _ = x }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for x in En.variants { }⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_error()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_error('a'⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_error(1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_warn('a')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_warn()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_warn⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$compile_error⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$env()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$env('HOME')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$env('NOPE')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$env⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$d('a', 1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d('a', 1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d('a')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d(1, 1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d('a', 1, 2)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d('a', )⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $d⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $embed_file()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $embed_file('nope')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $embed_file⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $embed_file(1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $tmpl('nope')⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $tmpl()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $res()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $nope()⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎_ := $⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$(1)⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$Ss⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$for⏎}
+@@struct Ss { mut: n int }⏎enum En { aa bb }⏎fn lp(mut l []&int) { for mut x in l { x++ } }⏎fn main() {⏎$if⏎}
