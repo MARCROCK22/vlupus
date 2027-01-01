@@ -206,7 +206,7 @@ interface Speaker { speak() string }
 struct D {}
 fn f(s Speaker) {}
 fn main() {
-	f(D{}) // ERROR `f` expects `Speaker` for `s`, not `D`
+	f(D{}) // ERROR `f` expects `Speaker` for `s`, not `D`: it has no method `speak`
 }
 -- nonbool_if.v --
 fn main() {
@@ -452,7 +452,7 @@ struct Dd {}
 fn (d Dd) speak() string { return '' }
 fn f(s Sp) {}
 fn main() {
-	f(Dd{}) // ERROR `f` expects `Sp` for `s`, not `Dd`
+	f(Dd{}) // ERROR `f` expects `Sp` for `s`, not `Dd`: its method `speak` should be `fn () int`
 }
 -- in_wrong.v --
 fn main() {
@@ -1955,7 +1955,7 @@ struct B {}
 
 fn main() {
 	println(Named(A{}).name())
-	println(Named(B{}).name()) // ERROR `B` does not implement `Named`
+	println(Named(B{}).name()) // ERROR `B` does not implement `Named`: it has no method `name`
 }
 -- return_voidptr.v --
 struct S {

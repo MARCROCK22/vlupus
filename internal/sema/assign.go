@@ -37,7 +37,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 	}
-	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`")
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(settle(from))+"`"+c.whyNot(to, from))
 }
 
 // lets reports whether V does not mind the error that r may be where a value of type to is
@@ -558,8 +558,8 @@ func (c *checker) implements(n *Named, o *Object, t Type) bool {
 	if c.info == nil {
 		return c.missingMember(n, o, t, map[*Object]bool{}) == ""
 	}
-	before := len(c.info.ties)
-	ok := c.missingMember(n, o, t, map[*Object]bool{}) == ""
+	before, asked := len(c.info.ties), len(c.comparing) == 1 && c.ruled() && len(c.tparams) == 0
+	ok := c.missingMember(n, o, t, map[*Object]bool{}) == "" && !(asked && c.failing(t, n, o) != "")
 	if !ok {
 		c.info.ties = c.info.ties[:before]
 	}

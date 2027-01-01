@@ -603,7 +603,7 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			if f, _ := want.Type.(*Fn); from == nil && want.Name == "str" && f != nil && len(f.Params) == 0 && f.Ret == String && p.printable(t) {
 				continue
 			}
-			if _, f := c.find(t, want.Name, want.Method); f == unsure {
+			if _, f := c.find(t, want.Name, want.Method); f == unsure || f == present && !want.Method && isContainer(c.under(t)) {
 				continue
 			}
 			if want.Method {
@@ -620,11 +620,40 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			if !p.signature(w, g) {
 				return "its method `" + want.Name + "` should be `" + c.fmt(w) + "`"
 			}
+			if got.Mut && !want.Mut && from == nil && !c.lent {
+				return "its method `" + want.Name + "` needs a `mut` receiver: declare it after `mut:` in the interface"
+			}
+			if d, ok := got.Obj.Node.(*syntax.FnDecl); ok && len(d.Attrs) > 0 && hasAttr(d.Attrs, got.Obj.Unit.File.Src, "unsafe") && from == nil {
+				if d, ok := want.Obj.Node.(*syntax.FnDecl); ok && !hasAttr(d.Attrs, want.Obj.Unit.File.Src, "unsafe") {
+					return "its method `" + want.Name + "` is `@[unsafe]`, and that of the interface is not"
+				}
+			}
 		} else if want.Mut && !got.Mut && from == nil {
 			return "its field `" + want.Name + "` has to be `mut`"
 		} else if w, g := p.settled(want.Type, got.Type); !p.interchangeable(w, g) {
 			return "its field `" + want.Name + "` should be a `" + c.fmt(want.Type) + "`"
 		}
+	}
+	return ""
+}
+
+func isContainer(t Type) bool {
+	_, isMap := t.(*Map)
+	return isMap || isList(t)
+}
+
+// whyNot is what a report of a value of type from, where one of type to is expected, adds when to is an
+// interface: what is missing.
+func (c *checker) whyNot(to, from Type) string {
+	n, o := c.iface(deref(to))
+	if o == nil {
+		return ""
+	}
+	if _, other := c.iface(deref(from)); other != nil {
+		return ""
+	}
+	if why := c.failing(from, n, o); why != "" {
+		return ": " + why
 	}
 	return ""
 }

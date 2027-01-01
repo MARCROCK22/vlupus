@@ -134,7 +134,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			at := c.gives(a.X, w)
 			if b, ok := c.under(at).(*Basic); ok && b == String && known(t.T) && isNumber(c.under(t.T)) && c.under(t.T) != Isize {
 				c.errorf(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `."+c.fmt(c.under(t.T))+"()`")
-			} else if len(x.Args) == 1 {
+			} else if len(x.Args) == 1 && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
 			}
 		}
@@ -670,7 +670,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.assign(a.X, pt, at, "argument")
 		return
 	}
-	if !c.assignableArg(pt, at) && !c.byReference(a.X, pt, at, "argument") && !(p.Mut && c.under(at) == Voidptr && !c.isSum(pt)) {
+	c.lent = p.Mut && a.Mut
+	fits := c.assignableArg(pt, at) || c.byReference(a.X, pt, at, "argument") || p.Mut && c.under(at) == Voidptr && !c.isSum(pt)
+	c.lent = false
+	if !fits {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
@@ -692,7 +695,7 @@ func (c *checker) misfit(x syntax.Expr, param, t Type, name string, p *Param, po
 	if !known(param) {
 		param = p.Type // rather `[]T` than `[]unknown`
 	}
-	c.errorf(x, "mismatch", "`"+name+"` expects `"+c.fmt(param)+"` for "+what+", not `"+c.fmt(settle(t))+"`")
+	c.errorf(x, "mismatch", "`"+name+"` expects `"+c.fmt(param)+"` for "+what+", not `"+c.fmt(settle(t))+"`"+c.whyNot(param, t))
 }
 
 // isWritten reports whether x is a number, a text or the like, that V does not take for a pointer.

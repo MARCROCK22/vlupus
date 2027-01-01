@@ -993,6 +993,7 @@ fn main() {
 	o := Two[int, string, bool]{} // ERROR `Two` has 2 type parameters, got 3 types
 	p := Al[int]{}
 	q := Bi{}
+	r := Has[int](1) // ERROR `int` does not implement `Has[int]`
 	s := map[string][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	t := [][]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	u := [3]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -1660,11 +1661,11 @@ fn main() {
 	tint(Fl.a) // ERROR `tint` expects `int` for `x`, not `Fl`
 	tu64(Ee.a) // ERROR `tu64` expects `u64` for `x`, not `Ee`
 	tim(Sm(1))
-	tii(Su(1)) // ERROR `tii` expects `Ii` for `x`, not `Su`
+	tii(Su(1)) // ERROR `tii` expects `Ii` for `x`, not `Su`: it has no field `x`
 	tsu(Ii(Item{})) // ERROR `tsu` expects `Su` for `x`, not `Ii`
 	tsu(Sm(1)) // ERROR `tsu` expects `Su` for `x`, not `Sm`
 	tem(voidptr(0))
-	tim(voidptr(0)) // ERROR `tim` expects `Im` for `x`, not `voidptr`
+	tim(voidptr(0)) // ERROR `tim` expects `Im` for `x`, not `voidptr`: it has no method `m`
 	tint(voidptr(0)) // ERROR `tint` expects `int` for `x`, not `voidptr`
 	tint(unsafe { nil }) // ERROR `tint` expects `int` for `x`, not `voidptr`
 	topt(voidptr(0))
@@ -1858,11 +1859,11 @@ fn uses_14() {
 }
 fn uses_15() {
 	x := Su2(Item{})
-	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su2`
+	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su2`: it has no field `a`
 }
 fn uses_16() {
 	x := Su(1)
-	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su`
+	fie(x) // ERROR `fie` expects `Fielded` for `a`, not `Su`: it has no field `a`
 }
 fn uses_17() {
 	x := Su2(Item{})
@@ -1870,10 +1871,11 @@ fn uses_17() {
 }
 fn uses_18() {
 	x := Su2(Item{})
+	y := Fielded(x) // ERROR `Su2` does not implement `Fielded`: it has no field `a`
 }
 fn uses_19() {
 	mut y := Fielded(Item{})
-	y = Su2(Item{}) // ERROR assignment: expected `Fielded`, not `Su2`
+	y = Su2(Item{}) // ERROR assignment: expected `Fielded`, not `Su2`: it has no field `a`
 }
 fn uses_20() {
 	mut z := voidptr(0)
@@ -2044,4 +2046,736 @@ fn main() {
 	emp(ri())
 	vv(oi()) // ERROR `vv` expects `voidptr` for `a`, not `?int`
 	vv(ri()) // ERROR `ri()` returns `!int`: handle the error with an `or {}` block, or propagate it with `!`
+}
+
+-- conversions.v --
+struct Item {
+	a int
+}
+struct Item2 {
+	b int
+}
+struct Gen[T] {
+	a T
+}
+fn (i Item) m() int {
+	return 1
+}
+type AItem = Item
+type Su = int | string
+type Sf = f64 | string
+type Sf2 = f32 | string
+type S8 = u8 | string
+type Sfn = int | fn (int) int
+type Af = fn (int) int
+type Safn = int | Af
+type Sl = []int | string
+type Slf = []f64 | string
+type Sm = map[string]f64 | string
+type Sp = &Item | string
+type Sv = Item | string
+type Sii = Ii | string
+type Any = int | string | []Any | map[string]Any
+type Sopt = ?int | string
+type Sgen[T] = T | string
+type Sg = Gen[int] | string
+type Sen = Col | string
+type Sal = AItem | string
+type Sru = rune | string
+type Sb = bool | string
+type Sin = Su | bool
+type Sfix = [2]int | string
+interface Ii {
+	a int
+}
+interface Im {
+	m() int
+}
+interface Ime {
+	Im
+	a int
+}
+interface Imee {
+	Ime
+}
+interface Empty {}
+interface Imut {
+mut:
+	a int
+}
+enum Col {
+	a
+	b
+}
+fn fi_(a int) int {
+	return a
+}
+fn fs_(a int) string {
+	return ''
+}
+fn ot() ?Item {
+	return Item{}
+}
+fn rt() !Item {
+	return Item{}
+}
+fn on() ?int {
+	return 1
+}
+
+fn p1(x Item) Imut { return Imut(x) } // ERROR `Item` does not implement `Imut`: its field `a` has to be `mut`
+fn p2(mut x Item) Item { return Item(x) }
+fn p3(mut x Item) Sv { return Sv(x) }
+fn p4(mut x Item) Ii { return Ii(x) }
+fn p5(mut x Item2) Item { return Item(x) } // ERROR `Item2` cannot be cast to the struct `Item`
+fn (x &Item) p6() Item { return Item(x) } // ERROR a pointer cannot be cast to the struct `Item`: use `*` to get what it points to
+fn (x &Item) p7() Sv { return Sv(x) }
+fn (x &Item) p8() Ii { return Ii(x) }
+fn (x &Item2) p9() Ii { return Ii(x) } // ERROR `&Item2` does not implement `Ii`: it has no field `a`
+fn (x &Item2) p10() AItem { return AItem(x) } // ERROR `&Item2` cannot be cast to the struct `AItem`
+fn (x &Item) p11() AItem { return AItem(x) } // ERROR a pointer cannot be cast to the struct `AItem`: use `*` to get what it points to
+fn uses_0() {
+	_ := Sf(1) // ERROR `int` is not a variant of `Sf`
+}
+fn uses_1() {
+	_ := Sf2(1) // ERROR `int` is not a variant of `Sf2`
+}
+fn uses_2() {
+	_ := Sf(1.5)
+}
+fn uses_3() {
+	_ := Sf2(1.5) // ERROR `f64` is not a variant of `Sf2`
+}
+fn uses_4() {
+	_ := Sf2(f64(1.5)) // ERROR `f64` is not a variant of `Sf2`
+}
+fn uses_5() {
+	_ := Sf(f32(1.5)) // ERROR `f32` is not a variant of `Sf`
+}
+fn uses_6() {
+	_ := S8(1) // ERROR `int` is not a variant of `S8`
+}
+fn uses_7() {
+	_ := S8(300) // ERROR `int` is not a variant of `S8`
+}
+fn uses_8() {
+	_ := S8(int(1)) // ERROR `int` is not a variant of `S8`
+}
+fn uses_9() {
+	_ := S8(`a`) // ERROR `rune` is not a variant of `S8`
+}
+fn uses_10() {
+	_ := Sru(`a`)
+}
+fn uses_11() {
+	_ := Sru(1) // ERROR `int` is not a variant of `Sru`
+}
+fn uses_12() {
+	_ := Su(`a`) // ERROR `rune` is not a variant of `Su`
+}
+fn uses_13() {
+	_ := Sfn(fi_)
+}
+fn uses_14() {
+	_ := Sfn(fs_) // ERROR `fn (a int) string` is not a variant of `Sfn`
+}
+fn uses_15() {
+	_ := Sfn(fn (a int) int { return 1 })
+}
+fn uses_16() {
+	_ := Sfn(fn (b int) int { return 1 })
+}
+fn uses_17() {
+	_ := Safn(fi_)
+}
+fn uses_18() {
+	_ := Safn(fs_) // ERROR `fn (a int) string` is not a variant of `Safn`
+}
+fn uses_19() {
+	_ := Safn(Af(fi_))
+}
+fn uses_20() {
+	_ := Safn(fn (b int) int { return 1 })
+}
+fn uses_21() {
+	_ := Sl([1])
+}
+fn uses_22() {
+}
+fn uses_23() {
+	_ := Sl([]int{})
+}
+fn uses_24() {
+}
+fn uses_25() {
+}
+fn uses_26() {
+	_ := Slf([1.5])
+}
+fn uses_27() {
+	x := [1]
+	_ := Slf(x) // ERROR `[]int` is not a variant of `Slf`
+}
+fn uses_28() {
+	_ := Sm({'a': 1}) // ERROR `map[string]int` is not a variant of `Sm`
+}
+fn uses_29() {
+	_ := Sm({'a': 1.5})
+}
+fn uses_30() {
+	_ := Sp(Item{}) // ERROR `Item` is not a variant of `Sp`
+}
+fn uses_31() {
+	_ := Sp(&Item{})
+}
+fn uses_32() {
+	_ := Sv(&Item{})
+}
+fn uses_33() {
+	_ := Sii(Item{}) // ERROR `Item` is not a variant of `Sii`
+}
+fn uses_34() {
+	_ := Sii(Ii(Item{}))
+}
+fn uses_35() {
+	_ := Sii(1) // ERROR `int` is not a variant of `Sii`
+}
+fn uses_36() {
+	_ := Any([1])
+}
+fn uses_37() {
+	_ := Any([Any(1)])
+}
+fn uses_38() {
+	_ := Any({'a': 1}) // ERROR `map[string]int` is not a variant of `Any`
+}
+fn uses_39() {
+	_ := Any({'a': Any(1)})
+}
+fn uses_40() {
+}
+fn uses_41() {
+	_ := Any(i64(1)) // ERROR `i64` is not a variant of `Any`
+}
+fn uses_42() {
+}
+fn uses_43() {
+	_ := Any(['a'])
+}
+fn uses_44() {
+}
+fn uses_45() {
+	_ := Any(1.5) // ERROR `f64` is not a variant of `Any`
+}
+fn uses_46() {
+	_ := Sopt(1) // ERROR `int` is not a variant of `Sopt`
+}
+fn uses_47() {
+	_ := Sopt(?int(1))
+}
+fn uses_48() {
+	_ := Sopt(on())
+}
+fn uses_49() {
+	_ := Sopt(none) // ERROR `none` is not a variant of `Sopt`
+}
+fn uses_50() {
+	_ := Sgen[int](1)
+}
+fn uses_51() {
+	_ := Sgen[int](1.5) // ERROR `f64` is not a variant of `Sgen[int]`
+}
+fn uses_52() {
+	_ := Sgen[f64](1) // ERROR `int` is not a variant of `Sgen[f64]`
+}
+fn uses_53() {
+	_ := Sg(Gen[int]{})
+}
+fn uses_54() {
+	_ := Sg(Gen[string]{}) // ERROR `Gen[string]` is not a variant of `Sg`
+}
+fn uses_55() {
+	_ := Sen(Col.a)
+}
+fn uses_56() {
+	_ := Sen(1) // ERROR `int` is not a variant of `Sen`
+}
+fn uses_57() {
+	_ := Sal(Item{}) // ERROR `Item` is not a variant of `Sal`
+}
+fn uses_58() {
+	_ := Sal(AItem(Item{}))
+}
+fn uses_59() {
+	_ := Sv(AItem(Item{}))
+}
+fn uses_60() {
+	_ := Sb(true)
+}
+fn uses_61() {
+	_ := Sb(1) // ERROR `int` is not a variant of `Sb`
+}
+fn uses_62() {
+	_ := Sin(1)
+}
+fn uses_63() {
+	_ := Sin(Su(1))
+}
+fn uses_64() {
+	_ := Sin('a')
+}
+fn uses_65() {
+	_ := Su(Sin(true)) // ERROR `Sin` is not a variant of `Su`
+}
+fn uses_66() {
+	_ := Sfix([1, 2]!)
+}
+fn uses_67() {
+}
+fn uses_68() {
+}
+fn uses_69() {
+	x := Su(1)
+	if x is int {
+		_ := Su(x)
+	}
+}
+fn uses_70() {
+	x := Su(1)
+	if x is int {
+		_ := S8(x) // ERROR `int` is not a variant of `S8`
+	}
+}
+fn uses_71() {
+	x := Sv(Item{})
+	if x is Item {
+		_ := Sv(x)
+		_ := Item(x)
+		_ := Ii(x)
+		_ := Im(x)
+	}
+}
+fn uses_72() {
+	x := Sv(Item{})
+	if x is Item {
+		_ := Item2(x) // ERROR `Item` cannot be cast to the struct `Item2`
+	}
+}
+fn uses_73() {
+	x := Ii(Item{})
+	if x is Item {
+		_ := Sv(x)
+		_ := Ii(x)
+		_ := Im(x)
+	}
+}
+fn uses_74() {
+	x := Ii(Item{})
+	if x is Item {
+	}
+}
+fn uses_75() {
+	x := Ii(Item{})
+	_ := Im(x) // ERROR `Ii` is another interface, which does not embed `Im`
+}
+fn uses_76() {
+	x := Ime(Item{})
+	_ := Im(x)
+}
+fn uses_77() {
+	x := Imee(Item{})
+	_ := Im(x)
+}
+fn uses_78() {
+	x := Im(Item{})
+	_ := Ime(x) // ERROR `Im` is another interface, which does not embed `Ime`
+}
+fn uses_79() {
+	x := Ime(Item{})
+	_ := Empty(x) // ERROR `Ime` is another interface, which does not embed `Empty`
+}
+fn uses_80() {
+	x := Ime(Item{})
+	_ := Ii(x) // ERROR `Ime` is another interface, which does not embed `Ii`
+}
+fn uses_81() {
+	_ := Item(ot()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_82() {
+	_ := Item(ot() or { Item{} })
+}
+fn uses_83() {
+	_ := Item(ot()?) // ERROR `uses_83` must return `?` to propagate an option
+}
+fn uses_84() {
+	_ := Ii(ot()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_85() {
+	_ := Ii(rt()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_86() {
+	_ := Empty(ot()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_87() {
+	_ := Item(rt()) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_88() {
+	_ := Sv(ot()) // ERROR `?Item` is not a variant of `Sv`
+}
+fn uses_89() {
+	x := ot()
+	_ := Item(x) // ERROR an option or a result cannot be cast: unwrap it first, for example with `or {}`
+}
+fn uses_90() {
+	_ := unsafe { Item(5) } // ERROR `int` cannot be cast to the struct `Item`
+}
+fn uses_91() {
+	_ := unsafe { Item(Item2{}) } // ERROR `Item2` cannot be cast to the struct `Item`
+}
+fn uses_92() {
+	_ := unsafe { Af(fs_) }
+}
+fn uses_93() {
+	unsafe {
+		_ := Af(fs_)
+	}
+}
+fn uses_94() {
+	_ := Af(|x| x) // ERROR `fn (int) int` cannot be cast to `fn (int) int` outside `unsafe`
+}
+fn uses_95() {
+	_ := Af(|x| 'a') // ERROR `fn (int) string` cannot be cast to `fn (int) int` outside `unsafe`
+}
+fn uses_96() {
+	_ := Af(fn () int { return 1 }) // ERROR `fn () int` cannot be cast to `fn (int) int` outside `unsafe`
+}
+fn uses_97() {
+	_ := Af(voidptr(0))
+}
+fn uses_98() {
+	_ := Af(fn (a i64) int { return 1 }) // ERROR `fn (a i64) int` cannot be cast to `fn (int) int` outside `unsafe`
+}
+fn uses_99() {
+	x := Item{}
+	_ := Imut(x) // ERROR `Item` does not implement `Imut`: its field `a` has to be `mut`
+}
+fn uses_100() {
+	mut x := Item{}
+	_ := Imut(x) // ERROR `Item` does not implement `Imut`: its field `a` has to be `mut`
+}
+fn uses_101() {
+	_ := int(Su(1)) // ERROR the sum type `Su` cannot be cast to `int`: use `as int`
+}
+fn uses_102() {
+	_ := u8(Su(1)) // ERROR the sum type `Su` cannot be cast to `u8`: use `as u8`
+}
+fn uses_103() {
+	_ := f64(Su(1)) // ERROR the sum type `Su` cannot be cast to `f64`: use `as f64`
+}
+fn uses_104() {
+	_ := rune(Su(1))
+}
+fn uses_105() {
+	_ := u64(Su(1)) // ERROR the sum type `Su` cannot be cast to `u64`: use `as u64`
+}
+fn uses_106() {
+	_ := isize(Su(1))
+}
+fn uses_107() {
+	_ := usize(Su(1))
+}
+fn uses_108() {
+	_ := voidptr(Su(1))
+}
+fn uses_109() {
+	x := Su(1)
+	if x is int {
+		_ := int(x)
+		_ := u8(x)
+	}
+}
+fn uses_110() {
+	_ := int(fi_) // ERROR a function cannot be cast to `int`
+}
+fn uses_111() {
+	_ := u64(fi_) // ERROR a function cannot be cast to `u64`
+}
+fn uses_112() {
+	_ := voidptr(fi_)
+}
+fn uses_113() {
+	_ := usize(fi_)
+}
+fn uses_114() {
+	_ := f64(fi_) // ERROR a function cannot be cast to `f64`
+}
+fn uses_115() {
+	_ := u8(fi_) // ERROR a function cannot be cast to `u8`
+}
+fn uses_116() {
+	_ := rune(fi_)
+}
+fn uses_117() {
+}
+fn uses_118() {
+}
+fn uses_119() {
+	_ := int(Ii(Item{}))
+}
+fn uses_120() {
+	_ := u8(Ii(Item{}))
+}
+fn uses_121() {
+	_ := f64(Ii(Item{}))
+}
+fn uses_122() {
+	_ := f64(Empty(1))
+}
+fn uses_123() {
+	_ := Item(if true { Item{} } else { Item{a: 1} })
+}
+fn uses_124() {
+	_ := Item(if true { 1 } else { 2 }) // ERROR `int` cannot be cast to the struct `Item`
+}
+fn uses_125() {
+	_ := Su(if true { 1 } else { 2 })
+}
+fn uses_126() {
+	_ := Su(if true { 1.5 } else { 2.5 }) // ERROR `f64` is not a variant of `Su`
+}
+fn uses_127() {
+	_ := Su(match 1 { 1 { 'a' } else { 'b' } })
+}
+fn uses_128() {
+	_ := Ii(if true { Item{} } else { Item{a: 1} })
+}
+fn uses_129() {
+	_ := AItem(5) // ERROR `int` cannot be cast to the struct `AItem`
+}
+fn uses_130() {
+	_ := AItem(Item2{}) // ERROR `Item2` cannot be cast to the struct `AItem`
+}
+fn uses_131() {
+	_ := Gen[int](5) // ERROR `int` cannot be cast to the struct `Gen[int]`
+}
+fn uses_132() {
+	_ := Gen[int](Gen[string]{}) // ERROR `Gen[string]` cannot be cast to the struct `Gen[int]`
+}
+fn uses_133() {
+	_ := Gen[int](Gen[int]{})
+}
+fn uses_134() {
+	_ := ?Item(5) // ERROR `int` cannot be cast to the struct `Item`
+}
+fn uses_135() {
+	_ := ?Item(Item{})
+}
+fn uses_136() {
+	_ := ?Item(Item2{})
+}
+fn uses_137() {
+	_ := ?Su(1.5) // ERROR `f64` is not a variant of `Su`
+}
+fn uses_138() {
+	_ := ?Su(1)
+}
+fn uses_139() {
+	_ := ?Su(i64(1)) // ERROR `i64` is not a variant of `Su`
+}
+fn uses_140() {
+	_ := ?Ii(Item{})
+}
+fn uses_141() {
+	_ := ?Ii(5)
+}
+fn uses_142() {
+	_ := ?Af(fs_) // ERROR `fn (a int) string` cannot be cast to `fn (int) int` outside `unsafe`
+}
+fn uses_143() {
+	_ := !Item(5) // ERROR `int` cannot be cast to the struct `Item`
+}
+fn uses_144() {
+	_ := &Item(Item2{})
+}
+fn uses_145() {
+	_ := &Item(&Item2{})
+}
+fn uses_146() {
+	_ := &Ii(Item{})
+}
+fn uses_147() {
+}
+fn uses_148() {
+}
+fn uses_149() {
+}
+fn uses_150() {
+	_ := &Su(1)
+}
+fn uses_151() {
+	x := Su(1)
+}
+fn uses_152() {
+}
+fn uses_153() {
+	_ := IError(1) // ERROR `int` does not implement `IError`
+}
+fn uses_154() {
+	_ := IError(Item{}) // ERROR `Item` does not implement `IError`: it has no method `msg`
+}
+fn uses_155() {
+	_ := IError(error('a'))
+}
+fn uses_156() {
+	_ := IError(none)
+}
+fn main() {
+
+}
+
+-- interface_values.v --
+interface Ia {
+	a()
+}
+interface Mua {
+mut:
+	a()
+}
+interface If {
+	x int
+}
+interface Iu {
+	u()
+}
+struct Pt {
+mut:
+	x int
+}
+fn (mut p Pt) a() {
+	p.x++
+}
+struct Un {}
+@[unsafe]
+fn (u Un) u() {}
+struct Empt {}
+struct Fs {
+	x string
+}
+struct Im1 implements Mua {
+mut:
+	x int
+}
+fn (mut p Im1) a() {
+	p.x++
+}
+struct Hold {
+	h Ia
+}
+struct Emb {
+	Pt
+}
+fn f(s Ia) {}
+fn g(mut s Ia) {}
+fn h(mut s Mua) {}
+fn k(s If) {}
+fn u(s Iu) {}
+fn v(s ...Ia) {}
+fn lst(s []Ia) {}
+fn rf(s &Ia) {}
+
+fn r1() Ia { return Pt{} } // ERROR return value: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+fn r2() ?Ia { return Pt{} } // ERROR return value: expected `?Ia`, not `Pt`
+fn r3() If { return Fs{} } // ERROR return value: expected `If`, not `Fs`: its field `x` should be a `int`
+fn r4() Mua { return Pt{} }
+struct Impl implements Ia { // ERROR `Impl` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+mut:
+	x int
+}
+fn (mut p Impl) a() {
+	p.x++
+}
+struct Impf implements If { // ERROR `Impf` does not implement `If`: its field `x` should be a `int`
+	x string
+}
+struct Impu implements Iu { // ERROR `Impu` does not implement `Iu`: its method `u` is `@[unsafe]`, and that of the interface is not
+}
+@[unsafe]
+fn (i Impu) u() {}
+fn uses_0() {
+	mut p := Pt{}
+	g(mut p)
+}
+fn uses_1() {
+	mut p := Pt{}
+	h(mut p)
+}
+fn uses_2() {
+	mut p := Pt{}
+	f(p) // ERROR `f` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_3() {
+	p := &Pt{}
+	f(p) // ERROR `f` expects `Ia` for `s`, not `&Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_4() {
+	mut p := &Pt{}
+	g(mut p)
+}
+fn uses_5() {
+	_ := Hold{h: Pt{}} // ERROR field `h`: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_6() {
+	mut a := []Ia{}
+	a << Pt{} // ERROR cannot append `Pt` to `[]Ia`
+}
+fn uses_7() {
+	mut a := Hold{h: unsafe { nil }}
+	a = Hold{h: Empt{}} // ERROR field `h`: expected `Ia`, not `Empt`: it has no method `a`
+}
+fn uses_8() {
+	mut e := Emb{}
+	f(e) // ERROR `f` expects `Ia` for `s`, not `Emb`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_9() {
+	mut e := Emb{}
+	g(mut e)
+}
+fn uses_10() {
+	x := Mua(Pt{})
+}
+fn uses_11() {
+	x := Mua(Pt{})
+	_ := Ia(x) // ERROR `Mua` is another interface, which does not embed `Ia`
+}
+fn uses_12() {
+	mut x := Ia(Im1{}) // ERROR `Im1` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_13() {
+	a := [Ia(Pt{})] // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_14() {
+	m := {'a': Ia(Pt{})} // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_15() {
+	mut m := map[string]Ia{}
+	m['a'] = Pt{} // ERROR assignment: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_16() {
+	m := map[string]Ia{}
+	b := m['a'] or { Pt{} } // ERROR `or` value: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn uses_17() {
+	x := if true { Ia(Pt{}) } else { Ia(Pt{}) } // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface // ERROR `Pt` does not implement `Ia`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+}
+fn main() {
+	f(Pt{}) // ERROR `f` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+	k(Pt{})
+	k(Fs{}) // ERROR `k` expects `If` for `s`, not `Fs`: its field `x` should be a `int`
+	k(Empt{}) // ERROR `k` expects `If` for `s`, not `Empt`: it has no field `x`
+	u(Un{}) // ERROR `u` expects `Iu` for `s`, not `Un`: its method `u` is `@[unsafe]`, and that of the interface is not
+	u(Empt{}) // ERROR `u` expects `Iu` for `s`, not `Empt`: it has no method `u`
+	v(Pt{}) // ERROR `v` expects `Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+	lst([Pt{}]) // ERROR element: expected `Ia`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+	rf(Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
+	rf(&Pt{}) // ERROR `rf` expects `&Ia` for `s`, not `&Pt`: its method `a` needs a `mut` receiver: declare it after `mut:` in the interface
 }
