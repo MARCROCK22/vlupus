@@ -168,6 +168,13 @@ func (c *checker) compiledCall(x *syntax.ComptimeCall, types []Type) {
 			bad(x.Args[1], name+" takes one expression")
 		default:
 			c.atCompileTime(x.Args[0])
+			of := x.Args[0]
+			if call, ok := of.(*syntax.Call); ok {
+				of = call.Fn
+			}
+			if id, ok := of.(*syntax.Ident); ok && givesType(c.lookupQuiet(Plain(id.Name))) {
+				bad(x.Args[0], "`"+id.Name+"` returns a type, which is not a value: it goes where a type does")
+			}
 		}
 	case "compile_error", "compile_notice", "compile_warn":
 		c.says(x)
@@ -334,6 +341,12 @@ func (c *checker) goesThrough(s *syntax.ForIn) {
 	switch x := s.X.(type) {
 	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Range:
 		bad("`$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`")
+	case *syntax.Call:
+		if sel, ok := x.Fn.(*syntax.Selector); !ok || sel.Sel.Name != "split" && sel.Sel.Name != "split_any" && sel.Sel.Name != "fields" {
+			bad("of a call, `$for` only goes through what `split`, `split_any` and `fields` give of a text")
+		} else if o := c.variable(bare(sel.X)); !c.isFixed(x) || o != nil && o.Kind == ParamObj {
+			bad("`" + c.text(sel.X) + "` is not known while the program is compiled, which the `$for` needs")
+		}
 	case *syntax.Ident:
 		bad("write what of `" + x.Name + "` the `$for` goes through, such as `" + x.Name + ".fields`")
 	case *syntax.Selector:
@@ -707,6 +720,9 @@ func (c *checker) decidesNow(x *syntax.Match) {
 		return ""
 	}
 	first := ""
+	if id, ok := x.Subject.(*syntax.Ident); ok && slices.Contains(c.tparams, id.Name) {
+		first = "a type"
+	}
 	for _, b := range x.Branches {
 		for _, e := range b.Conds {
 			what := kind(e)
@@ -717,7 +733,7 @@ func (c *checker) decidesNow(x *syntax.Match) {
 				c.asksType(id)
 			}
 			if what != "" && what != first {
-				c.rule(e, Error, "comptime", "this is "+what+", and the first branch is for "+first)
+				c.rule(e, Error, "comptime", "this is "+what+", and the `$match` is for "+first)
 			}
 		}
 	}
@@ -1099,6 +1115,194 @@ func computesTypes(d *syntax.FnDecl) bool {
 	}
 	id, ok := d.Ret.(*syntax.Ident)
 	return ok && id.Name == "code"
+}
+
+// givesType reports whether o is a function that returns a `type`.
+func givesType(o *Object) bool {
+	if o == nil || o.Kind != FnObj {
+		return false
+	}
+	d, ok := o.Node.(*syntax.FnDecl)
+	return ok && d.Comptime && isA[*syntax.BadExpr](d.Ret)
+}
+
+// onlyForTypes reports x, a function that returns a type, where the program uses it while it runs.
+func (c *checker) onlyForTypes(x *syntax.Ident) {
+	if x != c.callee {
+		c.rule(x, Error, "comptime", "`"+x.Name+"` returns a type: it is called while the program is compiled, and is no value")
+	} else if !c.making {
+		c.rule(x, Error, "comptime", "`"+x.Name+"` returns a type, and is only called where one goes, as in `type Foo = $comptime("+x.Name+"())`")
+	}
+}
+
+// made says what an expression in a function that returns a type is.
+type made uint8
+
+const (
+	unclearMade made = iota
+	aValue
+	aType
+	aBuilder // what $struct() gives, to add the fields to
+)
+
+// makesType checks the body of d, a function that returns a type, which is not read as the others: its
+// variables have types too.
+func (c *checker) makesType(d *syntax.FnDecl) {
+	if d.Body == nil || c.silent() || c.given != nil || c.raw != nil || !isA[*syntax.BadExpr](d.Ret) {
+		return
+	}
+	c.missingReturn(d.Name, d.Body, Voidptr, false)
+	has := map[string]made{}
+	for _, p := range d.Params {
+		if p.Name != nil {
+			has[p.Name.Name] = aValue
+		}
+	}
+	for _, id := range d.TypeParams {
+		has[id.Name] = aType
+	}
+	fixed := map[string]bool{}
+	syntax.Walk(d.Body, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit:
+			return false
+		case *syntax.ForIn:
+			for _, v := range n.Vars {
+				has[v.Name.Name] = unclearMade
+			}
+		case *syntax.DefineStmt:
+			for i, v := range n.Vars {
+				if v.Name == nil {
+					continue
+				}
+				what := unclearMade
+				if len(n.Rhs) == len(n.Vars) {
+					what = c.makes(n.Rhs[i], has, nil)
+				}
+				has[v.Name.Name], fixed[v.Name.Name] = what, !v.Mut
+			}
+		case *syntax.Return:
+			switch {
+			case len(n.Results) == 0:
+				c.rule(n, Error, "return", "`"+d.Name.Name+"` returns a type")
+			case len(n.Results) > 1:
+				c.rule(n.Results[1], Error, "count", "expected 1 type, got "+strconv.Itoa(len(n.Results)))
+			default:
+				c.makes(n.Results[0], has, func(x syntax.Expr) {
+					c.rule(x, Error, "mismatch", "`"+d.Name.Name+"` returns a type: the name of one, `struct { ... }`, or what `typeof` or `$struct()` give")
+				})
+			}
+		case *syntax.Call:
+			sel, ok := n.Fn.(*syntax.Selector)
+			if !ok {
+				break
+			}
+			id, ok := sel.X.(*syntax.Ident)
+			if !ok || has[id.Name] != aBuilder {
+				break
+			}
+			switch {
+			case sel.Sel.Name != "add_field":
+				c.rule(sel.Sel, Error, "undefined", "what `$struct()` gives only has `add_field('name', Type)`, not `"+sel.Sel.Name+"`")
+			case fixed[id.Name]:
+				c.rule(id, Error, "immutable", "`"+id.Name+"` is immutable: declare it with `mut` to add fields to it")
+			case len(n.Args) != 2:
+				c.rule(n, Error, "count", "`add_field` needs the name of the field and its type, as in `add_field('id', int)`")
+			default:
+				if l, ok := n.Args[0].X.(*syntax.Lit); ok {
+					c.rule(l, Error, "mismatch", "the name of the field is a `string`")
+				}
+				c.makes(n.Args[1].X, has, func(x syntax.Expr) {
+					c.rule(x, Error, "mismatch", "expected the name of the type of the field")
+				})
+			}
+		case *syntax.ComptimeCall:
+			if n.Name.Name == "struct" && (len(n.Args) > 0 || !strings.HasSuffix(c.source(n), ")")) {
+				c.rule(n, Error, "count", "it is `$struct()`, with nothing between the parentheses: `add_field('name', Type)` adds each field to what it gives")
+			}
+		}
+		return true
+	})
+}
+
+// makes tells what x is in a function that returns a type, whose variables are those in has. It calls wrong, if it
+// is not nil, with what is surely not a type where V wants one.
+func (c *checker) makes(x syntax.Expr, has map[string]made, wrong func(syntax.Expr)) made {
+	fail := func(what made) made {
+		if wrong != nil {
+			wrong(x)
+		}
+		return what
+	}
+	last := func(b *syntax.Block) made {
+		if n := len(b.Stmts); n > 0 {
+			if s, ok := b.Stmts[n-1].(*syntax.ExprStmt); ok {
+				return c.makes(s.X, has, wrong)
+			}
+		}
+		return unclearMade
+	}
+	switch y := x.(type) {
+	case *syntax.Paren:
+		return c.makes(y.X, has, wrong)
+	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.Binary, *syntax.StructLit:
+		return fail(aValue)
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType:
+		return fail(unclearMade)
+	case *syntax.Unary:
+		if y.Op == syntax.Amp {
+			return fail(unclearMade)
+		}
+		return fail(aValue)
+	case *syntax.StructType:
+		return aType
+	case *syntax.Builtin:
+		if y.Kind == syntax.KwTypeOf {
+			return aType
+		}
+		return fail(aValue)
+	case *syntax.ComptimeCall:
+		if y.Name.Name == "struct" {
+			return aBuilder
+		}
+	case *syntax.If:
+		what := unclearMade
+		for _, b := range y.Branches {
+			what = last(b.Body)
+		}
+		return what
+	case *syntax.Match:
+		what := unclearMade
+		for _, b := range y.Branches {
+			what = last(b.Body)
+		}
+		return what
+	case *syntax.Ident:
+		if what, ok := has[y.Name]; ok {
+			if what == aValue {
+				return fail(aValue)
+			}
+			return what
+		}
+		o := c.lookupQuiet(Plain(y.Name))
+		switch {
+		case IsBasic(y.Name) || o != nil && o.Kind.IsType():
+			return aType
+		case o != nil:
+			return fail(aValue)
+		case wrong != nil && y.Name != "":
+			c.errorf(y, "undefined", "undefined name `"+y.Name+"`")
+		}
+	case *syntax.Call:
+		if id, ok := y.Fn.(*syntax.Ident); ok {
+			if o := c.lookupQuiet(Plain(id.Name)); givesType(o) {
+				return aType
+			} else if o != nil && o.Kind == FnObj || IsBasic(id.Name) {
+				return fail(aValue)
+			}
+		}
+	}
+	return unclearMade
 }
 
 // hollowTypes reports the types of d, a function of C, that say nothing of what they hold. V does not

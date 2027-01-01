@@ -94,7 +94,8 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 	if on == "field" && len(list) > 0 && strings.HasSuffix(strings.TrimRight(src[:list[0].P], " \t"), "}") {
 		return // V does not take what follows a value that ends like this for attributes of the field
 	}
-	twice := false // V does not look for others that there are not
+	quiet := on == "type" || on == "const" || on == "global" // V does not look at whether there are such attributes
+	twice := false                                           // nor for others that there are not
 	var uses []*Object
 	var spelled []string
 	for _, a := range list {
@@ -123,7 +124,7 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 			last := name[strings.LastIndexByte(name, '.')+1:]
 			switch {
 			case capitalized(last):
-				if !twice && on != "type" && !slices.ContainsFunc(a.Uses, func(use *syntax.StructLit) bool {
+				if !twice && !quiet && !slices.ContainsFunc(a.Uses, func(use *syntax.StructLit) bool {
 					if use.Type.Pos() != n.Pos() {
 						return false
 					}
@@ -136,7 +137,7 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 				c.placed(n, name, strings.TrimLeft(rest, " \t"), on, id, list)
 			case name == "repeatable" && on == "struct" && hasAttr(list, src, "attribute"):
 			case text[0] == '[' && on == "field" && a.P > 0 && isWord(src[a.P-1]): // it is of the type, as V sees it
-			case !twice && on != "type": // V does not look at those of a type
+			case !twice && !quiet:
 				c.unknownAttr(n, name)
 			}
 		})
@@ -264,9 +265,9 @@ func (c *checker) placed(n syntax.Span, name, rest, on string, id *syntax.Ident,
 		if alone && where("struct", "structs") && name[0] == 's' && hasAttr(list, c.unit.File.Src, "no_"+name) {
 			bad("a struct cannot have `" + name + "` and `no_" + name + "`")
 		}
-	case "immutable":
+	case "immutable", "sql_insert_only":
 		if where("field", "the fields of a struct") && !alone {
-			bad("the attribute `immutable` takes no value")
+			bad("the attribute `" + name + "` takes no value")
 		}
 	case "offset":
 		where("field", "the fields of a struct")

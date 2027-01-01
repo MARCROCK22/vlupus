@@ -206,6 +206,8 @@ func (p *parser) spec(d *FnDecl) {
 		fail(d.Name, "a `spec fn` is an ordinary function, without a receiver nor type parameters")
 	case d.Ret == nil || p.src[d.Ret.Pos():d.Ret.End()] != "bool":
 		fail(d.Name, "a `spec fn` returns a `bool`")
+	case d.Name.Name == "result" || d.Name.Name == "requires" || d.Name.Name == "ensures":
+		fail(d.Name, "`"+d.Name.Name+"` cannot be the name of a `spec fn`")
 	case d.Body == nil:
 		fail(d.Name, "a `spec fn` needs its body")
 	default:
@@ -217,6 +219,19 @@ func (p *parser) spec(d *FnDecl) {
 		fail(d.Name, "the body of a `spec fn` is only `return` and a condition")
 	}
 	p.pledges(d.Params)
+}
+
+// onlyMethods reports what a `spec interface` has apart from methods, or that it has none.
+func (p *parser) onlyMethods(d *InterfaceDecl) {
+	for _, x := range d.Embeds {
+		p.errorAt(int32(x.Pos()), int32(x.End()), "a `spec interface` only has methods")
+	}
+	for _, f := range d.Fields {
+		p.errorAt(f.P, f.E, "a `spec interface` only has methods")
+	}
+	if len(d.Embeds)+len(d.Fields)+len(d.Methods) == 0 {
+		p.errorAt(d.Name.P, d.Name.E, "a `spec interface` needs a method")
+	}
 }
 
 // invariant parses what the fields of a struct always satisfy, in the line where it ends.

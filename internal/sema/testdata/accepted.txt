@@ -2458,7 +2458,7 @@ mut:
 }
 
 fn main() {
-	s := Size{}
+	shared s := Size{}
 	t := spawn fn (shared s Size) {
 		lock s {
 			s.width++
@@ -2590,7 +2590,7 @@ fn f(shared &Memo) bool {
 
 fn main() {
 	println(f(&Memo{}))
-	s := Memo{}
+	shared s := Memo{}
 	fn (shared s Memo) {
 		println('a')
 	}(shared s)

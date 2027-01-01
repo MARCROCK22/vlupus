@@ -910,10 +910,14 @@ func (p *parser) topLevel() Stmt {
 		if spec && (len(attrs) > 0 || len(d.TypeParams) > 0) {
 			p.errorAt(d.Name.P, d.Name.E, "a `spec interface` has no attributes nor type parameters")
 		}
+		if spec {
+			p.onlyMethods(d)
+		}
 		return d
 	case KwType:
 		return p.typeDecl(start, attrs, pub)
 	case KwFn:
+		comptime = comptime || slices.ContainsFunc(attrs, p.isComptime)
 		d := p.fnDecl(start, attrs, pub)
 		if d.Spec = spec; spec {
 			p.spec(d)
@@ -1457,12 +1461,12 @@ func (p *parser) fields(isInterface, loose bool) (fields []*Field, methods []*Fn
 			if p.k() == KwVolatile {
 				f.Type = p.missingExpr()
 			} else {
-				if p.inField = true; p.k() == LParen && !isInterface {
-					f.Type = p.bad("a type")
-				} else {
-					f.Type = p.restOfType()
-				}
+				p.inField = true
+				f.Type = p.restOfType()
 				p.inField = false
+				if t, ok := f.Type.(*TupleType); ok && len(t.Elems) != 1 && !isInterface {
+					p.errorAt(t.P, t.E, "a field has one value: expected one type")
+				}
 				p.inlineSum(f.Type)
 			}
 			late = true
@@ -2335,8 +2339,14 @@ func (p *parser) anyType() Expr {
 		t := &TupleType{}
 		if p.startsType() {
 			t.Elems = append(t.Elems, p.typ())
+		} else if p.k() == Comma {
+			p.unexpected("a type")
 		}
-		for p.got(Comma) && p.k() != RParen {
+		for p.got(Comma) {
+			if p.k() == RParen {
+				p.unexpected("a type after the comma")
+				break
+			}
 			t.Elems = append(t.Elems, p.typ())
 		}
 		p.want(RParen)
@@ -2776,8 +2786,32 @@ func (p *parser) anyStmt() Stmt {
 		}
 	}
 	s := p.simpleStmt(true)
-	p.attrsInline() // a = b @[freed]
+	switch s.(type) {
+	case *DefineStmt, *AssignStmt:
+		p.attrsOfAssign()
+	}
 	return s
+}
+
+// isComptime reports whether a has `comptime`, which is the same as the word before `fn`.
+func (p *parser) isComptime(a *Attr) bool {
+	for name := range strings.SplitSeq(strings.Trim(p.src[a.P:a.E], "@[]"), ";") {
+		if strings.TrimSpace(name) == "comptime" {
+			return true
+		}
+	}
+	return false
+}
+
+// attrsOfAssign parses what can be after an assignment: a = b @[freed]
+func (p *parser) attrsOfAssign() {
+	for _, a := range p.attrsInline() {
+		if text := strings.Trim(p.src[a.P:a.E], "@[] "); strings.Contains(text, ";") {
+			p.errorAt(a.P, a.E, "an assignment has one attribute at most")
+		} else if name, _, valued := strings.Cut(text, ":"); valued && strings.TrimSpace(name) == "freed" {
+			p.errorAt(a.P, a.E, "`freed` takes no value")
+		}
+	}
 }
 
 // looksMapLit tells the map literal `{'a': 1}` from a block.
@@ -3005,6 +3039,10 @@ func (p *parser) checkForIn(f *ForIn) {
 				p.errorAt(s.Sel.P, s.Sel.E, "`$for` goes through `methods`, `fields`, `values`, `variants`, `attributes` or `params`")
 			}
 		}
+		return
+	}
+	if len(f.Vars) > 2 {
+		p.errorAt(f.Vars[2].P, f.Vars[2].E, "a `for` has two variables at most")
 		return
 	}
 	r, isRange := f.X.(*Range)

@@ -232,6 +232,8 @@ type checker struct {
 	decl      *syntax.FnDecl    // the function being read
 	recv      Type              // what the last selector was applied to
 	locked    []string          // the paths that `lock` statements around have made mutable
+	making    bool              // what is read is between the parentheses of a type `$comptime(...)`
+	bases     []string          // what these are reached through, which cannot change
 	reading   []bool            // which of them can only be read
 	locks     int               // how many of those statements there are
 	sharing   bool              // a variable that is `shared` was seen
@@ -240,6 +242,7 @@ type checker struct {
 	labels    []*Object         // those of the loops around, the innermost last
 	unsafe    int               // nesting of unsafe blocks, where anything can be changed
 	assigned  *syntax.Ident     // the name that `=` is about to change
+	writes    syntax.Expr       // the same of anything else
 	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
 	ranging   *syntax.Range     // the one that is about to be read where V takes one
 	handed    syntax.Expr       // what a `return` gives as it is
@@ -412,7 +415,7 @@ func (c *checker) useAs(id *syntax.Ident, o *Object, t Type) {
 // word of V. V has `@type` and `type` for two names, except for the methods and the values of enums.
 func (c *checker) escaped(id *syntax.Ident, o *Object) {
 	name := Plain(id.Name)
-	if name != o.Name || o.Lang != "" || name[0] == '@' {
+	if name != o.Name || o.Lang != "" || o.Owner != nil && o.Owner.Lang != "" || name[0] == '@' {
 		return
 	}
 	at, reserved := id.Name != name, syntax.Reserved(name)
@@ -596,6 +599,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			})
 		case *syntax.ConstDecl:
 			c.attributes(d.Attrs)
+			c.attrRules(d.Attrs, "const", nil)
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
@@ -618,6 +622,7 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 				})
 			}
 		case *syntax.GlobalDecl:
+			c.attrRules(d.Attrs, "global", nil)
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.defTop(spec.Name)
@@ -962,15 +967,23 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 	}
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
-		c.mark(func() { // V does not look for them
+		var whole []syntax.Expr // those that are a `spec interface`
+		c.mark(func() {         // V does not look for them
 			for _, x := range d.Embeds {
-				c.typ(x)
+				if n, ok := c.typ(x).(*Named); ok {
+					if e := c.w.decl(c.pkg, n); e != nil && e.Kind == InterfaceObj && hasContracts(e) {
+						whole = append(whole, x)
+					}
+				}
 			}
 		}, func(d *Diag) {
 			if d.Code != "constraint" {
 				d.Severity = Warning
 			}
 		})
+		for _, x := range whole {
+			c.rule(x, Error, "interface", "a `spec interface` cannot be embedded")
+		}
 		c.interfaceRules(d, o)
 		c.heading = headed{what: "interface", name: d.Name, own: len(d.TypeParams) > 0, noAny: true}
 		defer func() { c.heading = headed{} }()
@@ -1371,6 +1384,9 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		c.hollowTypes(d)
 	}
 	if d.Comptime && computesTypes(d) || d.Lang != "" { // types have no meaning here, and V does not look for those of C
+		if d.Comptime && d.Lang == "" {
+			c.makesType(d)
+		}
 		c.mute++
 		defer func() { c.mute-- }()
 	}

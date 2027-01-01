@@ -22,7 +22,7 @@ func (c *checker) unindexed(x *syntax.Index, t Type, cut bool) {
 			c.mistake(x, "index", "a map has no order: it cannot be cut with `..`")
 		}
 	case aStruct:
-		if n, ok := c.under(t).(*Named); ok && c.defines(n, "[]=") || !c.standsAlone(t) {
+		if !c.standsAlone(t) {
 			return
 		}
 		fallthrough
@@ -227,6 +227,16 @@ func inParens(x syntax.Expr) bool {
 func (c *checker) size(x syntax.Expr, least int64) {
 	why := ""
 	switch y := x.(type) {
+	case *syntax.ComptimeCall:
+		if y.Name.Name == "d" && len(y.Args) < 2 {
+			c.rule(x, Error, "comptime", "`$d` needs a name and the value to use without it, as in `$d('size', 4)`")
+			return
+		}
+	case *syntax.Builtin:
+		if c.source(y)[0] == '$' {
+			c.rule(x, Error, "size", "the size of an array has no `$` before `"+y.Kind.String()+"`")
+			return
+		}
 	case *syntax.Ident:
 		if c.unknownName(y) {
 			why = "`" + y.Name + "` does not exist"
@@ -451,4 +461,30 @@ func (c *checker) alienInside(x syntax.Expr, first, t Type) bool {
 func isNone(x syntax.Expr) bool {
 	l, ok := x.(*syntax.Lit)
 	return ok && l.Kind == syntax.KwNone
+}
+
+// byOwn looks at a, of type t, which is the index of an element that a method [] or []= finds
+// by a key.
+func (c *checker) byOwn(a syntax.Expr, key, t Type) {
+	if _, cut := a.(*syntax.Range); cut || key == nil || !known(key) {
+		return
+	}
+	parts := key
+	if l, ok := key.(*Array); ok {
+		parts = l.Elem
+	}
+	n, ok := parts.(*Named)
+	part := ok && n.Name == "SliceIndex" // integers, of any type
+	k, _ := c.under(key).(*Basic)
+	whole := part || k != nil && isNumber(k) && !isFloat(k)
+	b, basic := c.under(t).(*Basic)
+	if _, wrapped := unwrap(t); wrapped {
+		c.unhandled(a, t)
+	} else if c.uncalled(a, t) {
+		return
+	} else if whole && (basic && !isNumber(b) || !basic && c.notIndex(t)) {
+		c.mistake(a, "index", "an index must be an integer, not `"+c.fmt(settle(t))+"`")
+	} else if !part {
+		c.assign(a, key, t, "index")
+	}
 }

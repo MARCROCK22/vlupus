@@ -18,7 +18,7 @@ func (c *checker) shares() bool {
 
 // locking reads what a lock is taken on, and returns what ends it.
 func (c *checker) locking(x *syntax.Lock) func() {
-	n, plain := len(c.locked), c.info != nil && c.plain()
+	n, bases, plain := len(c.locked), len(c.bases), c.info != nil && c.plain()
 	if plain && c.locks > 0 {
 		c.rule(syntax.Span{P: x.P, E: x.P + int32(len(lockWord(c.unit.File.Src[x.P:])))}, Error, "lock", "a `lock` cannot be inside of another: list everything in the first one")
 	}
@@ -36,11 +36,39 @@ func (c *checker) locking(x *syntax.Lock) func() {
 		if p != "" {
 			c.locked, c.reading = append(c.locked, p), append(c.reading, reads)
 		}
+		c.leadsTo(e)
 	}
 	c.locks++
 	return func() {
 		c.locks--
-		c.locked, c.reading = c.locked[:n], c.reading[:n]
+		c.locked, c.reading, c.bases = c.locked[:n], c.reading[:n], c.bases[:bases]
+	}
+}
+
+// leadsTo notes what x, which is locked, is reached through: the `list`, `list[i]` and `i` of `list[i].all`.
+func (c *checker) leadsTo(x syntax.Expr) {
+	for {
+		switch y := bare(x).(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+			for _, a := range y.Args {
+				if isA[*syntax.Ident](a) {
+					c.bases = append(c.bases, c.text(a))
+				}
+			}
+		default:
+			return
+		}
+		c.bases = append(c.bases, c.text(x))
+	}
+}
+
+// staysPut reports x, which changes, if what has a `lock` is reached through it.
+func (c *checker) staysPut(x syntax.Expr) {
+	if len(c.bases) > 0 && c.plain() && slices.Contains(c.bases, c.text(bare(x))) {
+		c.rule(x, Error, "lock", "`"+c.text(x)+"` cannot change here: what this `lock` is for is reached through it")
 	}
 }
 
@@ -509,6 +537,42 @@ func (c *checker) passedUnlocked(a *syntax.Arg, p *Param, o *Object) bool {
 		return ok && c.onlyRead(id)
 	}
 	c.rule(at, Error, "lock", "`"+name+"` is `shared`: pass it as `mut` in "+c.lockFor(name, "lock"))
+	return true
+}
+
+// givenAsShared reports the argument a for p, a parameter of the function called name, if only one of
+// them is `shared`. It can have been written as `mut` too.
+func (c *checker) givenAsShared(a *syntax.Arg, p *Param, name string) bool {
+	if c.info == nil || !c.plain() {
+		return false
+	}
+	shared := strings.HasPrefix(c.unit.File.Src[a.Pos():], "shared")
+	why := ""
+	switch {
+	case !shared && p.Kind != syntax.KwShared:
+		return false
+	case !shared:
+		why = "`" + name + "` needs this argument to be `shared`, as in `shared " + c.text(a.X) + "`"
+	case p.Kind != syntax.KwShared && p.Mut:
+		why = "`" + name + "` takes no `shared` argument: pass it as `mut` in a `lock`"
+	case p.Kind != syntax.KwShared:
+		why = "`" + name + "` takes no `shared` argument: read it in an `rlock`"
+	default:
+		switch x := bare(a.X).(type) {
+		case *syntax.Ident:
+			if o, _ := c.local(Plain(x.Name)); o == nil || o.Shared() {
+				return false
+			}
+		case *syntax.Selector:
+			if f := c.fieldAt(x); f == nil || f.Shared() {
+				return false
+			}
+		default:
+			return false
+		}
+		why = "`" + c.text(a.X) + "` is not `shared`, which `" + name + "` needs: declare it as `shared`"
+	}
+	c.rule(a, Error, "lock", why)
 	return true
 }
 

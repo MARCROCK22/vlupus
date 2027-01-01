@@ -34,6 +34,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if elem, ok := takesElements(sel, x, c.base(recv)); ok {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
+		c.throughTwo(sel, recv)
 		if list, ok := c.base(recv).(*Array); ok {
 			switch name := sel.Sel.Name; name {
 			case "sort", "sorted":
@@ -808,6 +809,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		pos++
 		if p != nil && !p.Mut && !foreign {
 			c.uncopied(a.X, pt, "passed by value")
+		}
+		if a.Mut && p != nil && !foreign && c.givenAsShared(a, p, name) {
+			continue
 		}
 		if a.Mut && p != nil && !foreign {
 			if p.Mut {

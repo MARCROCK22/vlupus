@@ -648,6 +648,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 	if o != nil {
 		o = c.called(x, o)
 		c.useAs(x, o, nil)
+		if givesType(o) {
+			c.onlyForTypes(x)
+		}
 		t := c.w.typeOf(o, c.busy)
 		if o.Kind.IsType() {
 			return &typeValue{t}
@@ -1673,15 +1676,20 @@ func (c *checker) index(x *syntax.Index) Type {
 		return t
 	case *Named:
 		key = nil
-		if m, ok := c.ownMethod(t, "[]"); ok {
-			if f, ok := m.Type.(*Fn); ok && f != nil {
+		if set, ok := c.ownMethod(t, "[]="); ok && c.writes == x {
+			if f, ok := set.Type.(*Fn); ok && f != nil && len(f.Params) == 2 {
+				key, elem = f.Params[0].Type, f.Params[1].Type
+				c.indexesOwn(x, key, isRange)
+			}
+		} else if get, ok := c.ownMethod(t, "[]"); ok {
+			if f, ok := get.Type.(*Fn); ok && f != nil {
 				elem = f.Ret
 				if len(f.Params) == 1 {
 					key = f.Params[0].Type
 					c.indexesOwn(x, key, isRange)
 				}
 			}
-		} else {
+		} else if !sure || !c.defines(t, "[]=") { // writesOwn says what it lacks
 			c.unindexed(x, xt, isRange)
 		}
 	default:
@@ -1719,7 +1727,9 @@ func (c *checker) index(x *syntax.Index) Type {
 		if r, ok := a.(*syntax.Range); ok && isRange && c.info != nil && c.told() == told {
 			c.integers(r, c.info.typeOf(r.Lo), c.info.typeOf(r.Hi))
 		}
-		if _, isMap := u.(*Map); isMap && !isRange {
+		if own {
+			c.byOwn(a, key, at)
+		} else if _, isMap := u.(*Map); isMap && !isRange {
 			if c.under(at) == Rune && isNumber(c.under(key)) && c.under(key) != Rune {
 				c.mistake(a, "mismatch", "key: expected `"+c.fmt(key)+"`, not `rune`")
 			} else {
@@ -1730,10 +1740,8 @@ func (c *checker) index(x *syntax.Index) Type {
 				c.unhandled(a, at)
 			} else if c.uncalled(a, at) {
 				continue
-			} else if !own {
+			} else {
 				c.position(a, at, u, x.Gated, false, false)
-			} else if b, ok := c.under(at).(*Basic); ok && (b == String || b == Bool || isFloat(b)) || !ok && c.notIndex(at) {
-				c.errorf(a, "index", "an index must be an integer, not `"+c.fmt(settle(at))+"`")
 			}
 		}
 	}
@@ -1852,6 +1860,7 @@ func (c *checker) postfix(x *syntax.Postfix) Type {
 			return Void
 		}
 		c.noVariable(x.X, x.Op)
+		c.staysPut(x.X)
 		if i, ok := bare(x.X).(*syntax.Index); ok {
 			c.overwritten(i, x.Op)
 		}

@@ -163,6 +163,21 @@ func (c *checker) perElement(name string, arg syntax.Expr, at Type) {
 	}
 }
 
+// throughTwo reports the method x of a t, if it is one that V does not reach: of a map through two references, or what
+// takes references to the elements of an array with a fixed size that is in no variable.
+func (c *checker) throughTwo(x *syntax.Selector, t Type) {
+	switch name := x.Sel.Name; name {
+	case "clone", "move":
+		if p, ok := c.under(t).(*Pointer); ok && isPointer(c.under(p.Elem)) && isA[*Map](c.base(deref(c.under(p.Elem)))) {
+			c.rule(x, Error, "mismatch", "V does not find the map of `"+c.text(x.X)+"`, which is a `"+c.fmt(t)+"`: write `(*"+c.text(x.X)+")."+name+"()`")
+		}
+	case "pointers":
+		if _, ok := c.under(t).(*Fixed); ok && c.info != nil && !c.hasPlace(x.X) {
+			c.rule(x, Error, "address", "`pointers` needs an array that is in a variable, and this is only a value")
+		}
+	}
+}
+
 // comparator looks at the function that the method called name, `sort_with_compare` or the like,
 // takes for a list of type recv, once its type is known: V gives it two references to elements.
 // told is how much was reported before.

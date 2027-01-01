@@ -1388,6 +1388,8 @@ func (p *parser) builtinExpr() *Builtin {
 		})
 		if opened {
 			p.want(RParen)
+		} else if p.k() == RParen { // V takes it for the end of this
+			p.errorAt(start, p.prevEnd(), "expected `(` after `"+b.Kind.String()+"`")
 		}
 	}
 	b.Span = p.span(start)

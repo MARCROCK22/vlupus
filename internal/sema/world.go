@@ -395,7 +395,7 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.c.mute++
 			e.c.value(x.Len, Int)
 			e.c.mute--
-			if e.c.heading.what != "" && !e.c.silent() && !hasBuiltin(x.Len) {
+			if e.c.heading.what != "" && !e.c.silent() && (!hasBuiltin(x.Len) || isA[*syntax.Builtin](x.Len)) {
 				e.c.size(x.Len, 0) // V finds most of this only when it compiles the C that it writes
 			}
 		}
@@ -408,9 +408,12 @@ func (e *env) typ(x syntax.Expr) Type {
 			e.typ(t)
 		}
 		if e.c != nil {
+			old := e.c.making
+			e.c.making = true
 			for _, a := range x.Args {
 				e.c.value(a, nil)
 			}
+			e.c.making = old
 		}
 	case *syntax.ChanType:
 		if x.Thread {

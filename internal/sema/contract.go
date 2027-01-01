@@ -190,7 +190,9 @@ func (c *checker) looksOnly(x syntax.Expr, names []string, after bool) {
 			if len(n.Parts) > 0 {
 				again, failed = fail(n, "a condition cannot make a text with values in it"), true
 			}
-		case *syntax.Lit, *syntax.EnumVal, *syntax.Index, *syntax.ArrayLit, *syntax.Range, *syntax.Paren:
+		case *syntax.EnumVal:
+			return false
+		case *syntax.Lit, *syntax.Index, *syntax.ArrayLit, *syntax.Range, *syntax.Paren:
 		case *syntax.Unary:
 			if n.Op == syntax.Amp || n.Op == syntax.Star || n.Op == syntax.Arrow {
 				again, failed = fail(n, "a condition has no `"+n.Op.String()+"`, only values"), true
@@ -251,6 +253,12 @@ func (c *checker) looks(x *syntax.Call, names []string, after bool) bool {
 	}
 	c.errorf(x, "contract", "a condition calls no functions, only each `spec fn`")
 	return false
+}
+
+// hasContracts reports whether the interface o is a `spec interface`.
+func hasContracts(o *Object) bool {
+	d, ok := o.Node.(*syntax.InterfaceDecl)
+	return ok && d.Spec
 }
 
 func isSpec(o *Object) bool {

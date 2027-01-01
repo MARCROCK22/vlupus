@@ -371,6 +371,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 	if c.notFar(x.Y, arr.Elem, rt, arr) || c.unmixed(x.Y, arr.Elem, rt, "value to append") || rt == IntLit && c.outside(x.Y, arr.Elem) {
 		return
 	}
+	c.staysPut(x.X)
 	if !c.locksItself(x.X) {
 		c.mutable(x.X, "append to it")
 		c.fixedFields(x.X)
@@ -577,6 +578,9 @@ func blocksOf(x syntax.Expr) (blocks []*syntax.Block) {
 }
 
 func (c *checker) define(s *syntax.DefineStmt) {
+	if k := s.Vars[0].Kind; len(s.Vars) > 1 && len(s.Rhs) == len(s.Vars) && (k == syntax.KwShared || k == syntax.KwAtomic || k == syntax.KwVolatile) {
+		c.rule(s.Vars[1], Error, "count", "V does not declare several variables at once when the first one is `"+k.String()+"`: write a line for each")
+	}
 	types := make([]Type, len(s.Vars))
 	told := c.told()
 	defining := c.defining
@@ -1121,11 +1125,14 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		}
 		if id, ok := l.(*syntax.Ident); ok && s.Op == syntax.Assign {
 			c.assigned = id
+		} else if s.Op == syntax.Assign {
+			c.writes = bare(l)
 		}
 		c.sure = l
 		lts[i] = c.lhs(l, s.Op)
 		if s.Op != syntax.Define && !c.receiving { // nor does V look at what a select changes
 			c.target(l, s.Op)
+			c.staysPut(l)
 			c.overwritten(l, s.Op)
 			c.mutable(l, "assign to it")
 			if c.shares() {

@@ -364,11 +364,24 @@ func (c *checker) enumRules(d *syntax.EnumDecl, objs []*Object) {
 // target reports x, which op changes, if it is a value and not a place that can hold one.
 func (c *checker) target(x syntax.Expr, op syntax.Kind) {
 	value := bare(x)
-	if p, ok := value.(*syntax.Postfix); ok && (op == syntax.Inc || op == syntax.Dec) {
+	if p, ok := value.(*syntax.Postfix); ok && (op == syntax.Inc || op == syntax.Dec) && p.Op != syntax.Inc && p.Op != syntax.Dec {
 		value = p.X
 	}
 	switch x := value.(type) {
-	case *syntax.Call, *syntax.Lit, *syntax.Binary, *syntax.ArrayLit, *syntax.If, *syntax.Match, *syntax.Unsafe:
+	case *syntax.Call, *syntax.Lit, *syntax.Binary, *syntax.ArrayLit, *syntax.If, *syntax.Match, *syntax.Unsafe,
+		*syntax.FnLit, *syntax.Builtin, *syntax.EnumVal:
+	case *syntax.ComptimeCall:
+		if x.Name.Name == "res" && op != syntax.Inc && op != syntax.Dec { // what the function is about to give
+			return
+		}
+	case *syntax.Postfix:
+		if x.Op != syntax.Inc && x.Op != syntax.Dec {
+			return
+		}
+	case *syntax.Ident:
+		if !slices.Contains(atNames, x.Name) {
+			return
+		}
 	case *syntax.StructLit:
 		if _, isMap := x.Type.(*syntax.MapType); isMap { // V says nothing of `map[string]int{} = m`
 			return

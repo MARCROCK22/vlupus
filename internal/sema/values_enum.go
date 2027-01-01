@@ -29,7 +29,11 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 		}
 		var t Type
 		if f.Value != nil {
+			told := c.told()
 			t = c.enumValue(d, i, own)
+			if x := c.onlyRunning(f.Value, 0); flag && x != nil && c.told() == told {
+				c.rule(f.Value, Error, "mismatch", "V has to know the bit of `"+f.Name.Name+"` while it compiles, and it does not compute `"+c.text(x)+"`")
+			}
 		}
 		switch {
 		case base == nil:
@@ -61,6 +65,55 @@ func (c *checker) enumValues(d *syntax.EnumDecl, own Type, objs []*Object) {
 			full = c.stores(d.Base, base, f.Value, t, n)
 		}
 	}
+}
+
+// onlyRunning returns what V does not compute, while it compiles, of x, the value of a flag. nil means
+// that it does, or that it is not certain.
+func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Builtin, *syntax.Index:
+			found = n.(syntax.Expr)
+		case *syntax.If:
+			if !n.Comptime {
+				found = n
+			}
+			return false
+		case *syntax.Lit:
+			if n.Kind == syntax.Rune {
+				found = n
+			}
+		case *syntax.Selector:
+			if id, ok := n.X.(*syntax.Ident); ok && id.Name == "C" || n.Sel.Name == "len" {
+				found = n
+			}
+			return false
+		case *syntax.Ident:
+			if o := c.lookup(Plain(n.Name)); o != nil && o.Kind == ConstObj && depth < 9 {
+				if spec, _ := o.Node.(*syntax.ConstSpec); spec != nil && spec.Value != nil && (c.onlyRunning(spec.Value, depth+1) != nil || c.givenByCall(spec.Value)) {
+					found = n
+				}
+			}
+		case *syntax.ComptimeCall:
+			return false
+		}
+		return found == nil
+	})
+	return found
+}
+
+// givenByCall reports whether x is the result of a function.
+func (c *checker) givenByCall(x syntax.Expr) bool {
+	call, ok := bare(x).(*syntax.Call)
+	if !ok {
+		return false
+	}
+	id, ok := call.Fn.(*syntax.Ident)
+	if !ok || IsBasic(id.Name) || c.whileCompiling(id) {
+		return false
+	}
+	o := c.lookup(Plain(id.Name))
+	return o != nil && o.Kind == FnObj
 }
 
 // isPlainSum reports whether all that x has is of type int, so that no part of it wraps around
