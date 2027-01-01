@@ -87,6 +87,7 @@ type cast struct {
 	empty  bool  // an option that is none, until something is assigned to it
 	each   bool  // it is one of those that it can be: see asEach
 	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
+	split  bool  // it is asked in a branch for several types, where V does not use the answer: see splits
 	from   int32 // where it begins to hold
 }
 
@@ -182,8 +183,10 @@ type fnInfo struct {
 	unsafe, noreturn bool
 	// optional is of one that V leaves out without a flag, whose code it does not read then: @[if flag].
 	optional bool
-	within   int  // how many `unsafe` blocks there are around a closure
-	never    bool // it is a closure in a function that is `@[noreturn]`
+	// wraps is of one whose numbers go around when they do not fit: @[ignore_overflow] and @[overflow: wrap].
+	wraps  bool
+	within int  // how many `unsafe` blocks there are around a closure
+	never  bool // it is a closure in a function that is `@[noreturn]`
 	// lost tells that what follows depends on a mistake before, such as a name that does not
 	// exist in `x != none`. Only names that do not exist are reported there.
 	lost   bool
@@ -222,6 +225,7 @@ type checker struct {
 	branch    syntax.Expr          // what the branch of a match that is being read asks for
 	asked     syntax.Expr          // what an `or`, a `!` or a `?` is for
 	typing    syntax.Expr          // what `typeof` is for
+	left      syntax.Expr          // what `_` gets
 	sorts     syntax.Expr          // the lambda of a `sort`, which V writes where the call is
 	mayMut    syntax.Expr          // a `mut x` in a place where V takes one
 	beside    *syntax.Binary       // the last operator
@@ -230,6 +234,7 @@ type checker struct {
 	sure      syntax.Expr          // an element of a map that is assigned to, or only used if it is there
 	pointing  map[*Object]bool     // whether a struct has references in it
 	enclosed  syntax.Expr          // what the last parentheses that were read have
+	within    syntax.Expr          // the last value that is only a part of another one, or in a block that gives it
 	tied      syntax.Expr          // the last method used as a value that changes a variable
 	ties      []*Object            // the variables with one of those
 	made      syntax.Expr          // the type of a literal, or its name
@@ -284,6 +289,7 @@ type checker struct {
 	limits     map[string]*limit // what those with a constraint can be
 	place      place
 	several    syntax.Expr // the value of several variables
+	constant   bool        // in the value of a constant, or of one of an enum
 	lines      bool        // the block that comes is of one: V takes the values that it ends with, one in each line
 	loosely    syntax.Expr // the type whose arguments can be anything
 	foreign    bool        // in a struct of C, whose names are not those of V
@@ -596,8 +602,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			c.guarded(d, func() { c.interfaceDecl(d) })
 		case *syntax.EnumDecl:
 			c.anyC = true // it takes any name of C for a number
+			c.constant = true
 			c.guarded(d, func() { c.enumDecl(d) })
-			c.anyC = false
+			c.anyC, c.constant = false, false
 		case *syntax.TypeDecl:
 			c.guarded(d, func() {
 				c.attributes(d.Attrs)
@@ -623,7 +630,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 					if spec.Value != nil {
 						used := len(c.info.uses)
 						c.typeless(spec.Value)
+						c.constant = true
 						t := c.value(spec.Value, nil)
+						c.constant = false
 						if s, ok := t.(*Tuple); ok {
 							c.severalValues(spec.Value, s)
 						} else if t == IntLit {
@@ -1505,7 +1514,8 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		old := c.fn
 		c.fn = &fnInfo{name: d.Name.Name, ret: ret, main: c.propagates(d.Name.Name), body: d.Body.Stmts,
-			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn"), optional: hasAttr(d.Attrs, c.unit.File.Src, "if")}
+			own: d.TypeParams, unsafe: hasAttr(d.Attrs, c.unit.File.Src, "unsafe"), noreturn: hasAttr(d.Attrs, c.unit.File.Src, "noreturn"), optional: hasAttr(d.Attrs, c.unit.File.Src, "if"),
+			wraps: wraps(d.Attrs, c.unit.File.Src)}
 		if c.given != nil {
 			c.fn.own = nil
 		}

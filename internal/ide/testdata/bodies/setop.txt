@@ -1250,10 +1250,10 @@ y f64 }
 2:1 `^` cannot be applied to `i8` and `none`	mut h := Ho{}⏎h.im ^= none
 2:1 `<<` cannot be applied to `none`: an option is only compared with it by `==` and `!=`	mut h := Ho{}⏎h.im << none
 2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa -= h.u
-2:9 `*` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa *= h.ch
-2:9 `/` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa /= h.ch
-2:9 `%` cannot be applied to `?Bb` and `chan int`	mut h := Ho{}⏎h.oa %= h.ch
-2:9 `+` cannot be applied to `?Bb` and `thread int`	mut h := Ho{}⏎h.oa += h.th
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa *= h.ch
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa /= h.ch
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa %= h.ch
+2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa += h.th
 2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa <<= true
 2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa >>= true
 2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa >>>= true

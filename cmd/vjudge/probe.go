@@ -137,7 +137,12 @@ func flagsAt(path []syntax.Node) (flags []string) {
 			}
 		case *syntax.Postfix:
 			if id, ok := x.X.(*syntax.Ident); ok {
-				flags = append(flags, "-d "+id.Name)
+				switch { // V does not take the flags of a garbage collector by themselves
+				case id.Name == "vgc":
+					flags = append(flags, "-gc vgc")
+				case !strings.HasPrefix(id.Name, "gcboehm"): // it has that one
+					flags = append(flags, "-d "+id.Name)
+				}
 			}
 		case *syntax.Ident:
 			switch x.Name {

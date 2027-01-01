@@ -5,3 +5,8 @@
 ^V refuses (print|return)!: elsewhere: .*: (enum function calls must be known at compile time|enum value `…` overflows\b.*)\tvlib/v/tests/(enums/enum_with_comptime_fn_calls_test|c_enums/enum_symbolic_comptime_call_test\.c)\.v:	V calls the function to find out what an enum value is, and there it can print nothing nor return another number
 ^V refuses return!: undefined ident: `…`\tvlib/v/tests/block_local_named_like_imported_const_test\.v:	the return takes the place of what the block gives to a variable
 ^V refuses var!: `…` aliases mutable data.*\tvlib/v/tests/map_clone_struct_scope_test\.v:	if any method of a copy of a map is called, V forgets that it is a copy, and minds in other lines
+^V refuses var!: unknown module .*\tvlib/compute/vulkan/vulkan_test\.v:	the module is imported in a branch of `$if` that V leaves out
+^V refuses var!: thread handle .* is never waited	the thread has a name of its own now that nothing waits for, and only the V that checks the ownership minds
+^V refuses (for|var)!: cannot (iterate over|clone) .*\tvlib/v/tests/builtin_strings_and_interpolation/ownership_for_mut_string_range_test\.v:	only the V that checks the ownership minds
+^V refuses or!: cannot compare with .*\tvlib/v/tests/builtin_maps/map_values_test\.v:	the test compares with `none` what an `or` gives, which a value does not go with
+^V refuses x << value: function `…` must be called from an `…` block	a function that is `@[unsafe]`: vlupus offers it, and reports that it has to be called in an `unsafe` block

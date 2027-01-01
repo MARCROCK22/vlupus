@@ -278,7 +278,7 @@ y f64 }
 2:21 element: expected `Su`, not `int`	mut h := Ho{}⏎y := unsafe { []Su([1]) }⏎println(y)
 2:20 `string` cannot be cast to `[]Su`	mut h := Ho{}⏎y := unsafe { []Su("${h.i}") }⏎println(y)
 -	mut h := Ho{}⏎y := unsafe { &u8(h.v) }⏎println(y)
--	mut h := Ho{}⏎y := unsafe { &u8(1.0) }⏎println(y)
+2:15 V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name	mut h := Ho{}⏎y := unsafe { &u8(1.0) }⏎println(y)
 2:19 a string cannot be cast to `&u8`: what it has is in its field `str`	mut h := Ho{}⏎y := unsafe { &u8("${h.i}") }⏎println(y)
 2:21 `[]int` cannot be cast to `&char`	mut h := Ho{}⏎y := unsafe { &char(h.l) }⏎println(y)
 -	mut h := Ho{}⏎y := unsafe { &char(h.im) }⏎println(y)

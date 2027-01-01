@@ -246,14 +246,14 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				c.mistake(a.X, "cast", "a string cannot be cast to `"+c.fmt(t.T)+"`: use `"+use+"`")
 			} else if r, fails := at.(*Result); fails && n == 1 && known(t.T) {
 				c.mustUnwrap(a.X, r)
-			} else if told := c.told(); n == 1 && !c.withoutArgs(x.Fn, t.T) && !c.badCast(a.X, t.T, at) {
+			} else if told := c.told(); n == 1 && !c.withoutArgs(x.Fn, t.T) && !takesAddress(t.T, at) && !c.followsAlias(x, t.T, at, want) && !c.badCast(a.X, t.T, at) {
 				c.convert(a.X, t.T, at)
 				if o, ok := t.T.(*Option); c.told() == told && ok {
 					c.castOption(a.X, o, at)
 				} else if c.told() == told {
 					c.cast(a.X, t.T, at)
 				}
-				if c.told() == told {
+				if c.told() == told && (at != Nil || !strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&")) { // &[]int(nil)
 					c.reshapes(a.X, t.T, t.T, at)
 				}
 				if c.told() == told {
@@ -400,7 +400,7 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 // isItself reports whether x, of the struct t, surely is the struct itself and no reference to it.
 func (c *checker) isItself(x syntax.Expr, t Type) bool {
 	switch y := bare(x).(type) {
-	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StringLit:
+	case *syntax.StructLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StringLit, *syntax.If, *syntax.Match:
 		return true
 	case *syntax.Ident:
 		if o, _ := c.local(Plain(y.Name)); o != nil {
