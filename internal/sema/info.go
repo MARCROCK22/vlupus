@@ -526,6 +526,9 @@ func (in *Info) Macro(x *syntax.Selector) (t Type) {
 }
 
 func (p *part) typeOf(x syntax.Expr) Type {
+	if p == nil { // only the type of an expression is wanted
+		return nil
+	}
 	for _, e := range slices.Backward(p.types) {
 		if e.x == x {
 			return e.t

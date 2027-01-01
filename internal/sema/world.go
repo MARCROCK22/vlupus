@@ -586,6 +586,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 	}
 	if b := basicType(name); b != nil {
 		e.c.oldInteger(id, b)
+		e.c.ofWidth(id, b)
 		return b
 	}
 	switch name {

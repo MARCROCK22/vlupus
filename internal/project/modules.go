@@ -111,7 +111,7 @@ func (r *Resolver) Folders(importerDir, parent string) (out []Module) {
 		bases = append(bases, r.VModules...)
 	}
 	sources := func(dir string) bool {
-		return slices.ContainsFunc(r.FS.List(dir), func(name string) bool { return strings.HasSuffix(name, ".v") && !IsTest(name) })
+		return slices.ContainsFunc(r.FS.List(dir), func(name string) bool { return strings.HasSuffix(name, ".v") && !IsTest(name) && r.Target.speaks(name) })
 	}
 	for _, base := range bases {
 		base = filepath.Join(base, strings.ReplaceAll(parent, ".", string(filepath.Separator)))

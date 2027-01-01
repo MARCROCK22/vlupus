@@ -31,6 +31,8 @@ func TestSnippets(t *testing.T) {
 	dir := t.TempDir()
 	s := cache.New(project.Config{VRoot: project.Clean(root), Target: project.Host()})
 	n := 0
+	var now strings.Builder
+	defer func() { written(t, "snippets.txt", now.String()) }()
 	for line := range strings.Lines(string(b)) {
 		want, code, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
 		if !ok {
@@ -51,10 +53,27 @@ func TestSnippets(t *testing.T) {
 			if err := os.WriteFile(path, []byte(src), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			if got := firstError(s, project.Clean(path)); got != want {
+			got := firstError(s, project.Clean(path))
+			now.WriteString(got + "\t" + code + "\n")
+			if got != want {
 				t.Errorf("got %s\nwant %s\n%s", got, want, src)
 			}
 		})
+	}
+}
+
+// written writes what the expected results of a test are now in the file name of the directory that WRITE names, if it does.
+func written(t *testing.T, name, text string) {
+	dir := os.Getenv("WRITE")
+	if dir == "" {
+		return
+	}
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		t.Error(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -145,11 +164,15 @@ func TestBodies(t *testing.T) {
 					got[i] = fmt.Sprintf("%d:%d %s", line+1-bodies[i].first, col+1, d.Msg)
 				}
 			}
+			var now strings.Builder
+			now.WriteString(src + "===\n")
 			for i, b := range bodies {
+				now.WriteString(cmp.Or(got[i], "-") + "\t" + b.code + "\n")
 				if cmp.Or(got[i], "-") != b.want {
 					t.Errorf("got %s\nwant %s\n%s", cmp.Or(got[i], "-"), b.want, b.code)
 				}
 			}
+			written(t, filepath.Join("bodies", name+".txt"), now.String())
 		})
 	}
 }

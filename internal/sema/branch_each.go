@@ -1,0 +1,104 @@
+package sema
+
+import (
+	"slices"
+
+	"github.com/MARCROCK22/vlupus/internal/syntax"
+)
+
+// asEach reads the branch b of a `match` of x again with each of the types in casts, which it is for, as V
+// does, and reports what is wrong with one of them. told is how much was reported before the branch.
+func (c *checker) asEach(x syntax.Expr, b *syntax.MatchBranch, casts []cast, told int, valued bool, want Type) {
+	if len(casts) < 2 || !c.plain() || c.single || c.info == nil || !mentions(b.Body, x) {
+		return
+	}
+	var places statements
+	wrong := map[syntax.Span]bool{} // where something has been said
+	for _, k := range casts {
+		if k.t == nil || !known(k.t) {
+			continue
+		}
+		q, e := *c, *c.env
+		e.c, q.env, q.single = &q, &e, true
+		q.info = &part{in: c.info.in, span: c.info.span, stmts: c.info.stmts}
+		s := q.open(b)
+		s.thin = true
+		q.narrow([]cast{{path: k.path, t: k.t, each: true}}, b.Body.Pos())
+		if valued {
+			q.blockValue(b.Body, want)
+		} else {
+			q.block(b.Body)
+		}
+		q.close(s)
+		if !slices.ContainsFunc(q.info.diags, func(g Diag) bool { return g.Severity == Error }) {
+			continue
+		}
+		if places == nil {
+			places = statementsIn(b.Body)
+			for _, g := range c.info.diags[told:] {
+				wrong[places.around(g.Span)] = wrong[places.around(g.Span)] || g.Severity == Error
+			}
+		}
+		for _, g := range q.info.diags {
+			at := places.around(g.Span)
+			if g.Severity != Error || wrong[at] {
+				continue
+			}
+			wrong[at] = true
+			g.Msg += ", when `" + c.text(x) + "` is `" + c.fmt(k.t) + "`"
+			c.tell(g)
+		}
+	}
+}
+
+// isEach reports whether x is what a branch for several types is read again for.
+func (c *checker) isEach(x syntax.Expr) bool {
+	if p := path(bare(x)); c.single && p != "" {
+		k, ok := c.findCast(p)
+		return ok && k.each
+	}
+	return false
+}
+
+// mentions reports whether the name that x begins with is in b.
+func mentions(b *syntax.Block, x syntax.Expr) (found bool) {
+	id, ok := beginning(x).(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	syntax.Walk(b, func(n syntax.Node) bool {
+		if i, ok := n.(*syntax.Ident); ok && i.Name == id.Name {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// isAny reports whether x can have several types, in a branch of a `match` for them.
+func (c *checker) isAny(x syntax.Expr) bool {
+	return !c.isEach(x) && len(c.choices(bare(x))) > 1
+}
+
+// holdsAny reports the elements of x that can have several types, if some of them is not what the first
+// element is: V gives the array the type of that one.
+func (c *checker) holdsAny(x *syntax.ArrayLit) {
+	if !c.plain() {
+		return
+	}
+	var first Type
+	for i, e := range x.Elems {
+		list := c.choices(bare(e))
+		if i == 0 {
+			if first = settle(c.typeQuietly(e)); len(list) > 0 {
+				first = list[0]
+			}
+		}
+		for _, t := range list {
+			if known(t) && known(first) && (!c.assignable(first, t) || isFloat(c.under(t)) && !isFloat(c.under(first))) {
+				c.errorf(e, "mismatch", "this array holds `"+c.fmt(first)+"`, not `"+c.fmt(t)+"`, which `"+c.text(e)+"` can be here")
+				return
+			}
+		}
+	}
+}

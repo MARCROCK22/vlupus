@@ -1,0 +1,26 @@
+@@type Bb = string | []string | []int⏎fn f(s Bb) { match s { string, []string { println(string(s)) } else {} } }⏎fn main() { f(['a']) }
+@@type Bb = string | []string | []int⏎fn f(s Bb) { match s { []int, []string { println(string(s)) } else {} } }⏎fn main() { f(['a']) }
+@@type Bb = string | []string | []int⏎fn f(s Bb) { match s { string, []string { println({s: 1}) } else {} } }⏎fn main() { f(['a']) }
+@@type Bb = string | []string | []int⏎fn f(s Bb) { match s { string { println(s or { 'a' }) } else {} } }⏎fn main() { f(['a']) }
+@@type Bb = string | []string | []int⏎fn f(s Bb) { if s is string { println(s or { 'a' }) } }⏎fn main() { f(['a']) }
+@@type Bb = string | []string | []int⏎fn f(s Bb) { println(s or { 'a' }) }⏎fn main() { f(['a']) }
+@@fn f(s string) { println(s or { 'a' }) }⏎fn main() { f('a') }
+@@fn f(s ?string) { if s != none { println(s or { 'a' }) } }⏎fn main() { f('a') }
+@@struct Ss { a int }⏎struct Rr { b int }⏎type Bb = Ss | Rr | []int⏎fn f(s Bb) { match s { Ss { _ = *s } else {} } }⏎fn main() { f(Ss{}) }
+@@struct Ss { a int }⏎struct Rr { b int }⏎type Bb = Ss | Rr | []int⏎fn f(s Bb) { match s { []int { _ = *s } else {} } }⏎fn main() { f(Ss{}) }
+@@struct Ss { a int }⏎struct Rr { b int }⏎type Bb = Ss | Rr | []int⏎fn f(s Bb) { match s { Ss, []int { _ = *s } else {} } }⏎fn main() { f(Ss{}) }
+@@struct Ss { a int }⏎struct Rr { b int }⏎type Bb = Ss | Rr | []int⏎fn f(s Bb) { _ = *s }⏎fn main() { f(Ss{}) }
+@@struct Ss { a int }⏎fn f(s Ss) { _ = *s }⏎fn main() { f(Ss{}) }
+@@fn f(s []int) { _ = *s }⏎fn main() { f([1]) }
+@@fn main() { s := [1]⏎_ = *s }
+@@fn main() { s := 1⏎_ = *s }
+@@type Bb = int | f64 | string⏎fn f(s Bb) { match s { int, f64 { println(s + 1) } else {} } }⏎fn main() { f(1.5) }
+@@type Bb = int | f64 | string⏎fn f(s Bb) { match s { int, f64 { println(1 + s) } else {} } }⏎fn main() { f(1.5) }
+@@type Bb = int | f64 | string⏎fn f(s Bb) { match s { int, f64 { println([1, s]) } else {} } }⏎fn main() { f(1.5) }
+@@type Bb = int | i64 | string⏎fn f(s Bb) { match s { int, i64 { println([1, s]) } else {} } }⏎fn main() { f(1) }
+@@type Bb = int | i64 | string⏎fn f(s Bb) { match s { int, i64 { println([s]) } else {} } }⏎fn main() { f(1) }
+@@type Bb = int | i64 | string⏎fn f(s Bb) { match s { int, i64 { println([s, 1]) } else {} } }⏎fn main() { f(1) }
+@@type Bb = int | i64 | string⏎fn f(s Bb) { match s { int, i64 { println([i64(1), s]) } else {} } }⏎fn main() { f(1) }
+@@fn main() { println([1, 1.5]) }
+@@fn main() { s := 1.5⏎ println([1, s]) }
+@@fn main() { s := i64(1)⏎ println([1, s]) }

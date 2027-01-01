@@ -49,6 +49,7 @@ const (
 	OwnField       // of the compiler
 	OwnMethod      // of the compiler
 	Flag           // such as linux in `$if linux`
+	Integer        // such as u24, a type that has its name from how many bits it has
 )
 
 // shared is an occurrence of the name of a member that a value of several types has in each.
@@ -83,6 +84,7 @@ type cast struct {
 	opened bool  // an option that is not none
 	anew   bool  // it was assigned: what was known of its fields does not count, nor of it if t is nil
 	empty  bool  // an option that is none, until something is assigned to it
+	each   bool  // it is one of those that it can be: see asEach
 	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
 	from   int32 // where it begins to hold
 }
@@ -193,8 +195,9 @@ type checker struct {
 	info      *part // nil when only the type of an expression is wanted
 	scope     *Scope
 	fn        *fnInfo
-	mute      int // above zero, problems are not reported
-	onlyNames int // above zero, only the names that are not there are reported
+	mute      int  // above zero, problems are not reported
+	single    bool // a branch for several types is being read again with one of them: see asEach
+	onlyNames int  // above zero, only the names that are not there are reported
 	each      *each
 	// loose is where V goes on although something is missing or left over, and doubt tells
 	// that one of them touches what is being checked, so that nothing about it is certain.
@@ -264,6 +267,7 @@ type checker struct {
 	field     oneField          // the field for which the body of a `$for` is being read
 	anyC      bool              // a name of C may be one that nobody declares
 	nameless  *syntax.Selector  // the last of them where nothing did
+	passing   syntax.Expr       // the last operation that was given to a function
 	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
 	bare      []bareFn          // the functions with type parameters that are named as values
@@ -967,6 +971,9 @@ func (c *checker) interfaceDecl(d *syntax.InterfaceDecl) {
 		for _, f := range d.Fields { // V says nothing of those that are repeated
 			if f.Name != nil {
 				c.lower(f.Name, "field")
+				if n := f.Name.Name; c.unit.File.Generated && (n == "_typ" || n == "_object" || n == "_object_is_boxed") {
+					c.rule(f.Name, Error, "name", "every value of an interface has a `"+n+"` in C already: give the field another name")
+				}
 			}
 		}
 		for _, m := range d.Methods {

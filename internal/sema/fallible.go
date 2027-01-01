@@ -72,8 +72,11 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 	case *syntax.Unary:
 		return x.Op == syntax.Arrow || x.Op == syntax.Amp && c.mayFail(x.X, c.info.typeOf(x.X))
 	case *syntax.Ident:
-		k, ok := c.findCast(path(x))
-		return ok && !k.opened
+		if k, ok := c.findCast(path(x)); ok && !k.opened {
+			_, wrapped := unwrap(c.option(c.whole(x)))
+			return wrapped
+		}
+		return false
 	case *syntax.Selector:
 		_, wrapped := unwrap(c.option(c.whole(x)))
 		return wrapped
