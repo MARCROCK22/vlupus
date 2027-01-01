@@ -38,6 +38,9 @@ func TestChildrenIsComplete(t *testing.T) {
 			Walk(d, func(n Node) bool {
 				want := map[Node]bool{}
 				fieldNodes(reflect.ValueOf(n).Elem(), want)
+				if fn, ok := n.(*FnDecl); ok && len(fn.Results) > 0 { // what it returns has names, and both are its children
+					delete(want, fn.Ret)
+				}
 				got := map[Node]bool{}
 				Children(n, func(c Node) { got[c] = true })
 				for c := range want {

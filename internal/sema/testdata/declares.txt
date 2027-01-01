@@ -7416,7 +7416,7 @@ fn main() {
 	println(Meter.top) // ERROR the type `Meter` has no `top`
 	println(int.max) // ERROR the type `int` has no `max`
 	println(int.str) // ERROR a method of `int` can only be called: write a function that does it
-	println(string.trim)
+	println(string.split)
 	println(string.len) // ERROR `len` is a field of the values of `string`, not of the type: write it after one of them
 	$for f in Point.fields {
 		println(f.name)

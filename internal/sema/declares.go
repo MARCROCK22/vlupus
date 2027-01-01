@@ -427,7 +427,7 @@ func (c *checker) sumRules(d *syntax.TypeDecl, o *Object) {
 }
 
 // namedRules reports what the variants of the sum type o cannot hold.
-func (c *checker) namedRules(d *syntax.TypeDecl, o *Object) {
+func (c *checker) namedRules(o *Object) {
 	if o == nil || !c.ruled() {
 		return
 	}

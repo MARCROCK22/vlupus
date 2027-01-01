@@ -83,7 +83,7 @@ fn main() {
 module geo
 pub fn move(x| int, y int) int { return x - y }
 fn back() int { return move(x: 1, y: 2) }
-`, "from", "geo/geo.v:2: pub fn move(from int, y int) int { return from - y }\ngeo/geo.v:3: fn back() int { return move(from: 1, y: 2) }\nmain.v:3: 	println(geo.move(y: 2, from: 1))"},
+`, "from", "geo.v:2: pub fn move(from int, y int) int { return from - y }\ngeo.v:3: fn back() int { return move(from: 1, y: 2) }\nmain.v:3: 	println(geo.move(y: 2, from: 1))"},
 		{"function called while compiling", `
 -- main.v --
 fn che|ck(n int) { assert n > 1 }

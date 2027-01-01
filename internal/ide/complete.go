@@ -786,7 +786,7 @@ func (c *completer) membersOf(x syntax.Expr) {
 		c.module(key)
 		return
 	}
-	if t == nil && reflected(x) {
+	if _, whole := x.(*syntax.Builtin); (t == nil || whole) && reflected(x) { // typeof(y) alone is a text
 		c.facts()
 		return
 	}

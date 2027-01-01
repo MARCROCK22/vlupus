@@ -3054,9 +3054,10 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 				return U32
 			}
 		}
-		if x.Kind == syntax.KwSizeOf || x.Kind == syntax.KwIsRefType { // V only wants the type of it
+		switch x.Kind {
+		case syntax.KwSizeOf, syntax.KwIsRefType: // V only wants the type of it
 			c.takesMut(a)
-		} else if x.Kind == syntax.KwTypeOf {
+		case syntax.KwTypeOf:
 			c.typing = a
 		}
 		v := c.expr(a, want)

@@ -633,7 +633,7 @@ func (c *checker) typeDecl(d *syntax.TypeDecl, o *Object) {
 			c.heading = headed{}
 			return
 		}
-		c.namedRules(d, o)
+		c.namedRules(o)
 		for _, v := range d.Variants {
 			if call, ok := v.(*syntax.Call); ok {
 				for _, a := range call.Args {

@@ -122,7 +122,7 @@ func policy(rest string) string {
 // takenByC are the names that C, or the C that V writes, has for something else.
 var takenByC = func() map[string]bool {
 	m := map[string]bool{}
-	for _, name := range strings.Fields(`auto break case char const continue default do double else enum extern float for goto if inline int
+	for name := range strings.FieldsSeq(`auto break case char const continue default do double else enum extern float for goto if inline int
 		long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while
 		i8 i16 i32 i64 u8 byte u16 u32 u64 bool voidptr int_literal float_literal chan string array Array map mapnode DenseArray SortedMap
 		__v_option __v_result IError true false elem_size c_name rint y0 y1 yn j0 j1 jn drem scalb`) {
