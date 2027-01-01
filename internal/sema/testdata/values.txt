@@ -848,8 +848,8 @@ fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]in
 	_ = ?string(1.5) // ERROR `f64` cannot be cast to `?string`
 	_ = ?string(true)
 	_ = ?string(s)
-	_ = ?Point(i) // ERROR `int` cannot be cast to `?Point`
-	_ = ?Point(1) // ERROR `int` cannot be cast to `?Point`
+	_ = ?Point(i) // ERROR `int` cannot be cast to the struct `Point`
+	_ = ?Point(1) // ERROR `int` cannot be cast to the struct `Point`
 	_ = ?Point(p)
 	_ = ?Color(1)
 	_ = ?Num(s)
@@ -857,7 +857,7 @@ fn to_options(i int, s string, lb []u8, p Point, c Color, n Num, m map[string]in
 	_ = ?[]int(lb) // ERROR `[]u8` cannot be cast to `[]int`
 	_ = ?[]int([u8(1)])
 	_ = ?[]int(m) // ERROR `map[string]int` cannot be cast to `[]int`
-	_ = ?Many(p) // ERROR `Point` cannot be cast to `Many`
+	_ = ?Many(p) // ERROR `Point` is not a variant of `Many`
 	_ = ?u8(oi)
 	_ = ?int(oi)
 	_ = ?int(os) // ERROR `?string` cannot be cast to `?int`
@@ -2140,17 +2140,17 @@ fn square(n int) int {
 	return n * n
 }
 
-fn drive(speed u8) {}
+fn drive(_speed u8) {}
 
-fn slide(n i8, m i16, o Tiny, p ?u8) {}
+fn slide(_n i8, _m i16, _o Tiny, _p ?u8) {}
 
-fn spread(all ...u8) {}
+fn spread(_all ...u8) {}
 
-fn letters(a rune, b usize, c isize) {} // WARNING `usize` is deprecated: use `uint` // WARNING `isize` is deprecated: use `int`
+fn letters(_a rune, _b usize, _c isize) {} // WARNING `usize` is deprecated: use `uint` // WARNING `isize` is deprecated: use `int`
 
-fn park(e Extras) {}
+fn park(_e Extras) {}
 
-fn (c Car) turn(by i8) {}
+fn (c Car) turn(_by i8) {}
 
 fn ranges(c Car, n Count16) {
 	drive(255)
@@ -2210,7 +2210,7 @@ fn gears(n int) {
 	println(Gear(7)) // ERROR a number can only be cast to `Gear` inside `unsafe {}`
 }
 
-fn gears_of[T](x T) Gear {
+fn gears_of[T](_x T) Gear {
 	drive(300)
 	return unsafe { Gear(7) }
 }

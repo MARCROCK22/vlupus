@@ -84,33 +84,3 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 	}
 	return true
 }
-
-// cannot be.
-func (c *checker) neverNone(x *syntax.Binary, lt, rt Type) {
-	if x.Op != syntax.Eq && x.Op != syntax.Ne || len(c.tparams) > 0 {
-		return
-	}
-	of, t := x.X, lt
-	if lt == None {
-		of, t = x.Y, rt
-	}
-	if t == None {
-		c.rule(x, Error, "operand", "`none` cannot be compared with itself")
-		return
-	}
-	if _, wrapped := unwrap(c.option(t)); wrapped || !known(t) || t == Void {
-		return
-	}
-	if p, ok := c.under(t).(*Pointer); ok && isOption(c.under(p.Elem)) {
-		return
-	}
-	switch y := bare(of).(type) {
-	case *syntax.Selector, *syntax.Index:
-		return
-	case *syntax.Ident:
-		if c.wasOption(y) {
-			return
-		}
-	}
-	c.rule(x, Error, "mismatch", "`"+c.fmt(settle(t))+"` is not an option: it is never `none`")
-}

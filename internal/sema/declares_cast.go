@@ -11,13 +11,16 @@ import (
 
 // badCast reports x, a value of type from, if it cannot be converted to the type to.
 func (c *checker) badCast(x syntax.Expr, to, from Type) bool {
+	if from == None {
+		return false
+	}
 	u := c.under(to)
 	switch u := u.(type) {
 	case *Basic:
 		return isNumber(u) && c.badNumber(x, u, to, from)
 	case *Fn, *Named:
 	case *Option:
-		if _, both := c.under(from).(*Option); both || from == None {
+		if _, both := c.under(from).(*Option); both {
 			return false
 		}
 		if _, isFn := c.under(u.Elem).(*Fn); !isFn && !c.isKind(u.Elem, SumObj) && !(isNumber(c.under(from)) && c.isKind(u.Elem, StructObj)) {

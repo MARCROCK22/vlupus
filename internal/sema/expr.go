@@ -3269,7 +3269,7 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 				}
 			}
 		}
-		if c.unsafe > 0 && x.Op <= syntax.Ne && isZeroValue(x.Y) && c.isReference(x.X) {
+		if c.unsafe > 0 && x.Op <= syntax.Ne && isZeroValue(x.Y) && c.isReference(x.X) && c.isStruct(lt) {
 			return Bool // whether a `mut` parameter refers to something
 		}
 		if !c.comparable(lt, rt) || c.neverEqual(x, lt, rt) {
