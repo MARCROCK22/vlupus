@@ -701,7 +701,7 @@
 -	@@type Scalar = int | string⏎fn f(value Scalar) int { if value is int { mut local := value⏎local += 1⏎if value !is int { return -1 }⏎mut after := value⏎after += 2⏎return local + after }⏎return -2 }⏎fn main() { f(1) }
 -	@@interface Source { len int }⏎fn main() { println(Source('test').len)⏎println(Source([1]).len) }
 -	@@interface Source { len int }⏎fn main() { println(Source({'a': 1}).len) }
-2:28 `string` does not implement `Source`: it has no field `str`	@@interface Source { str int }⏎fn main() { println(Source('test').str) }
+2:28 `string` does not implement `Source`: its field `str` should be a `int`	@@interface Source { str int }⏎fn main() { println(Source('test').str) }
 -	@@interface Source { cap int }⏎fn main() { println(Source([1]).cap) }
 2:28 `string` does not implement `Source`: it has no field `cap`	@@interface Source { cap int }⏎fn main() { println(Source('a').cap) }
 -	@@comptime fn f(n int) int { return n }⏎enum Aa { a = $comptime(f(4))⏎b }⏎fn main() { println(int(Aa.b)) }
@@ -1055,3 +1055,31 @@
 2:7 unexpected `a`, expected the end of the line	EXTRA a 'for i, v' | DOUBT-no-effect the value of `i` is not used
 2:7 unexpected `c`, expected the end of the line	EXTRA c 'for k, ⏎ println(n)' | DOUBT-no-effect the value of `k` is not used
 2:7 unexpected `a`, expected the end of the line	EXTRA a 'for k, v' | DOUBT-no-effect the value of `k` is not used
+-	@@struct Square { side int }⏎type Ref = &Square⏎fn f(at Ref) {⏎ if [at] != [at] { println(1) }⏎}⏎fn main() { f(&Square{}) }
+-	@@struct Square { side int }⏎fn f(at &Square) {⏎ if [at] != [at] { println(1) }⏎}⏎fn main() { f(&Square{}) }
+-	@@struct Square { side int }⏎type Ref = &Square⏎fn f(at Ref) {⏎ if at != at { println(1) }⏎}⏎fn main() { f(&Square{}) }
+-	@@struct Square { side int }⏎type Ref = &Square⏎fn f(at Ref) {⏎ if [at] == [at] { println(1) }⏎}⏎fn main() { f(&Square{}) }
+-	@@fn f(ch chan f64, v f64) ?f64 {⏎ ch <- v?⏎ return v + 1.0⏎}⏎fn main() { f(chan f64{}, 1.0) or {} }
+-	@@fn f(ch chan int, v int) ? {⏎ ch <- v?⏎}⏎fn main() { f(chan int{}, 1) or {} }
+-	@@fn f(ch chan int, v ?int) ? {⏎ ch <- v?⏎}⏎fn main() { f(chan int{}, 1) or {} }
+-	@@fn f(ch chan int, v int) ! {⏎ ch <- v!⏎}⏎fn main() { f(chan int{}, 1) or {} }
+-	@@fn f(ch chan int, v int) {⏎ ch <- v or { return }⏎}⏎fn main() { f(chan int{}, 1) }
+-	@@fn f(ch chan int) ! {⏎ ch <- 1 + 2!⏎}⏎fn main() { f(chan int{}) or {} }
+-	@@fn f(ch chan int, v []int) ! {⏎ ch <- v[0]!⏎}⏎fn main() { f(chan int{}, [1]) or {} }
+3:8 `!` needs an option or a result, and this is `int`	@@fn g() int { return 1 }⏎fn f(ch chan int) ! {⏎ ch <- g()!⏎}⏎fn main() { f(chan int{}) or {} }
+-	@@fn f(ch chan int, v int) {⏎ ch <- v!⏎}⏎fn main() { f(chan int{}, 1) }
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@fn size(n int) int { return n * 2 }⏎enum E {⏎ a = $comptime(size(4))⏎ b⏎}⏎fn main() { println(int(E.b)) }
+2:6 an enum cannot have a name of one letter: they are for type parameters	@@fn size(n int) int { return n * 2 }⏎enum E {⏎ a = size(4)⏎ b⏎}⏎fn main() { println(int(E.b)) }
+4:25 this array holds `&u32`, not `&f32`	@@fn main() {⏎ small := f32(1)⏎ other := u32(1)⏎ q := unsafe { [&other, &small] }⏎ println(q.len)⏎}
+4:16 this array holds `&int`, not `&f32`	@@fn main() {⏎ small := f32(1)⏎ other := int(1)⏎ q := [&other, &small]⏎ println(q.len)⏎}
+-	@@interface Source { str &u8 }⏎fn main() { println(Source('test').str) }
+-	@@interface Source { is_lit int }⏎fn main() { println(Source('test').is_lit) }
+2:28 `string` does not implement `Source`: its field `is_lit` should be a `bool`	@@interface Source { is_lit bool }⏎fn main() { println(Source('test').is_lit) }
+-	@@interface Source { len int }⏎fn main() { println(Source('test').len) }
+-	@@interface Source { len u8 }⏎fn main() { println(Source('test').len) }
+-	@@interface Source { str() string }⏎fn main() { println(Source('test').str()) }
+-	@@interface Source { len int }⏎fn main() { println(Source([1]).len) }
+2:28 `[]int` does not implement `Source`: its field `len` should be a `string`	@@interface Source { len string }⏎fn main() { println(Source([1]).len) }
+-	@@interface Source { data voidptr }⏎fn main() { println(Source([1]).data) }
+2:28 `[]int` does not implement `Source`: its field `data` should be a `int`	@@interface Source { data int }⏎fn main() { println(Source([1]).data) }
+2:28 `map[string]int` does not implement `Source`: its field `len` should be a `bool`	@@interface Source { len bool }⏎fn main() { println(Source({'a': 1}).len) }

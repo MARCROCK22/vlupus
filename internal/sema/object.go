@@ -54,7 +54,9 @@ type Object struct {
 	locks bool // its elements are `shared`
 	turns bool // the variable of a loop over something
 	made  bool // what it refers to was written in its definition, or in that of another one
-	Type  Type // of locals and fields; use World.TypeOf otherwise
+	// received marks a variable that a select gives its value: V does not mind that it can change.
+	received bool
+	Type     Type // of locals and fields; use World.TypeOf otherwise
 	// Import is the key of the package a ModuleObj stands for, "" if not found.
 	Import string
 	// Magic marks names that exist without being written, such as `it` or `err`.
@@ -368,7 +370,11 @@ func (p *Package) twice(old, o *Object) {
 		return
 	}
 	for _, o := range []*Object{old, o} {
-		if d, ok := o.Node.(*syntax.FnDecl); ok && d.Receiver != nil {
+		d, ok := o.Node.(*syntax.FnDecl)
+		if ok && d.Body == nil {
+			return // it only says that there is one
+		}
+		if ok && d.Receiver != nil {
 			// Methods of List[T] and List[int] can live together, and those of C.List and List.
 			if t := string(o.Unit.File.Src[d.Receiver.Type.Pos():d.Receiver.Type.End()]); strings.ContainsAny(t, "[.") {
 				return

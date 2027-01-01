@@ -586,7 +586,7 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		own = o != nil && (o.Kind != ConstObj || x != c.callee || isFn(c.w.typeOf(o, c.busy))) // V still converts with u1(x)
 	}
 	if b != nil && !own { // builtin also declares a struct `string`
-		c.outdated(x, b)
+		c.oldInteger(x, b)
 		return &typeValue{b}
 	}
 	o := c.lookup(name)
@@ -904,6 +904,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if m.Obj.Kind == FieldObj {
 				if !call { // V lets anybody call a function that is private in a field
 					c.checkField(x.Sel, xt, m.Obj)
+					c.oldField(x.Sel, xt, m.Obj)
 				}
 			} else if m.Obj.Owner == nil && m.Obj.Kind == MethodObj && !c.w.promotes(c.pkg, xt) {
 				c.checkPub(x.Sel, m.Obj)
@@ -916,7 +917,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case absent:
 		if m, f := c.beforeCasts(x.X, name, call); f == present {
 			c.useMember(x.Sel, &m)
-			if !call {
+			if call {
+				c.ofInterface(x, xt, &m)
+			} else {
 				c.ofOther(x, xt, &m, name)
 			}
 			return m.Type, &m
@@ -1403,6 +1406,9 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 		// naming a private type or function is fine, making or calling one is not
 		c.checkPub(x.Sel, o)
 	}
+	if o.Kind == ConstObj || o.Kind == FnObj && x != c.callee {
+		c.outdated(x.Sel, o)
+	}
 	t := c.w.typeOf(o, c.busy)
 	if o.Kind.IsType() {
 		return &typeValue{t}
@@ -1452,6 +1458,7 @@ func (c *checker) index(x *syntax.Index) Type {
 			}
 			return t // of a variable, or the parameters are those of the receiver
 		}
+		c.paramsOf(x, o)
 		m, params := map[string]Type{}, o.TypeParams()
 		at := 0
 		if o.Kind == MethodObj { // those of the receiver may come before
@@ -1780,7 +1787,7 @@ func (c *checker) mustReturn(x *syntax.Postfix, t Type) {
 // of a call, as another one may be meant. An element of a list is still that for V, unless a
 // name is not known.
 func (c *checker) despite(told int, x syntax.Expr, t Type) Type {
-	if c.told() == told {
+	if !c.failed(told) {
 		return t
 	}
 	_, isIndex := bare(x).(*syntax.Index)
@@ -1817,7 +1824,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		} else if !isCall && c.told() == told {
 			c.neverFails(x.X, t, syntax.Span{P: int32(x.X.End()), E: x.Body.P}, "or")
 		}
-		if c.told() > told && c.fn != nil { // V does not look at the block
+		if c.failed(told) && c.fn != nil { // V does not look at the block
 			defer func(lost bool) { c.fn.lost = lost }(c.fn.lost)
 			c.fn.lost = true
 		}
@@ -1843,7 +1850,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 		}
 	}
 	c.inFull(x.Body, func() { bt, ends = c.blockValue(x.Body, wanted) })
-	if c.told() > told {
+	if c.failed(told) {
 		return nil // V does not know what it gives either
 	}
 	switch y := x.X.(type) {
@@ -1929,7 +1936,7 @@ func (c *checker) structLit(x *syntax.StructLit, want Type) Type {
 		inner, _ := unwrap(want)
 		if n, ok := c.under(inner).(*Named); ok && n.Name == inlineStruct {
 			t = n
-		} else if n == nil {
+		} else {
 			return c.inlineOf(x)
 		}
 	} else if x.Type != nil {
@@ -1990,7 +1997,7 @@ func (c *checker) integer(x syntax.Expr, t Type, what string) {
 	}
 	if _, wrapped := unwrap(t); wrapped {
 		told := c.told()
-		if c.mustUnwrap(x, t); c.told() > told {
+		if c.mustUnwrap(x, t); c.failed(told) {
 			return
 		}
 	}
@@ -2106,6 +2113,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			}
 		}
 		return t
+	case *Fn:
+		if c.under(t) == Type(u) { // and not a reference to it
+			c.noFnLit(x, t)
+		}
 	case *Named:
 		o := c.w.decl(c.pkg, u)
 		if o != nil && (o.Kind == StructObj) {
@@ -2113,6 +2124,10 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 				c.cannotMake(x, t, o)
 			}
 			params := o.TypeParams()
+			if len(params) == 0 && x.Type != nil {
+				c.outdated(x.Type, o)
+				c.emptyInterfaces(x, o, want)
+			}
 			if len(params) == 0 || len(u.Args) > 0 || t != Type(u) {
 				c.structFields(x, u, o, nil)
 				return t
@@ -2370,6 +2385,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 		c.useMember(f.Name, &m)
 		if m.Obj != nil {
 			c.checkField(f.Name, n, m.Obj)
+			c.oldField(f.Name, n, m.Obj)
 		}
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
 		if !arg && c.behind(f.X, m.Type, got, true) {
@@ -2481,12 +2497,9 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case isPointer(elem) && c.isInterface(deref(elem)) && c.assignable(deref(elem), t):
 		case (elem == IntLit || elem == FloatLit) && isNumber(t): // the first one tells
 		case elem != nil && t != nil && !c.assignable(elem, t):
-			if p, ok := c.under(elem).(*Pointer); ok {
-				if f, ok := c.under(t).(*Pointer); ok && c.readsAs(p, f, false) {
-					continue
-				}
-			}
-			if c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
+			p, _ := c.under(elem).(*Pointer)
+			number := p != nil && isNumber(c.under(p.Elem)) // `unsafe` would let the other one be given for it
+			if !number && c.assignable(t, elem) && c.under(t) != Voidptr && (elem == None || !isOption(t)) {
 				elem = t
 			} else {
 				c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
@@ -2805,10 +2818,10 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		if i == 0 {
 			t = v
 		}
-	}
-	if x.Kind == syntax.KwDump && t == Void && len(x.Args) == 1 {
-		c.noValue(x.Args[0])
-		return nil
+		if x.Kind == syntax.KwDump && v == Void && len(c.tparams) == 0 && c.ruled() {
+			c.noValue(a)
+			return nil
+		}
 	}
 	switch x.Kind {
 	case syntax.KwSizeOf, syntax.KwOffsetOf:
@@ -2997,7 +3010,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		c.operandBool(last, x.Op, asked && last == x.X)
 		s := c.open(syntax.Span{P: int32(chain[0].Y.Pos()), E: int32(x.End())})
 		for _, b := range chain {
-			c.castsAsMut(last, x.Op == syntax.AndAnd, x.Op == syntax.OrOr)
+			c.saysMut(last, x.Op == syntax.AndAnd)
 			c.narrow(c.casting(last, x.Op == syntax.AndAnd), last.End())
 			last = b.Y
 			c.operandBool(last, x.Op, asked && b == x)

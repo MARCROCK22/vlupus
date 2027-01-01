@@ -32,7 +32,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 		if s.Bare() { // a, b or i++, j++
 			for _, x := range s.Results {
 				told := c.told()
-				if t := c.expr(x, nil); c.told() == told {
+				if t := c.expr(x, nil); !c.failed(told) {
 					c.idle(x, t)
 				}
 			}
@@ -57,7 +57,7 @@ func (c *checker) stmt(s syntax.Stmt) {
 			} else if t := c.gives(s.Cond, Bool); c.told() == told && !c.isReferenceType(t) { // V takes `for p := first; p; p = p.next`
 				c.isBool(s.Cond, t, "for")
 			}
-			c.castsAsMut(s.Cond, true, false)
+			c.saysMut(s.Cond, true)
 			c.narrow(c.casting(s.Cond, true), s.Cond.End())
 		}
 		if s.Post != nil {
@@ -211,6 +211,9 @@ func (c *checker) since(x *syntax.If) {
 	if truth && (len(rest) == 0 || rest[len(rest)-1].Cond != nil || slices.ContainsFunc(rest, func(b *syntax.IfBranch) bool { return !c.stops(b.Body.Stmts, false) })) {
 		return
 	}
+	if len(rest) == 0 {
+		c.saysMut(first.Cond, false)
+	}
 	cond, _ := bare(first.Cond).(*syntax.Binary)
 	casts := c.casting(first.Cond, truth)
 	if !truth {
@@ -267,7 +270,7 @@ func (c *checker) exprStmt(x syntax.Expr) {
 	t := c.exprValued(x, nil)
 	if r, ok := t.(*Result); ok {
 		c.dropped(x, r)
-	} else if c.told() == told {
+	} else if !c.failed(told) {
 		c.idle(x, t)
 	}
 }
@@ -562,6 +565,12 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	switch {
 	case len(s.Rhs) == len(s.Vars):
 		for i, r := range s.Rhs {
+			if len(s.Vars) > 1 {
+				c.defining = s.Vars[:i]
+				if len(defining) > 0 { // in a block that is the value of another one
+					c.defining = slices.Concat(defining, c.defining)
+				}
+			}
 			c.typeless(r)
 			c.without(r)
 			t := c.valued(r, nil)
@@ -607,6 +616,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	case len(s.Rhs) == 1:
 		if len(s.Vars) > 1 {
 			c.several, _ = s.Rhs[0].(*syntax.If)
+			c.defining = defining // one call gives them all
 		}
 		t := c.valued(s.Rhs[0], nil)
 		c.mustHandleAll(s.Rhs[0], t)
@@ -626,7 +636,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.errorf(at, "count", "assignment mismatch: "+count(len(s.Vars), "variable")+" but "+count(len(s.Rhs), "value"))
 		c.doubt = doubt
 	}
-	failed := c.told() > told // that the variable is not used may follow from it
+	failed := c.failed(told) // that the variable is not used may follow from it
 	c.defining = defining
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
@@ -639,6 +649,9 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
 		c.nameOf(v.Name)
+		if len(s.Rhs) == len(s.Vars) && !c.receiving {
+			c.hidesDeclared(v.Name)
+		}
 		o := c.bind(v.Name, VarObj, settle(types[i]), mut)
 		o.Node = v
 		if v.Kind == syntax.KwStatic && c.safely() && !c.fn.unsafe {
@@ -656,6 +669,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			o.made = c.isMade(s.Rhs[i])
 		}
 		o.used = failed || c.receiving // V does not look at what a select receives
+		o.received = c.receiving
 		o.locks = len(s.Rhs) == len(s.Vars) && holdsShared(s.Rhs[i])
 		o.used = o.used || len(s.Rhs) == len(s.Vars) && isTemplate(s.Rhs[i]) // nor at what a template gives
 		if !o.Mut && len(s.Rhs) == len(s.Vars) && c.narrows(s.Rhs[i]) && c.lasting(s.Rhs[i]) {
@@ -1093,6 +1107,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		rt := c.valued(r, lt)
 		c.elseless(r)
 		if _, isType := rt.(*typeValue); isType {
+			c.withoutBody(r)
 			rt = nil
 		}
 		if i >= len(s.Lhs) || len(s.Rhs) != len(s.Lhs) {
@@ -1118,6 +1133,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		if s.Op != syntax.Assign && c.uncalled(r, rt) {
 			continue
 		}
+		c.givesOther(s, s.Lhs[i], lt, rt)
 		switch s.Op {
 		case syntax.Assign:
 			id, _ := s.Lhs[i].(*syntax.Ident)
@@ -1396,7 +1412,7 @@ func (c *checker) forIn(s *syntax.ForIn) {
 		c.takesRange(s.X)
 	}
 	t := c.gives(s.X, nil)
-	failed = c.told() > told
+	failed = c.failed(told)
 	var key, val Type // nil when it is not known what is iterated over
 	byRef := false
 	if r, isRange := s.X.(*syntax.Range); isRange {
@@ -2136,13 +2152,17 @@ func (c *checker) ifExpr(x *syntax.If, want Type, valued bool) Type {
 			}
 			fails = false
 			c.condition(cond, "if")
-			c.castsAsMut(cond, true, i+1 < len(x.Branches) || c.stops(b.Body.Stmts, false))
+			c.saysMut(cond, true)
 			c.narrow(unwrapped(c.casting(cond, true), cond, true), cond.End())
 			c.narrow(c.emptied(cond, true), cond.End())
 			join(b.Body)
 		}
 		c.close(s)
+		if i+1 == len(x.Branches) && i > 0 && b.Cond != nil && c.stops(b.Body.Stmts, false) {
+			c.saysMut(b.Cond, false)
+		}
 		if b.Cond != nil && i+1 < len(x.Branches) {
+			c.saysMut(b.Cond, false)
 			casts := c.casting(b.Cond, false)
 			if len(x.Branches) == 2 && x.Branches[1].Cond == nil {
 				casts = unwrapped(casts, b.Cond, false)
@@ -2539,7 +2559,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 func (c *checker) condition(x syntax.Expr, where string) {
 	told := c.told()
 	t := c.gives(x, Bool)
-	if c.told() > told && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
+	if c.failed(told) && c.fn != nil && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Code == "undefined" && asks(x, d.Span.Pos()) }) {
 		c.fn.lost = true
 	}
 	c.isBool(x, t, where)
@@ -2758,7 +2778,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if complete {
 			c.exhaustive(x, subject, seen, tested, valued)
 		}
-		if len(x.Branches) == 0 && c.told() == told {
+		if len(x.Branches) == 0 && !c.failed(told) {
 			c.errorf(syntax.Span{P: x.P, E: x.P + int32(len("match"))}, "exhaustive", "this match has no branches")
 		}
 	}

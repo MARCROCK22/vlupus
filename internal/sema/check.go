@@ -17,6 +17,7 @@ type Severity uint8
 const (
 	Error Severity = iota + 1
 	Warning
+	Notice // what V only mentions
 )
 
 // Diag is a problem found in a file.
@@ -320,6 +321,11 @@ func (c *checker) told() int {
 	return len(c.info.diags)
 }
 
+// failed tells whether there is an error among what has been reported after the first told.
+func (c *checker) failed(told int) bool {
+	return c.told() > told && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Severity == Error })
+}
+
 // reported tells whether the last report is about the end of x, and later than the first told.
 func (c *checker) reported(told int, code string, x syntax.Expr) bool {
 	n := c.told()
@@ -466,6 +472,7 @@ func (c *checker) importDecl(d *syntax.ImportDecl) {
 	if p == nil {
 		return
 	}
+	c.oldModule(im, p)
 	for _, s := range d.Syms {
 		if o := p.Lookup(Plain(s.Name)); o != nil {
 			c.use(s, o)
@@ -766,6 +773,7 @@ func (c *checker) structBody(d *syntax.StructDecl, o *Object) {
 	c.foreign = c.foreign || d.Lang != "" // so are the structs in its fields
 	c.fieldRules(d.Fields)
 	c.structRules(d, o)
+	c.fieldNotes(d, fields)
 	c.implementsRules(d, o)
 	c.withParams(d.Span, identNames(d.TypeParams), d.TypeParams, func() {
 		c.constraints(d.TypeParams, d.Constraints)
@@ -1379,6 +1387,7 @@ func (c *checker) fnDecl(d *syntax.FnDecl) {
 		}
 		c.missingReturn(d.Name, d.Body, ret, c.isNoreturn(d) || generic && c.returnsLater(d.Body, ret))
 		c.endless(d)
+		c.unread(d, s)
 		c.fn = old
 	})
 }

@@ -15,7 +15,10 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 		return
 	}
 	switch typ := x.Type.(type) {
-	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType:
+	case *syntax.ArrayType:
+		c.heldRules(typ, false)
+		c.unfinished(typ.Elem)
+	case *syntax.MapType, *syntax.ChanType:
 		c.heldRules(typ, false)
 	case *syntax.Ident, *syntax.Selector:
 		if n, ok := t.(*Named); ok && len(n.Args) == 0 {
@@ -176,13 +179,6 @@ func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type
 			c.rule(ix, Error, "type-parameter", "`"+name+"` has "+count(len(d.TypeParams), "type parameter")+", got "+count(len(ix.Args), "type"))
 			return
 		}
-		for _, a := range ix.Args {
-			if id, ok := a.(*syntax.Ident); ok && looksGeneric(id.Name) {
-				if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
-					c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameters")
-				}
-			}
-		}
 		return
 	}
 	if miscounted {
@@ -236,6 +232,38 @@ func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type
 		case f.Variadic && old == IntLit && isFloat(got), !f.Variadic && old == FloatLit && isNumber(got) && !isFloat(got) && got != IntLit:
 			c.rule(a, Error, "mismatch", "`"+p.Name+"` of `"+name+"` cannot be both an integer and a number with decimals: convert one of them")
 			return
+		}
+	}
+}
+
+// paramsOf reports the type parameters that x gives to the generic function o where there are none.
+func (c *checker) paramsOf(x *syntax.Index, o *Object) {
+	if o.Kind != FnObj || len(c.tparams) > 0 || len(x.Args) != len(o.TypeParams()) {
+		return
+	}
+	for _, a := range x.Args {
+		if id, ok := a.(*syntax.Ident); ok && looksGeneric(id.Name) && c.ruled() {
+			if _, unknown := c.typeWritten(id).(*TypeParam); unknown {
+				c.rule(id, Error, "unknown-type", "unknown type `"+id.Name+"`: this function has no type parameters")
+			}
+		}
+	}
+}
+
+// givesOther reports `a += b` if the operator of the struct that a is, of type t, which it takes
+// twice, returns something else.
+func (c *checker) givesOther(s *syntax.AssignStmt, l syntax.Expr, t, rt Type) {
+	if s.Op < syntax.PlusAssign || s.Op > syntax.PercentAssign || !c.isStruct(t) || !identical(t, rt) {
+		return
+	}
+	n, ok := t.(*Named)
+	if !ok || !known(n) || !c.ruled() {
+		return
+	}
+	op := s.Op - syntax.PlusAssign + syntax.Plus
+	if m, ok := c.ownMethod(n, op.String()); ok {
+		if f, ok := m.Type.(*Fn); ok && f != nil && known(f.Ret) && !identical(c.under(f.Ret), c.under(n)) {
+			c.errorf(l, "mismatch", "`"+op.String()+"` of `"+c.fmt(n)+"` returns `"+c.fmt(f.Ret)+"`: `"+s.Op.String()+"` needs that it returns `"+c.fmt(n)+"`")
 		}
 	}
 }

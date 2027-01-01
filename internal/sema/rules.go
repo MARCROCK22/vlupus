@@ -94,6 +94,9 @@ func (c *checker) notReserved(id *syntax.Ident) bool {
 // notImported reports a name that a module which the file imports has already.
 func (c *checker) notImported(id *syntax.Ident) {
 	name := Plain(id.Name)
+	if c.isOwnName(name) { // the import is wrong
+		return
+	}
 	for _, im := range c.unit.Imports {
 		if im.Name == name && len(im.guards) == 0 && name != "_" {
 			c.rule(id, Error, "redefined", "`"+name+"` is already the name of a module that is imported")
@@ -108,6 +111,7 @@ func (c *checker) nameOf(id *syntax.Ident) {
 		return
 	}
 	c.notImported(id)
+	c.ownModule(id)
 	c.notReserved(id)
 	c.lower(id, "variable")
 }
@@ -130,6 +134,7 @@ func (c *checker) importRules(d *syntax.ImportDecl, im *Import) {
 	if last := d.Path[len(d.Path)-1]; d.Alias != nil && d.Alias.Name == last.Name {
 		c.rule(d.Alias, Error, "import", "`"+last.Name+"` is the name that it has already without `as`")
 	}
+	c.notItself(d, im)
 	if im.Name == "_" {
 		return
 	}
@@ -161,6 +166,9 @@ func (c *checker) special(d *syntax.FnDecl, ret Type) {
 		if gives {
 			c.rule(d.Name, Error, "signature", "`main` returns nothing: `exit` gives the code of the program")
 		}
+		if d.Body == nil {
+			c.rule(d.Name, Error, "body", "`main` has no body: add what the program does, as in `fn main() { ... }`")
+		}
 	case "init":
 		if len(d.Params) > 0 {
 			return
@@ -171,6 +179,8 @@ func (c *checker) special(d *syntax.FnDecl, ret Type) {
 		if gives {
 			c.rule(d.Name, Error, "signature", "`init` returns nothing: V calls it before `main`")
 		}
+	default:
+		c.testFn(d, gives)
 	}
 }
 
@@ -196,6 +206,7 @@ func (c *checker) fnRules(d *syntax.FnDecl) {
 	if d.Receiver == nil && d.Static == nil {
 		what = "function"
 		c.notImported(d.Name)
+		c.notPrefixed(d.Name)
 	}
 	if mod := c.unit.Module; d.Body != nil && mod != "os" && mod != "strconv" { // what has no body is of other code
 		c.lower(d.Name, what)
@@ -231,6 +242,7 @@ func (c *checker) paramRules(own *syntax.Param, list []*syntax.Param, literal bo
 		seen[name] = true
 		c.notImported(p.Name)
 		if !literal {
+			c.ownModule(p.Name)
 			c.notReserved(p.Name)
 		}
 	}

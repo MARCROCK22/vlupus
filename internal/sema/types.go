@@ -325,7 +325,7 @@ func identical(a, b Type) bool {
 	case *Named:
 		b, ok := b.(*Named)
 		if ok && (a.Name == inlineStruct || b.Name == inlineStruct) {
-			return true
+			return a.Name == b.Name || a.foreign() || b.foreign()
 		}
 		if !ok || a.Name != b.Name || a.local != b.local || a.foreign() != b.foreign() || !a.foreign() && !samePackage(a.Pkg, b.Pkg) {
 			return false

@@ -117,7 +117,13 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 	if _, ok := bare.(*syntax.AsExpr); ok && len(c.tparams) > 0 {
 		return // there may be something else wrong with it, which is told later
 	}
-	if p := c.place; p.loop || p.value || p.direct || p.unseen || !isIdle(bare) {
+	if p := c.place; p.loop || p.value || p.direct || p.unseen {
+		return
+	}
+	if call, ok := bare.(*syntax.Call); ok {
+		c.mustUse(call)
+	}
+	if !isIdle(bare) {
 		return
 	}
 	what := "the value of this is not used"

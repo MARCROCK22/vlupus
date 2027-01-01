@@ -314,60 +314,6 @@ func (c *checker) holdsLists(n *Named) bool {
 	})
 }
 
-// castsAsMut reports the part of a condition that casts a `mut` variable with an interface without saying `mut`. yes and no
-// tell whether V casts it where the condition holds and where it does not.
-func (c *checker) castsAsMut(x syntax.Expr, yes, no bool) {
-	for {
-		switch y := x.(type) {
-		case *syntax.Paren:
-			x = y.X
-			continue
-		case *syntax.Unary:
-			if y.Op != syntax.Not {
-				return
-			}
-			x, yes, no = y.X, no, yes
-			continue
-		case *syntax.Binary:
-			switch y.Op {
-			case syntax.AndAnd:
-				x, no = y.Y, false
-				continue
-			case syntax.OrOr:
-				x, yes = y.Y, false
-				continue
-			case syntax.KwIs:
-				if yes {
-					c.castAsMut(y)
-				}
-			case syntax.NotIs:
-				if no {
-					c.castAsMut(y)
-				}
-			}
-		}
-		return
-	}
-}
-
-func (c *checker) castAsMut(x *syntax.Binary) {
-	if !c.plainlyOrUnsafe() || c.interfaceOf(c.info.typeOf(x.X)) == nil {
-		return
-	}
-	id, ok := partOf(x.X).(*syntax.Ident)
-	if !ok {
-		return
-	}
-	o, _ := c.local(Plain(id.Name))
-	if o == nil || !o.Mut || o.Magic || c.interfaceOf(o.Type) == nil {
-		return
-	}
-	if to := c.typQuietly(x.Y); !known(to) || to == None || c.interfaceOf(to) != nil {
-		return
-	}
-	c.rule(x.X, Error, "mut-cast", "`"+o.Name+"` can change, so this has to be `mut "+c.text(x.X)+" "+x.Op.String()+" "+c.text(x.Y)+"`")
-}
-
 // typQuietly is typ for a type that was read before.
 func (c *checker) typQuietly(x syntax.Expr) Type {
 	info, outer := c.info, c.env.c

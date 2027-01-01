@@ -457,6 +457,10 @@ func (c *checker) aliasRules(d *syntax.TypeDecl, o *Object) {
 			if len(v) != 1 {
 				return
 			}
+			if _, isFn := v[0].(*Fn); isFn && i == 0 {
+				c.rule(x, Error, "type", "`"+c.fmt(t)+"` is already another name for a function type: write the function type itself")
+				return
+			}
 			u = v[0]
 		}
 	}
@@ -503,6 +507,18 @@ func (c *checker) interfaceRules(d *syntax.InterfaceDecl, o *Object) {
 			return isFn && f.Name == name
 		}) {
 			c.rule(m.Name, Error, "redefined", "there is already a field `"+name+"` that can be called")
+		}
+	}
+	for _, m := range d.Methods {
+		for _, p := range m.Params {
+			if p.Name != nil {
+				c.notReserved(p.Name)
+			}
+		}
+	}
+	for i, f := range d.Fields {
+		if i < len(in.fields) && f.Type != nil && c.isOf(c.under(in.fields[i].Type), o) {
+			c.rule(f.Type, Error, "recursive", "`"+o.Name+"` cannot have itself inside, as no value could be the first: use `?"+c.fmt(in.fields[i].Type)+"`")
 		}
 	}
 	if len(d.Embeds) == 0 {
@@ -598,7 +614,14 @@ func (c *checker) failing(t Type, n *Named, o *Object) string {
 			if f, _ := want.Type.(*Fn); from == nil && want.Name == "str" && f != nil && len(f.Params) == 0 && f.Ret == String && p.printable(t) {
 				continue
 			}
-			if _, f := c.find(t, want.Name, want.Method); f == unsure || f == present && !want.Method && (isContainer(c.under(t)) || c.under(t) == String && want.Name == "len") {
+			m, f := c.find(t, want.Name, want.Method)
+			if f == unsure {
+				continue
+			}
+			if f == present && !want.Method && (isContainer(c.under(t)) || c.under(t) == String) {
+				if w, g := p.settled(want.Type, m.Type); known(w) && known(g) && !p.interchangeable(w, g) {
+					return "its field `" + want.Name + "` should be a `" + c.fmt(want.Type) + "`"
+				}
 				continue
 			}
 			if want.Method {

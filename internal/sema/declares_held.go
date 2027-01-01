@@ -28,7 +28,7 @@ func (c *checker) held(to, from Type, how holder) bool {
 		return true
 	}
 	a, b := c.under(to), c.under(from)
-	if a == nil || b == nil || isInline(a) || isInline(b) || identical(a, b) {
+	if a == nil || b == nil || isInline(a) && isInline(b) || identical(a, b) {
 		return true
 	}
 	if isForeign(a) || isForeign(b) {
@@ -193,7 +193,7 @@ func (c *checker) refers(a, b *Pointer) bool {
 	if c.isPtr(a.Elem) != c.isPtr(b.Elem) {
 		return c.assignableDepth(a.Elem, b.Elem, 1)
 	}
-	return c.held(a.Elem, b.Elem, byRef) || byteLike(c.under(a.Elem)) && byteLike(c.under(b.Elem))
+	return c.readsAs(a, b, false) || c.held(a.Elem, b.Elem, byRef) || byteLike(c.under(a.Elem)) && byteLike(c.under(b.Elem))
 }
 
 // sameAddress reports whether a, which is `byteptr` or `charptr`, is the same as the pointer p.

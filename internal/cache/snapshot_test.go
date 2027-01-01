@@ -557,7 +557,7 @@ pub fn make() shape.Shape { return shape.Shape{} }
 -- main.v --
 import maker
 import shape
-fn show(s shape.Shape) {}
+fn show(_ shape.Shape) {}
 fn main() { show(maker.make()) }
 `)
 	s := cache.New(vtest.Config())

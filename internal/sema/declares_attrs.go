@@ -88,6 +88,12 @@ func (c *checker) attrRules(list []*syntax.Attr, on string, id *syntax.Ident) {
 		return
 	}
 	src := c.unit.File.Src
+	if len(list) > 0 && on == "fn" && hasAttr(list, src, "if") { // V may leave the function out
+		return
+	}
+	if on == "field" && len(list) > 0 && strings.HasSuffix(strings.TrimRight(src[:list[0].P], " \t"), "}") {
+		return // V does not take what follows a value that ends like this for attributes of the field
+	}
 	twice := false // V does not look for others that there are not
 	var uses []*Object
 	var spelled []string
@@ -276,6 +282,10 @@ func (c *checker) placed(n syntax.Span, name, rest, on string, id *syntax.Ident,
 				bad("what `deprecated` says is a string: `@[deprecated: 'use other() instead']`")
 			}
 		}
+	case "deprecated_after":
+		if !hasAttr(list, c.unit.File.Src, "deprecated") {
+			c.note(n, Warning, "attribute", "`deprecated_after` does nothing without `deprecated`")
+		}
 	case "export":
 		if on == "fn" && alone {
 			bad("`export` needs the name for C: `@[export: 'name']`")
@@ -432,19 +442,4 @@ func (c *checker) schemaDecl(d *syntax.StructDecl, fields []*Object) {
 			c.rule(f.Name, Error, "attribute", "a field of an attribute is a string, an integer, a boolean or an enum")
 		}
 	}
-}
-
-// outdated warns about x, the old name of a type of numbers. c can be nil.
-func (c *checker) outdated(x *syntax.Ident, t *Basic) {
-	if c == nil || t != Isize && t != Usize || x == c.branch {
-		return
-	}
-	now := "uint"
-	if t == Isize {
-		if c.pkg.Name == "strconv" {
-			return
-		}
-		now = "int"
-	}
-	c.rule(x, Warning, "deprecated", "`"+x.Name+"` is the old name of a type: use `"+now+"`")
 }

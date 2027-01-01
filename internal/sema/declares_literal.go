@@ -28,6 +28,13 @@ func (c *checker) cannotMake(x *syntax.StructLit, t Type, o *Object) {
 	}
 }
 
+// noFnLit reports a literal x of t, which is a function type.
+func (c *checker) noFnLit(x *syntax.StructLit, t Type) {
+	if x.Type != nil && len(c.tparams) == 0 && c.ruled() {
+		c.errorf(x, "literal", "`"+c.fmt(t)+"` is a function type: give a function, as in `fn () { ... }`")
+	}
+}
+
 // spreads checks x, of type from, which gives a literal of the struct n, declared by o, the fields
 // that are not in given.
 func (c *checker) spreads(x syntax.Expr, from Type, n *Named, o *Object, given map[string]bool) {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Listing what can be imported is a race with the first answer, so it avoids work in
@@ -115,10 +116,13 @@ func TestClauseInComment(t *testing.T) {
 }
 
 func TestGone(t *testing.T) {
+	ago := func(days int) string { return time.Now().AddDate(0, 0, -days).Format(time.DateOnly) }
 	for attrs, want := range map[string]bool{
-		"@[deprecated: 'x']\n@[deprecated_after: '2020-01-31']\n": true,
-		"@[deprecated; deprecated_after: '2020-01-31']\r\n":       true,
-		"@[deprecated: 'x']\n@[deprecated_after: '2999-01-31']\n": false,
+		"@[deprecated; deprecated_after: '" + ago(Patience-1) + "']\n": false,
+		"@[deprecated; deprecated_after: '" + ago(Patience+1) + "']\n": true,
+		"@[deprecated: 'x']\n@[deprecated_after: '2020-01-31']\n":      true,
+		"@[deprecated; deprecated_after: '2020-01-31']\r\n":            true,
+		"@[deprecated: 'x']\n@[deprecated_after: '2999-01-31']\n":      false,
 		"@[deprecated: 'x']\n":                                     false,
 		"@[deprecated_after: '2020-01-31']\n":                      false,
 		"// @[deprecated]\n// @[deprecated_after: '2020-01-31']\n": false,

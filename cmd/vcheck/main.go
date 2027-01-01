@@ -65,6 +65,9 @@ func main() {
 					continue
 				}
 				diags := in.Diags()
+				if *warnings { // also what depends on the other files
+					diags = s.Problems(p)
+				}
 				if errs := f.Unit().File.Errors(); len(errs) > 0 { // the rest may follow from these
 					diags = nil
 					for _, e := range errs {

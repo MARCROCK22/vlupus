@@ -26,6 +26,9 @@ type Loader interface {
 	// for every platform and flag were compiled at once. It is only consulted
 	// before reporting that something does not exist.
 	Hidden(key string) *Package
+	// Top reports whether the folder of a file is right inside the one that modules are looked
+	// for in.
+	Top(u *Unit) bool
 }
 
 // World answers questions about one state of the program. It is safe for
@@ -549,7 +552,7 @@ func (e *env) typeName(id *syntax.Ident, args []Type) Type {
 		return &TypeParam{name}
 	}
 	if b := basicType(name); b != nil {
-		e.c.outdated(id, b)
+		e.c.oldInteger(id, b)
 		return b
 	}
 	switch name {

@@ -78,6 +78,8 @@ func (a *expected) problem(path string, d sema.Diag) lsp.Diagnostic {
 	out := lsp.Diagnostic{Range: a.page(a.snap.File(path)).span(d.Span), Severity: int(d.Severity), Code: d.Code, Source: "vlupus", Message: d.Msg}
 	if strings.HasPrefix(d.Code, "unused") {
 		out.Tags = []int{1}
+	} else if d.Code == "deprecated" {
+		out.Tags = []int{2}
 	}
 	return out
 }
