@@ -303,7 +303,7 @@ func (c *checker) castsText(x *syntax.Call, to Type) {
 // mixesReferences reports e, an element of type t of a list, if one, the first, of type first, is a reference and it is not, or
 // the other way around.
 func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
-	if !known(first) || !known(t) || !c.plainlyOrUnsafe() {
+	if !known(first) || !known(t) || !c.plainlyOrUnsafe() || c.casts > 0 && c.isSum(deref(t)) && c.isCast(e) {
 		return false
 	}
 	p, far := first.(*Pointer)
@@ -323,6 +323,9 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 			c.errorf(e, "mismatch", "this array holds `"+c.fmt(first)+"`, not `"+c.fmt(t)+"`")
 			return true
 		}
+	}
+	if farToo && !far && identical(first, q.Elem) && c.foreignSum(first) { // V takes the value of each
+		return false
 	}
 	a, b := c.under(first), c.under(t)
 	v := c.variable(one)

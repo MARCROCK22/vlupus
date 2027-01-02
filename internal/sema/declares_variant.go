@@ -168,10 +168,8 @@ func (c *checker) ofParam(x *syntax.Selector, t Type, m *Member, f found, call b
 	narrow := n != nil && len(n.Args) > 0
 	isConst := m.Obj != nil && m.Obj.Kind == ConstObj
 	switch {
-	case isConst && !narrow, !isConst && call && !narrow && (m.Method || m.Obj == nil), m.Obj != nil && m.Obj.Kind == VariantObj:
+	case isConst, call && !narrow && (m.Method || m.Obj == nil), m.Obj != nil && m.Obj.Kind == VariantObj: // V only misses a constant if nothing has such a type
 		return false
-	case isConst:
-		c.noMember(x, x.Sel, "no-member", "V does not find `"+name+"` through `"+id.Name+"`, as `"+c.fmt(t)+"` has types of its own: write `"+n.Name+"."+name+"`")
 	case m.Obj != nil && m.Obj.Kind != FnObj && m.Obj.Kind != MethodObj:
 		c.noMember(x, x.Sel, "enum-value", "V does not find the value `"+name+"` of `"+c.fmt(t)+"` through `"+id.Name+"`: write `"+c.fmt(t)+"."+name+"`")
 	case m.ofValue():

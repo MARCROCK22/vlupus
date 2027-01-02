@@ -1028,6 +1028,9 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 		}
 		if a == aMap {
 			if p, ok := to.(*Pointer); ok {
+				if c.isSum(p.Elem) { // badPointee looks at its types
+					return
+				}
 				if n, ok := p.Elem.(*Named); ok && c.isAlias(n) {
 					c.rule(x, Error, "cast", "a map is a value, and `"+c.fmt(to)+"` a reference: use `"+c.fmt(n)+"(...)`, and `&` on the variable that keeps it")
 					return
