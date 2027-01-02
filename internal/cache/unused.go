@@ -13,6 +13,7 @@ import (
 // private is a function or a constant that only its module can name.
 type private struct {
 	name *syntax.Ident
+	of   string // the type of a constant that belongs to one, and a dot
 	kind string
 	hash uint32 // as in words
 }
@@ -89,7 +90,7 @@ func (s *Snapshot) unused(path string, in *sema.Info) []sema.Diag {
 		if f.base != nil {
 			at, _ = f.here(f.base.Unit(), at)
 		}
-		out[i] = sema.Diag{Span: at, Severity: sema.Notice, Code: "unused-" + x.kind, Msg: "unused " + x.kind + " `" + x.name.Name + "`"}
+		out[i] = sema.Diag{Span: at, Severity: sema.Notice, Code: "unused-" + x.kind, Msg: "unused " + x.kind + " `" + x.of + x.name.Name + "`"}
 	}
 	return out
 }
@@ -118,14 +119,14 @@ func (f *File) whatIsPrivate() *privates {
 }
 
 func (p *privates) add(file *syntax.File, d syntax.Stmt) {
-	add := func(id *syntax.Ident, kind string) {
+	add := func(of string, id *syntax.Ident, kind string) {
 		if h, ok := hashOf(id.Name); ok {
 			if p.index == nil {
 				p.index = map[string]int{}
 			}
 			if _, twice := p.index[id.Name]; !twice {
 				p.index[id.Name] = len(p.list)
-				p.list = append(p.list, private{id, kind, h})
+				p.list = append(p.list, private{id, of, kind, h})
 			}
 		}
 	}
@@ -133,7 +134,11 @@ func (p *privates) add(file *syntax.File, d syntax.Stmt) {
 	case *syntax.ConstDecl:
 		for _, c := range d.Specs {
 			if !d.Pub && c.Lang == "" && !strings.HasPrefix(c.Name.Name, "_") {
-				add(c.Name, "constant")
+				of := ""
+				if c.Static != nil {
+					of = c.Static.Name + "."
+				}
+				add(of, c.Name, "constant")
 			}
 		}
 	case *syntax.FnDecl:
@@ -151,7 +156,7 @@ func (p *privates) add(file *syntax.File, d syntax.Stmt) {
 		}) {
 			return
 		}
-		add(d.Name, "function")
+		add("", d.Name, "function")
 	}
 }
 

@@ -815,7 +815,7 @@ func (e *env) checkPub(n syntax.Node, o *Object) {
 	what := map[Kind]string{FnObj: "function", MethodObj: "method", ConstObj: "constant", StructObj: "struct", FieldObj: "field",
 		EnumObj: "enum", InterfaceObj: "interface", SumObj: "type", AliasObj: "type"}[o.Kind]
 	if what != "" {
-		name := o.Pkg.Name + "." + o.Name
+		name := o.Pkg.Name + "." + o.Full()
 		if o.Kind == MethodObj || o.Kind == FieldObj {
 			name = o.Name
 		}
@@ -1145,23 +1145,76 @@ func (e *env) number(o *Object) enumNumber {
 
 // enumAt returns the enum that x names, nil if it is not one.
 func (e *env) enumAt(x syntax.Expr) *Object {
-	var o *Object
+	if o := e.namedAt(x); o != nil && o.Kind == EnumObj {
+		return o
+	}
+	return nil
+}
+
+// namedAt returns what the name x, or the name x of a module, is declared as.
+func (e *env) namedAt(x syntax.Expr) *Object {
 	switch x := x.(type) {
 	case *syntax.Ident:
-		o = e.lookup(Plain(x.Name))
+		return e.lookup(Plain(x.Name))
 	case *syntax.Selector:
 		if id, ok := x.X.(*syntax.Ident); ok {
 			if m, _ := e.module(Plain(id.Name)); m != nil {
 				if p := e.at(m.Key); p != nil {
-					o = p.Lookup(Plain(x.Sel.Name))
+					return p.Lookup(Plain(x.Sel.Name))
 				}
 			}
 		}
 	}
-	if o == nil || o.Kind != EnumObj {
+	return nil
+}
+
+// mentions records the names of x, the constant o after its type, where nothing else reads them.
+func (e *env) mentions(x *syntax.Selector, o *Object) {
+	at := x.X
+	if i, ok := at.(*syntax.Index); ok {
+		at = i.X
+	}
+	of := e.namedAt(at)
+	switch at := at.(type) {
+	case *syntax.Ident:
+		if of != nil {
+			e.use(at, of)
+		}
+	case *syntax.Selector:
+		if id, ok := at.X.(*syntax.Ident); ok {
+			if m, im := e.module(Plain(id.Name)); m != nil {
+				e.useModule(id, m, im)
+			}
+		}
+		if of != nil {
+			e.use(at.Sel, of)
+		}
+	}
+	e.use(x.Sel, o)
+	e.checkPub(x.Sel, o)
+}
+
+// constantOfType returns the constant that x names after a type, as `User.max_age` and `mod.User.max_age` do.
+func (e *env) constantOfType(x *syntax.Selector) *Object {
+	at := x.X
+	if i, ok := at.(*syntax.Index); ok { // what Box[int] holds does not matter
+		at = i.X
+	}
+	o := e.namedAt(at)
+	if id, ok := at.(*syntax.Ident); ok && e.c != nil {
+		if l, _ := e.c.local(Plain(id.Name)); l != nil {
+			return nil
+		} else if n, ok := e.c.given[id.Name].(*Named); ok {
+			o = e.w.decl(e.pkg, n)
+		}
+	}
+	if o == nil || !o.Kind.IsType() {
 		return nil
 	}
-	return o
+	if m, f := e.static(named(o, nil), x.Sel.Name, false); f == present && m.Obj != nil && m.Obj.Kind == ConstObj {
+		return m.Obj
+	}
+	return nil
 }
 
 // evalInt computes a constant integer, for the sizes of arrays and the values of enums.
@@ -1263,6 +1316,12 @@ func (e *env) evalInt(x syntax.Expr, depth int) (int64, bool) {
 					return constant(o)
 				}
 			}
+		}
+		if o := e.constantOfType(x); o != nil {
+			if e.c != nil {
+				e.mentions(x, o)
+			}
+			return constant(o)
 		}
 		if o := e.enumAt(x.X); o != nil { // Color.red
 			var found *Object
@@ -1373,8 +1432,14 @@ func (e *env) width(x syntax.Expr, depth int) (numClass, int) {
 				return num, bits
 			}
 		}
-	case *syntax.Ident:
-		if o := e.lookup(Plain(x.Name)); o != nil && o.Kind == ConstObj {
+	case *syntax.Ident, *syntax.Selector:
+		o := (*Object)(nil)
+		if sel, ok := x.(*syntax.Selector); ok {
+			o = e.constantOfType(sel)
+		} else {
+			o = e.namedAt(x)
+		}
+		if o != nil && o.Kind == ConstObj {
 			in := e.w.envOf(o)
 			num, bits := in.width(o.Node.(*syntax.ConstSpec).Value, depth+1)
 			e.cut = e.cut || in.cut
@@ -1619,7 +1684,11 @@ func (w *World) valueType(o *Object, busy *asking) Type {
 // everywhere reports whether o has type t whatever the flags are that say which of its
 // declarations counts.
 func (w *World) everywhere(o *Object, t Type, busy *asking) bool {
-	for _, x := range append([]*Object{o.Pkg.names[o.Name]}, o.Pkg.again...) {
+	all := append([]*Object{o.Pkg.names[o.Name]}, o.Pkg.again...)
+	if of := o.Of(); of != "" {
+		all = append([]*Object{o.Pkg.statics[methodKey{of, o.Name}]}, o.Pkg.further(o)...)
+	}
+	for _, x := range all {
 		if x != nil && x.Name == o.Name && x.Lang == o.Lang && x != o {
 			if u := w.valueType(x, busy); u == nil || !identical(settle(t), settle(u)) {
 				return false
