@@ -44,7 +44,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		c.noValue(x)
 		return
 	}
-	if c.noneForName(x, to, from, what) || c.lambdaFor(x, to, what) {
+	if c.noneForName(x, to, from, what) || c.lambdaFor(x, to, what) || c.twiceReferred(x, to, what) || c.furtherAway(x, to, from, anywhere) {
 		return
 	}
 	if (what == "return value" || strings.HasPrefix(what, "field")) && c.toPointer(to) && c.fnAddress(x) { // V takes it here
@@ -225,16 +225,41 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	if !c.assignable(elem, from) {
 		return false
 	}
-	if b, ok := bare(x).(*syntax.Builtin); ok && b.Kind == syntax.KwDump && !wrapped && (what == "argument" || what == "return value") && !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
-		return false // what `dump` gives has no address
+	if in := dumped(x); in != nil && (what == "argument" || what == "return value") && !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		if c.turning(in) != nil { // V has the reference to the element
+			return true
+		} else if !wrapped { // what `dump` gives has no address
+			return false
+		}
 	}
 	inOption := wrapped && !result && !isAddress(c.under(from)) && c.plainlyOrUnsafe()
+	if c.foreignSum(elem) && !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		return c.givesSum(identical(elem, from), wrapped, what)
+	}
+	if !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		if ok, sure := c.refersTo(x, elem, from, wrapped, what); sure {
+			return ok
+		}
+	}
 	if y := c.taken(x); y != nil && c.plainlyOrUnsafe() {
 		if t := c.info.typeOf(y); t != nil {
 			return isAddress(c.under(t)) || c.byReference(y, asked, t, what)
 		}
 	}
-	if f := c.forkOf(x); f != nil && f.values > 0 && c.plainlyOrUnsafe() {
+	f := c.forkOf(x)
+	if f != nil && f.starred && c.plainlyOrUnsafe() {
+		return false
+	}
+	if f != nil && f.loose > 0 && !f.match && (wrapped || what != "argument") && c.plainlyOrUnsafe() {
+		return false
+	}
+	if f != nil && f.values == 0 && f.held > 0 && c.plainlyOrUnsafe() { // V has the reference that is in the interface
+		return true
+	}
+	if f != nil && f.there > 0 && c.plainlyOrUnsafe() { // V has the value and the reference, but assigns only the first
+		return what != "assignment" && (!wrapped || f.values == 0)
+	}
+	if f != nil && f.values > 0 && c.plainlyOrUnsafe() {
 		switch {
 		case c.isSum(elem) || c.isStruct(elem): // V takes the address of no branch, and lets a value in two places
 			return f.refs == 0 && (what == "argument" && !wrapped || what == "assignment" && wrapped && !f.match)
@@ -276,7 +301,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		case o.Kind == InterfaceObj:
 			return c.isHeld(x) || c.isReference(x) && !isA[*syntax.Unsafe](bare(x)) && (!result || identical(elem, from))
 		case o.Kind == SumObj && wrapped && !result && what == "return value" && !isAddress(c.under(from)) && c.plainlyOrUnsafe():
-			return isPlace(bare(x)) || c.isReference(x) || c.isHeld(x) // V makes the reference to a variable only
+			return isPlace(bare(x)) || follows(x) || c.isReference(x) || c.isHeld(x) // V makes the reference to a variable only
 		case o.Kind == SumObj && strings.HasPrefix(what, "field `") && !isAddress(c.under(from)) && c.plainlyOrUnsafe() && (wrapped && !result && isMade(x) || !wrapped && isA[*syntax.Unsafe](bare(x)) && !c.isHeld(x) && !c.refersHere(x)):
 			return false
 		case (o.Kind == SumObj || o.Kind == StructObj) && what == "argument" && inOption && isMade(x):
@@ -289,7 +314,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 			return false
 		}
 	}
-	if wrapped && (what == "assignment" || isPlace(x)) {
+	if wrapped && (what == "assignment" || isPlace(x) || follows(x)) {
 		return true
 	}
 	switch what {
@@ -311,6 +336,43 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	return c.isReference(x) || c.isHeld(x)
 }
 
+// foreignSum reports whether t is a sum type of a module other than `main` whose declaration is known.
+func (c *checker) foreignSum(t Type) bool { return c.isSum(t) && c.sumElsewhere(t) }
+
+// foreignNumber reports whether t is a name that another module gives to a type of numbers.
+func (c *checker) foreignNumber(t Type) bool {
+	n, ok := t.(*Named)
+	return ok && n.Pkg != c.pkg.Key && isNumber(c.under(t)) && !c.isKind(t, EnumObj)
+}
+
+// refersToSum returns the one of a and b that is a reference to a sum type of another module, if the other one is a value that V
+// takes for it. It is nil if they are something else.
+func (c *checker) refersToSum(a, b Type) Type {
+	for range 2 {
+		if p, ok := c.under(a).(*Pointer); ok && known(b) && !isAddress(c.under(b)) && c.foreignSum(p.Elem) && c.assignable(p.Elem, b) && c.plainlyOrUnsafe() {
+			return a
+		}
+		a, b = b, a
+	}
+	return nil
+}
+
+// givesSum reports whether V makes the reference to a sum type of another module of a value: one of that type itself if same is
+// true, and one of its variants if it is not. An option of the reference is wanted if wrapped is true.
+func (c *checker) givesSum(same, wrapped bool, what string) bool {
+	switch {
+	case what == "return value":
+		return wrapped
+	case what == "argument" && !same:
+		return wrapped
+	case what == "argument", what == "assignment", what == "element", what == "value", strings.HasPrefix(what, "field"):
+		return !same || !wrapped
+	case what == "`or` value":
+		return !c.orOfMap
+	}
+	return false
+}
+
 // isMade reports whether x is a value that is in no variable, or what `dump` gives.
 func isMade(x syntax.Expr) bool {
 	switch x := bare(unwrapUnsafe(x)).(type) {
@@ -327,10 +389,14 @@ func isMade(x syntax.Expr) bool {
 // A fork is what the branches of an `if` or a `match` give where a reference goes.
 type fork struct {
 	refs, values int  // how many of them give a reference and how many a value
+	held         int  // how many of the references are to what an interface is known to hold
+	there        int  // how many others are what keptThere tells
 	first        bool // the first one gives a reference
 	lent         int  // how many of the values are a `mut` parameter, which a `match` takes for a reference to an interface
 	lentFirst    bool
 	match        bool
+	loose        int  // how many of the values are no struct, and an interface is known to hold them
+	starred      bool // one of them is what an interface holds, after a `*`: V takes no address of it
 }
 
 // forkOf counts what the branches of x give, if it is an `if` or a `match`. It is nil if it is something else, or if nobody knows.
@@ -361,6 +427,9 @@ func (c *checker) forkOf(x syntax.Expr) *fork {
 		if last == nil {
 			continue
 		}
+		if call, ok := bare(last).(*syntax.Call); ok && c.neverReturns(call.Fn) {
+			continue
+		}
 		switch t := c.info.typeOf(last); {
 		case t == nil || !known(t):
 			return nil
@@ -368,15 +437,25 @@ func (c *checker) forkOf(x syntax.Expr) *fork {
 		case isAddress(c.under(t)):
 			f.first = f.first || f.refs+f.values == 0
 			f.refs++
+		case c.keptThere(last):
+			f.there++
+		case c.heldStruct(last):
+			f.first = f.first || f.refs+f.values == 0
+			f.refs++
+			f.held++
+			f.starred = f.starred || follows(last)
 		default:
 			if c.isLent(last) {
 				f.lentFirst = f.lentFirst || f.refs+f.values == 0
 				f.lent++
 			}
+			if c.fromInterface(last) && !c.isStruct(t) {
+				f.loose++
+			}
 			f.values++
 		}
 	}
-	if f.refs+f.values == 0 {
+	if f.refs+f.values+f.there == 0 {
 		return nil
 	}
 	return f
@@ -449,6 +528,24 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 		return false
 	}
 	return c.isInterface(c.whole(x))
+}
+
+// dumped returns what x shows with `dump`, nil if it is something else.
+func dumped(x syntax.Expr) (of syntax.Expr) {
+	for {
+		b, ok := bare(unwrapUnsafe(x)).(*syntax.Builtin)
+		if !ok || b.Kind != syntax.KwDump || len(b.Args) != 1 {
+			return of
+		}
+		x = bare(b.Args[0])
+		of = x
+	}
+}
+
+// follows reports whether x is what a pointer points to, written with `*`.
+func follows(x syntax.Expr) bool {
+	u, ok := bare(x).(*syntax.Unary)
+	return ok && u.Op == syntax.Star
 }
 
 // isPlace reports whether x names something that has an address.
@@ -1355,7 +1452,11 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 				return
 			}
 		case *syntax.Selector:
-			if _, ok := c.info.typeOf(t.X).(*moduleRef); ok {
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef, *typeValue:
+				if id, ok := t.X.(*syntax.Ident); ok && slices.Contains(c.tparams, id.Name) {
+					c.rule(t, Error, "immutable", "cannot "+strings.Replace(action, " it", " `"+c.text(t)+"`", 1)+": only the constants of a type go after its name")
+				}
 				c.constantOf(t, action)
 				return
 			}

@@ -614,6 +614,9 @@ func (c *checker) lookFor(x *syntax.Binary, t, in Type) {
 		c.reject(x.Y, "operand", "`"+x.Op.String()+"` needs a list, a map or a range, not `"+c.fmt(settle(in))+"`")
 		return
 	}
+	if c.furtherAway(x.X, elem, t, anywhere) {
+		return
+	}
 	a, b := c.natureOf(x.X, t), c.nature(elem)
 	bad := false
 	switch {
@@ -1145,6 +1148,9 @@ func (c *checker) turnsFixed(to, from Type) bool {
 // here than with what the option has.
 func (c *checker) castOption(x syntax.Expr, to *Option, from Type) {
 	if from == nil || from == None || !known(to.Elem) || !known(from) || c.unit.File.Translated {
+		return
+	}
+	if c.furtherAway(x, to.Elem, from, casted) {
 		return
 	}
 	a, b, bad := c.natureOf(x, from), c.nature(to.Elem), false

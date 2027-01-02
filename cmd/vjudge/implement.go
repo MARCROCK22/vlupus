@@ -68,7 +68,7 @@ func (t typeOf) flags() (out []string) {
 				syntax.Walk(b.Cond, func(n syntax.Node) bool {
 					if x, ok := n.(*syntax.Postfix); ok && x.Op == syntax.Question {
 						if id, ok := x.X.(*syntax.Ident); ok {
-							out = append(out, "-d", id.Name)
+							out = append(out, strings.Fields(option(id.Name))...)
 						}
 					}
 					return true
