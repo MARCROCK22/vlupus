@@ -28,7 +28,13 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 		}
 		k := p.k()
 		if !goesOn[k] {
-			return x
+			if _, isList := x.(*ArrayLit); k != Dollar || !p.attached() || p.peek(1).Kind != Name || isList {
+				return x
+			}
+			p.unexpected("`.` before the `$`") // a$method()
+			p.next()
+			p.next()
+			continue
 		}
 		if p.nl() && !p.continues(x, prec) {
 			return x
@@ -396,7 +402,7 @@ func (p *parser) structLit(typ Expr) Expr {
 			if p.k() == Comma && !s.Fields[len(s.Fields)-1].Spread {
 				p.joined()
 			}
-			p.comma()
+			p.got(Comma)
 			if s.Fields[len(s.Fields)-1].Spread && p.k() == Comma {
 				p.skip()
 			}
@@ -579,8 +585,7 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 				c.Args = append(c.Args, &Arg{Span: p.span(p.toks[before].Pos), X: x})
 				for p.k() == Comma {
 					p.joined()
-					if comma := p.next(); p.k() == RParen {
-						p.errorAt(comma.Pos, comma.End, "a conversion takes only one value")
+					if p.next(); p.k() == RParen {
 						break
 					}
 					c.Args = append(c.Args, p.arg())
@@ -598,7 +603,6 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 				continue
 			}
 			if p.i > before && !p.nl() && (p.startsExpr() || p.k() == LBrace && p.isArg()) { // V does not ask for the comma
-				p.forgive()
 				continue
 			}
 			if p.k() != RParen && !p.nl() && p.k() != EOF {
@@ -1323,7 +1327,7 @@ func (p *parser) mapLit() Expr {
 			}
 			m.Keys = append(m.Keys, key)
 			m.Vals = append(m.Vals, val)
-			p.comma()
+			p.got(Comma)
 		})
 	})
 	if m.Orm && len(p.errs) > errs && p.mentions("dynamic") && p.mentions("sql") { // V only keeps the words in it
@@ -1463,6 +1467,9 @@ func (p *parser) builtinExpr() *Builtin {
 				b.Args = append(b.Args, p.typeExpr(p.typ()))
 			case p.k() != RParen && p.k() != EOF && p.k() != RBrace:
 				b.Args = append(b.Args, p.expr(precLowest))
+				if b.Kind == KwDump {
+					p.got(Comma)
+				}
 			}
 			p.skipSemis()
 		})
@@ -1511,6 +1518,12 @@ func (p *parser) comptimeExpr() Expr {
 		p.skipLine()
 		c.Span = p.span(start)
 		return c
+	}
+	switch p.k() {
+	case KwReturn, KwBreak, KwContinue, KwGoto, KwDefer, KwGo, KwSpawn, KwUnsafe, KwLock, KwRLock, KwSelect, KwAssert, KwMut, KwImport, KwModule, KwConst:
+		if n := p.peek(1); n.NL || n.Kind == EOF || n.Kind == RBrace { // V leaves it out
+			p.unexpected("a name after `$`")
+		}
 	}
 	c.Name = p.ident()
 	switch id := c.Name; {
@@ -1636,6 +1649,7 @@ func (p *parser) ifExpr(comptime bool, body func() *Block) *If {
 		if comptime { // `foo ?` is a flag
 			p.defers = 0
 		}
+		p.strayDollar()
 		p.withHeader(hdr, func() { b.Cond = p.condition(comptime) })
 		p.defers = defers
 		b.Body = body()
@@ -1771,10 +1785,8 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 	p.next()
 	m := &Match{Comptime: comptime}
 	p.withHeader(strictHeader, func() {
-		if p.k() == KwMut {
-			p.next()
-			m.Mut = true
-		}
+		p.strayDollar()
+		m.Mut = p.gotMut()
 		if p.k() == LBrace && !p.looksMapLit() {
 			m.Subject = p.bad("a value to match")
 		} else if n := p.peek(1); comptime && p.k() == Dollar && n.Kind == Name && p.peek(2).Kind == LBrace {
@@ -1792,7 +1804,9 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 				b := &MatchBranch{}
 				from := p.pos()
 				if p.k() == KwElse || p.k() == Dollar && p.peek(1).Kind == KwElse {
-					p.got(Dollar)
+					if t := p.tok(); p.got(Dollar) && !comptime {
+						p.errorAt(t.Pos, t.End, "a `$else` is only for a `$match`")
+					}
 					p.next()
 					b.Else = true
 				} else {

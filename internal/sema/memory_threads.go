@@ -62,7 +62,11 @@ func (c *checker) notSent(y syntax.Expr, elem, t Type) bool {
 		}
 		return identical(deref(c.under(e.Elem)), c.under(t))
 	case *Pointer:
-		if c.isSum(e.Elem) && !isAddress(c.under(t)) && t != Nil && c.assignable(e.Elem, t) {
+		turns := c.turning(y)
+		if c.isSum(e.Elem) && turns == nil && c.isReference(y) && identical(e.Elem, t) {
+			return false // a `mut` parameter is one already
+		}
+		if (c.isSum(e.Elem) || turns != nil && c.interfaceOf(t) == nil) && !isAddress(c.under(t)) && t != Nil && c.assignable(e.Elem, t) {
 			c.errorf(y, "mismatch", "value sent: expected `"+c.fmt(elem)+"`, not `"+c.fmt(settle(t))+"`")
 			return true
 		}

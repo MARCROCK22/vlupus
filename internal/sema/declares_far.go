@@ -184,3 +184,22 @@ func (c *checker) loneLambda(x syntax.Expr) {
 		c.errorf(l, "misplaced", "nothing tells the types of what `|...|` takes here: write a function, as in `fn (a int) int { ... }`")
 	}
 }
+
+// renamedInC reports whether V writes its own functions called name with another name in C, where there is one with that name. It does
+// so for a function of C that is called without the `C.`, and then there is none.
+func renamedInC(name string) bool {
+	if strings.Contains(" "+takenInC+" ", " "+name+" ") {
+		return true
+	}
+	last := len(name) - 1
+	return strings.Contains(" "+mathOfC+" ", " "+name+" ") || (name[last] == 'f' || name[last] == 'l') && strings.Contains(" "+mathOfC+" ", " "+name[:last]+" ") // sinf and sinl
+}
+
+const (
+	takenInC = "abort abs access alloca atexit atoi basename canonicalize clock close connect div drem dup2 execlp execvp fcntl fork getenv " +
+		"index j0 j1 jn listen memcmp memcpy memmove memset mktemp open pipe printf raise read realpath register scalb select send " +
+		"setenv signal snprintf strcmp strlen strncmp strncpy strrchr strstr truncate unix wait y0 y1 yn"
+	mathOfC = "acos acosh asin asinh atan atan2 atanh cbrt ceil copysign cos cosh erf erfc exp exp2 expm1 fabs fdim floor fma fmax " +
+		"fmin fmod frexp hypot ldexp lgamma llrint llround log log10 log1p log2 logb lrint lround modf nan nearbyint nextafter " +
+		"nexttoward pow remainder remquo rint round scalbln scalbn sin sinh sqrt tan tanh tgamma trunc"
+)

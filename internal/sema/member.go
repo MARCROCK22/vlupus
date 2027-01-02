@@ -253,7 +253,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if result == present {
 			return promoted, present
 		}
-		if _, whole := o.Node.(*syntax.StructLit); o.Lang != "" || o.inline() && !whole {
+		if o.Lang != "" || o.inForeign() {
 			result = unsure // C structs, and what is in them, are declared as far as needed
 		}
 	case SumObj:
@@ -622,6 +622,16 @@ func likeness(p, t Type) int {
 		if t, ok := t.(*Option); ok {
 			return parts([]Type{p.Elem}, []Type{t.Elem})
 		}
+	case *Fixed:
+		if t, ok := t.(*Fixed); ok && (t.Len == p.Len || t.Len < 0 || p.Len < 0) {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Chan:
+		if t, ok := t.(*Chan); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Fn, *Thread, *Result, *Tuple: // not looked into
+		return 0
 	case *Map:
 		if t, ok := t.(*Map); ok {
 			return parts([]Type{p.Key, p.Val}, []Type{t.Key, t.Val})
@@ -752,10 +762,11 @@ func (e *env) onlyDynamic(name string) bool {
 // notOfFixed reports whether t is an array of a fixed length, or another name for one, for which there is
 // nothing of what the others have with that name.
 func (e *env) notOfFixed(t Type, name string) bool {
-	if _, fixed := deref(e.under(t)).(*Fixed); !fixed {
+	f, fixed := deref(e.under(t)).(*Fixed)
+	if !fixed {
 		return false
 	}
-	if name == "free" || e.onlyDynamic(name) {
+	if name == "free" || e.onlyDynamic(name) || f.Packed && slices.Contains(fixedMethods, name) && name != "str" {
 		return true
 	}
 	_, alias := deref(t).(*Named)
@@ -806,6 +817,9 @@ func (e *env) arrayMember(t Type, name string) (Member, found) {
 	}
 	if f, ok := e.builtinField("array", name); ok {
 		return f, present
+	}
+	if f, ok := e.under(t).(*Fixed); ok && f.Packed && name != "str" {
+		return Member{}, absent // V looks for them, and what it writes for C does not compile
 	}
 	if fixed && !slices.Contains(fixedMethods, name) && e.w.Builtin.method("array", name) != nil {
 		return Member{}, absent // for some of them V only says it once it compiles the code for C, or never

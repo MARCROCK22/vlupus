@@ -95,6 +95,10 @@ fails	select from User where id == 1; name == 'x'
 refuses	select from User order by (age)
 drops	select from User order by age + 1
 fails	select from User order by User.age
+fails	select from User order by name.len
+fails	select from User order by name.to_upper()
+fails	select from User order by age()
+refuses	select from User order by .name
 drops	select from User order by age asc desc
 drops	select from User order by age DESC
 drops	select from User ORDER by age

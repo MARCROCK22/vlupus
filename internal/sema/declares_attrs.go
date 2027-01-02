@@ -182,6 +182,67 @@ func (c *checker) schema(x syntax.Expr) (o *Object, sure bool) {
 	return nil, false
 }
 
+// attrMembers reports the members that body asks of name, the attributes that a `$for` goes over, and that
+// none of them has: those of a struct with @[attribute] need a `$if name is Struct` around.
+func (c *checker) attrMembers(name string, body syntax.Node) {
+	var of []*Object // what the `$if` around say that it is
+	sure := true
+	var look func(n syntax.Node) bool
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.ForIn:
+			if slices.ContainsFunc(n.Vars, func(v *syntax.Binding) bool { return v.Name.Name == name }) {
+				syntax.Walk(n.X, look)
+				return false
+			}
+		case *syntax.Call:
+			if sel, ok := n.Fn.(*syntax.Selector); ok && path(sel.X) == name {
+				for _, a := range n.Args {
+					syntax.Walk(a, look)
+				}
+				return false
+			}
+		case *syntax.If:
+			for _, b := range n.Branches {
+				oldOf, oldSure := of, sure
+				if x, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && x.Op == syntax.KwIs && path(x.X) == name {
+					o, known := c.schema(x.Y)
+					if o != nil {
+						of = append(slices.Clip(of), o)
+					} else if known {
+						c.rule(x.Y, Error, "unknown-type", "`"+c.text(x.Y)+"` is not a struct with `@[attribute]`")
+					}
+					sure = sure && o != nil
+				} else if b.Cond != nil && hasWord(c.text(b.Cond), name) {
+					sure = false
+				}
+				if b.Body != nil {
+					syntax.Walk(b.Body, look)
+				}
+				of, sure = oldOf, oldSure
+			}
+			return false
+		case *syntax.Selector:
+			if id, ok := n.X.(*syntax.Ident); !ok || id.Name != name || !sure || slices.Contains([]string{"name", "arg", "has_arg", "kind", ""}, n.Sel.Name) {
+				return true
+			}
+			for _, o := range of {
+				if slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool { return f.Name == Plain(n.Sel.Name) }) {
+					return false
+				}
+			}
+			msg := "an attribute has no field `" + n.Sel.Name + "`: those of a struct of yours are there in a `$if " + name + " is Struct { ... }`"
+			if len(of) > 0 {
+				msg = "the attribute `" + of[len(of)-1].Name + "` has no field `" + n.Sel.Name + "`"
+			}
+			c.noMember(n, n.Sel, "no-member", msg)
+			return false
+		}
+		return true
+	}
+	syntax.Walk(body, look)
+}
+
 // unknownAttr reports the name of an attribute that nothing declares.
 func (c *checker) unknownAttr(n syntax.Span, name string) {
 	msg := "unknown attribute `" + name + "`"
@@ -445,6 +506,15 @@ func (c *checker) schemaDecl(d *syntax.StructDecl, fields []*Object) {
 		}
 		if c.schemaKind(fields[i].Type) == "" {
 			c.rule(f.Name, Error, "attribute", "a field of an attribute is a string, an integer, a boolean or an enum")
+		} else if f.Default != nil {
+			syntax.Walk(f.Default, func(n syntax.Node) bool {
+				call, runs := n.(*syntax.Call)
+				if runs && !c.isType(call.Fn) || isA[*syntax.Index](n) {
+					c.rule(f.Default, Error, "attribute", "the value of a field of an attribute is read while the code is compiled: write it there, or take a constant")
+					return false
+				}
+				return true
+			})
 		}
 	}
 }

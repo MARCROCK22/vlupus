@@ -64,9 +64,13 @@ func (c *checker) entries(x *syntax.MapLit) {
 // slot looks at x, of type from, which is a key or a value of a map where one of type to goes, and
 // tells whether V takes it. V does not convert what is written in a map.
 func (c *checker) slot(x syntax.Expr, to, from Type, what string) {
-	bad := false
+	if what == "value" && (c.turnsInto(x, to, from, what) || c.unsafelyTurns(x, to, from, what)) {
+		return
+	}
+	p, far := from.(*Pointer)
+	bad := far && identical(p.Elem, to) && known(to) && !isAddress(c.under(to)) && c.interfaceOf(to) == nil && c.plainlyOrUnsafe()
 	if l, ok := x.(*syntax.Lit); ok {
-		bad = l.Kind == syntax.Rune && from == Rune && isNumber(c.under(to)) && c.under(to) != Rune ||
+		bad = bad || l.Kind == syntax.Rune && from == Rune && isNumber(c.under(to)) && c.under(to) != Rune ||
 			what == "value" && from == FloatLit && l.Kind == syntax.Number && c.under(to) == F32
 	}
 	if !bad && what == "value" && isOption(to) && from != nil && from != None && known(to) {
@@ -249,6 +253,30 @@ func (c *checker) noMap(x *syntax.MapLit, t Type) {
 		what = "a struct"
 	}
 	c.rule(x, Error, "mismatch", "`{}` is an empty map, and this has to be "+what+use)
+}
+
+// emptyAs reports the `{}` x that is converted to a t, if that is no map: V takes it for a map of texts to numbers.
+func (c *checker) emptyAs(x *syntax.MapLit, t Type) {
+	t, _ = unwrap(t)
+	if len(x.Keys)+len(x.Spread) > 0 || !known(t) || !c.plainlyOrUnsafe() {
+		return
+	}
+	own := &Map{String, Int}
+	n, o := c.declOf(c.under(t))
+	switch {
+	case isA[*Map](c.under(pointed(c.under(t)))):
+		c.rule(x, Error, "cast", "a map is a value, and `"+c.fmt(t)+"` a reference: keep the map in a variable, and write `&` before its name")
+	case o != nil && !o.Unsure && o.Kind == SumObj && !c.listsType(n, own, map[*Object]bool{}):
+		c.rule(x, Error, "cast", "`{}` is a `map[string]int` here, which is not a variant of `"+c.fmt(t)+"`: write the type of the map, as in `map[string]string{}`")
+	case o != nil && !o.Unsure && o.Kind == InterfaceObj:
+		if why := c.notIface(n, o, t, own); why != "" {
+			c.rule(x, Error, "cast", why)
+		}
+	case isRawPointer(c.base(t)):
+		c.rule(x, Error, "cast", "`{}` is an empty map, which cannot be cast to `"+c.fmt(t)+"`")
+	default:
+		c.noMap(x, t)
+	}
 }
 
 // strict reports whether every look into a map of this file needs an `or`.
