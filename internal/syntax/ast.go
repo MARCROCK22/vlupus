@@ -256,6 +256,7 @@ type (
 		Gives   string     // what it selects instead of rows: count, sum, avg, min or max
 		Columns []Expr     // those that it selects or joins with
 		By      []Expr     // those that it orders by
+		Calls   []*Ident   // the functions that it orders by, as in `order by random()`
 		Table   Expr       // nil if it is not written
 		Joined  []Expr     // the other tables
 		Sets    []*Binary  // `column = value`, where the value can be missing
