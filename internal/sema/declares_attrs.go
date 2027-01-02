@@ -184,9 +184,10 @@ func (c *checker) schema(x syntax.Expr) (o *Object, sure bool) {
 
 // attrMembers reports the members that body asks of name, the attributes that a `$for` goes over, and that
 // none of them has: those of a struct with @[attribute] need a `$if name is Struct` around.
-func (c *checker) attrMembers(name string, body syntax.Node) {
+func (c *checker) attrMembers(name string, list syntax.Expr, body syntax.Node) {
 	var of []*Object // what the `$if` around say that it is
 	sure := true
+	can, exact := c.attrsOf(list) // those that get there: V does not look at a branch that is for none
 	var look func(n syntax.Node) bool
 	look = func(n syntax.Node) bool {
 		switch n := n.(type) {
@@ -203,12 +204,25 @@ func (c *checker) attrMembers(name string, body syntax.Node) {
 				return false
 			}
 		case *syntax.If:
+			defer func(old []*Object) { can = old }(can)
 			for _, b := range n.Branches {
-				oldOf, oldSure := of, sure
-				if x, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && x.Op == syntax.KwIs && path(x.X) == name {
+				oldOf, oldSure, others := of, sure, can
+				if x, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && x.Op == syntax.NotIs && path(x.X) == name {
+					if o, _ := c.schema(x.Y); o != nil {
+						isIt := func(x *Object) bool { return x != nil && x.Same(o) }
+						can = slices.DeleteFunc(slices.Clone(can), isIt)
+						others = slices.DeleteFunc(slices.Clone(others), func(x *Object) bool { return !isIt(x) })
+						oldOf = append(slices.Clip(of), o) // for what is after this one
+					} else {
+						sure = false
+					}
+				} else if x, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && x.Op == syntax.KwIs && path(x.X) == name {
 					o, known := c.schema(x.Y)
 					if o != nil {
 						of = append(slices.Clip(of), o)
+						isIt := func(x *Object) bool { return x != nil && x.Same(o) }
+						others = slices.DeleteFunc(slices.Clone(can), isIt)
+						can = slices.DeleteFunc(slices.Clone(can), func(x *Object) bool { return !isIt(x) })
 					} else if known {
 						c.rule(x.Y, Error, "unknown-type", "`"+c.text(x.Y)+"` is not a struct with `@[attribute]`")
 					}
@@ -219,10 +233,13 @@ func (c *checker) attrMembers(name string, body syntax.Node) {
 				if b.Body != nil {
 					syntax.Walk(b.Body, look)
 				}
-				of, sure = oldOf, oldSure
+				of, sure, can = oldOf, oldSure, others
 			}
 			return false
 		case *syntax.Selector:
+			if exact && len(can) == 0 {
+				return true
+			}
 			if id, ok := n.X.(*syntax.Ident); !ok || id.Name != name || !sure || slices.Contains([]string{"name", "arg", "has_arg", "kind", ""}, n.Sel.Name) {
 				return true
 			}
@@ -241,6 +258,61 @@ func (c *checker) attrMembers(name string, body syntax.Node) {
 		return true
 	}
 	syntax.Walk(body, look)
+}
+
+// attrsOf returns the structs with @[attribute] of the attributes of the function or the type x, with a nil if it has any other.
+// exact is false if nobody knows which ones it has.
+func (c *checker) attrsOf(x syntax.Expr) (list []*Object, exact bool) {
+	sel, ok := x.(*syntax.Selector)
+	if !ok || c.info == nil {
+		return nil, false
+	}
+	var id *syntax.Ident
+	switch x := sel.X.(type) {
+	case *syntax.Ident:
+		id = x
+	case *syntax.Selector:
+		id = x.Sel
+	default:
+		return nil, false
+	}
+	var o *Object
+	for _, u := range slices.Backward(c.info.uses) {
+		if u.Span == id.Span {
+			o = u.Obj
+			break
+		}
+	}
+	if o != nil && o.Kind == AliasObj && !o.Unsure {
+		if n, ok := c.w.Under(c.pkg, named(o, nil)).(*Named); ok && len(o.TypeParams()) == 0 {
+			if of := c.w.decl(c.pkg, n); of != nil && len(of.Attrs()) > 0 { // V tells their names, and no more
+				return []*Object{nil}, true
+			}
+		}
+	}
+	if o == nil || o.Kind != FnObj && o.Kind != StructObj && o.Kind != EnumObj || o.Unsure {
+		return nil, false
+	}
+	by := *c
+	by.env = c.w.envOf(o)
+	for _, a := range o.Attrs() {
+		attrNames(a.Text(o.Unit.File.Src), func(_ string, at int, _ string) {
+			for _, use := range a.Uses {
+				if use.Type.Pos() == int(a.P)+at {
+					s, sure := by.schema(use.Type)
+					if list = append(list, s); s == nil && !sure {
+						o = nil
+					}
+					return
+				}
+			}
+			list = append(list, nil)
+		})
+		if o == nil {
+			return nil, false
+		}
+	}
+	return list, true
 }
 
 // unknownAttr reports the name of an attribute that nothing declares.
