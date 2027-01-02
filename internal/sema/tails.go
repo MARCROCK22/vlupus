@@ -156,7 +156,7 @@ func (c *checker) covering(y *tails) Type {
 func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	p, one := c.under(was).(*Pointer)
 	q, other := c.under(t).(*Pointer)
-	if one == other || one && !identical(p.Elem, t) || other && !identical(q.Elem, was) {
+	if one == other || one && !identical(p.Elem, t) || other && (!identical(q.Elem, was) || y.strict && c.isSum(was)) {
 		return false
 	}
 	for _, e := range y.list[len(y.list)-2:] {
@@ -319,7 +319,7 @@ func (c *checker) oddBranch(y *tails, isMatch bool) {
 		if first.t == None {
 			first = e
 		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
-			!((first.held || e.held) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
+			!((first.held || e.held || isMatch && c.isSum(first.t) && !c.isPtr(first.t)) && identical(deref(first.t), deref(e.t))) && (c.standsApart(first.t, e.t, isMatch) || !isFloat(c.under(first.t)) && c.tooWide(first.t, e.t)) {
 			c.unlikeBefore(e, first.t, i+1)
 			return
 		}
@@ -410,7 +410,7 @@ func (c *checker) endsInOption(t Type) bool {
 
 // leftUnhandled reports whether e is the result of a call whose error is for nobody, which was told.
 func (c *checker) leftUnhandled(e tail) bool {
-	if _, fails := e.t.(*Result); !fails || e.x == nil {
+	if _, fails := e.t.(*Result); !fails || e.x == nil || c.info == nil {
 		return false
 	}
 	return slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Code == "unhandled" && d.Span.End() == e.x.End() })
@@ -418,7 +418,7 @@ func (c *checker) leftUnhandled(e tail) bool {
 
 // toldUnhandled reports whether something in x was told to be an option or a result that nobody opens.
 func (c *checker) toldUnhandled(x syntax.Expr) bool {
-	return slices.ContainsFunc(c.info.diags, func(d Diag) bool {
+	return c.info != nil && slices.ContainsFunc(c.info.diags, func(d Diag) bool {
 		return d.Code == "unhandled" && x.Pos() <= d.Span.Pos() && d.Span.End() <= x.End()
 	})
 }

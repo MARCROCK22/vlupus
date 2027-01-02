@@ -62,3 +62,7 @@
 ^false: mismatch: every branch gives [^\t]*\tvlib/v/checker/tests/match_expr_with_none_only\.vv:	the same error, which V places at the value and vlupus at the first branch
 ^false: condition: [^\t]*\texamples/browser/vm/qemu/qemu_boot\.v:[^\t]*\t.*`-d arm64`	`$if arm64 ?` asks for a flag of the user and not for the processor
 ^false: comptime: this is a value, [^\t]*\tvlib/v/checker/tests/comptime_match_value_different_type\.vv:	V reports one branch with a value of another type, and vlupus each of them
+^false: sql: .*\tvlib/v/checker/tests/orm_\w+\.vv:.*V says at \S+: ORM: 	vlupus says it at the query, and V at the struct that cannot be a table
+^false: sql: V does not know how to read this in a query.*\tvlib/v/fmt/tests/orm_update_multiline_fn_(input|expected)\.vv:	V stops at the first thing that it does not take of the query
+^false: overflow: .*\tvlib/v/tests/enums/enum_narrow_arithmetic_widening_test\.v:	a notice of vlupus alone: the test is about numbers that do not fit
+^false: no-effect: .*\tvlib/v/checker/tests/shift_ops_expressions\.vv:	a warning of vlupus alone: a number that is moved and not kept does nothing

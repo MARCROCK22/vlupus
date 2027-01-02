@@ -392,6 +392,27 @@ func (c *checker) beyond(have, need *limit) string {
 	return ""
 }
 
+// fewArgs reports x, where the type t is written, if it does not give as many types as that asks for.
+func (c *checker) fewArgs(x *syntax.Index, t Type) {
+	n, ok := t.(*Named)
+	if !ok || len(x.Args) == 0 || !c.ruled() { // only lifetimes
+		return
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Lang != "" || o.Unsure || !o.Kind.IsType() {
+		return
+	}
+	if c.info != nil && slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Code == "type-parameter" && d.Span.Pos() == x.Pos() }) {
+		return // the type of a receiver is read more than once
+	}
+	switch has := len(o.TypeParams()); {
+	case has == 0:
+		c.rule(x, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
+	case has != len(x.Args):
+		c.rule(x, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(x.Args), "type"))
+	}
+}
+
 // allowedType checks the arguments that the type t, written at n, is given.
 func (c *checker) allowedType(n syntax.Node, t Type) {
 	if c == nil || !c.asksLimits() || c.loosely != nil && n == syntax.Node(c.loosely) {

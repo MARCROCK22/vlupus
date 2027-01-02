@@ -136,6 +136,8 @@ func option(flag string) string {
 		return "-" + flag
 	case "vgc":
 		return "-gc vgc"
+	case "gcboehm", "gcboehm_full", "gcboehm_opt": // V has it, and does not take its flags by themselves
+		return ""
 	}
 	return "-d " + flag
 }

@@ -7,6 +7,45 @@ import (
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
 
+// castInPlace reports x, which casts something to a reference of the type of, if what that makes is in no variable: a map, an array
+// of fixed size, an option or a channel. V only takes `nil` for one. call is the cast.
+func (c *checker) castInPlace(x syntax.Expr, call *syntax.Call, of syntax.Expr) bool {
+	never := false
+	switch of := bare(of).(type) {
+	case *syntax.MapType:
+	case *syntax.ArrayType:
+		if of.Len == nil {
+			return false
+		}
+	case *syntax.PrefixType:
+		if of.Op != syntax.Question {
+			return false
+		}
+	case *syntax.ChanType:
+		never = true
+	default:
+		return false
+	}
+	if len(call.Args) != 1 || !c.plainlyOrUnsafe() || c.inC() {
+		return false
+	}
+	given := call.Args[0].X
+	isNil := null(given) == "nil"
+	if isNil && c.unsafe > 0 && !never {
+		return false
+	}
+	told := c.told()
+	c.value(given, nil)
+	switch {
+	case c.failed(told):
+	case isNil && !never:
+		c.noNull(given, "nil")
+	default:
+		c.errorf(x, "address", "`"+c.text(of)+"("+c.text(given)+")` has no address: keep it in a variable first")
+	}
+	return true
+}
+
 // addressed reports x, a reference to a value of type t, if what it refers to has no place of its
 // own, or can move or go away while it is there.
 func (c *checker) addressed(x *syntax.Unary, t Type) {
@@ -26,10 +65,17 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		if x.X != at && c.mayConvert(v) { // &(int(x)) is not &int(x)
 			break
 		}
-		if c.mayConvert(v) {
+		if u := c.under(t); c.mayConvert(v) && !((isA[*Fixed](u) || isA[*Map](u)) && len(v.Args) == 1 && null(v.Args[0].X) == "") { // V makes a place for no array
+			if isA[*Array](u) && len(v.Args) == 1 && null(v.Args[0].X) == "nil" && c.safely() {
+				c.noNull(v.Args[0].X, "nil")
+			}
 			return
 		}
 	case *syntax.Index:
+		if list, ok := c.under(c.info.typeOf(v.X)).(*Fixed); ok && list.Packed {
+			c.errorf(x, "address", "an element of a packed array has no address: it shares its bytes with the others")
+			return
+		}
 		if c.unsafe == 0 && c.elementAddress(x, v) || cuts(v) || c.inMap(v) {
 			return
 		}
@@ -424,8 +470,8 @@ func (c *checker) lent(x *syntax.Unary) bool {
 	return false
 }
 
-// overAddressed reports whether a is written `&x` where the value is asked for: V only reads through
-// a pointer that a variable has. later is as for argument.
+// overAddressed reports whether a is written `&x` where the value is asked for, or a reference to a reference: V only reads
+// through a pointer that a variable has. later is as for argument.
 func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool) bool {
 	u, ok := a.X.(*syntax.Unary)
 	if !ok || u.Op != syntax.Amp || later || a.Mut || p.Mut || !c.plain() || !known(to) || !known(t) {
@@ -441,6 +487,9 @@ func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool)
 		return false
 	}
 	in := c.under(to)
+	if far := pointed(in); !isRawPointer(in) && isA[*Pointer](far) && identical(far, t) { // one `&` makes one reference, and two are asked for
+		return !c.isPtr(pointed(t)) && (c.turning(u.X) != nil || !c.isHeld(u.X) && (!c.isReference(u.X) || c.refersHere(u.X)))
+	}
 	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
 		return false
 	}

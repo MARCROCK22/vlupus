@@ -1,2 +1,6 @@
 ^V refuses return: elsewhere: .*: enum value `…` already exists\tvlib/v/tests/enums/enum_with_comptime_fn_calls_test\.v:	the function gives the values of an enum, and V wants each of them once
 ^V refuses or: missing return at end of function `…`\tvlib/v/tests/options/or_expr_with_nested_match_expr_test\.v:	it goes in place of a block that returns, and nothing comes after it
+^V refuses x << value: function `…` must be called from an `…	a function that is `@[unsafe]`: vlupus offers it, and reports that it has to be called in an `unsafe` block
+^V refuses or: .*\tvlib/v/tests/generics/generic_fn_type_value_explicit_call_issue_28945_test\.v:	the option or result that a function in a field gives, whose type is that of the struct
+^V refuses or: wrong return type .*\tvlib/sync/channel_close_test\.v:	what a `chan mut St` gives is written as that, and V asks for `&St`
+^V refuses or: cannot compare with .*\tvlib/v/tests/builtin_maps/map_values_test\.v:	an assert compares what the block gives with `none`
