@@ -990,6 +990,9 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	if to == nil || from == nil || c.unit.File.Translated {
 		return
 	}
+	if c.isInterface(from) && c.isSeveral(x) { // V takes the one that it has
+		return
+	}
 	if from == None {
 		if n, ok := to.(*Named); known(to) && !isOption(c.under(to)) && !c.isIError(c.under(deref(to))) && !(ok && (n.foreign() || c.isAlias(n) && x != bare(x))) {
 			c.reject(x, "cast", "only an option can be `none`: use `?"+c.fmt(to)+"(none)`")

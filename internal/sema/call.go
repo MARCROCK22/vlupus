@@ -218,8 +218,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.converted = number.lit
 			}
-			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+			if m, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
 				w = nil
+				c.emptyAs(m, t.T)
 			}
 			if c.decidesAlone(a.X, w) {
 				w = nil
@@ -709,7 +710,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		return f.Ret
 	}
-	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
+	_, alone := x.Fn.(*syntax.Ident) // V looks at what is given to `sleep` as if it was not of C, and does not for `C.sleep`
+	foreign := obj != nil && obj.Lang != "" && !alone || obj == nil && c.waits(x)
 	counts := !foreign || obj != nil && obj.Lang == "C" && given(x) != len(f.Params) && c.decides(obj)
 
 	infer := map[string]Type{}
