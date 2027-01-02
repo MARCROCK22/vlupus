@@ -255,7 +255,10 @@ func (c *checker) flagged(d *syntax.FnDecl, ret Type) {
 // fnRules reports what is wrong with the name of a function.
 func (c *checker) fnRules(d *syntax.FnDecl) {
 	c.headFn(d)
-	if name := Plain(d.Name.Name); d.Lang != "" || name == "" || !isWord(name[0]) { // or it is an operator
+	if name := Plain(d.Name.Name); d.Lang != "" || name == "" || !isWord(name[0]) {
+		if d.Lang == "" && name != "" && d.Body == nil {
+			c.rule(d.Name, Error, "body", "the operator `"+name+"` needs a body: what it gives goes between `{` and `}`")
+		}
 		return
 	}
 	what := "method"

@@ -439,7 +439,7 @@ func (c *checker) constantOf(s *syntax.Selector, action string) {
 	if len(c.tparams) > 0 || c.unit.File.Translated {
 		return
 	}
-	for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= s.Pos(); i-- {
+	for i := len(c.usesHere()) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= s.Pos(); i-- {
 		if u := &c.info.uses[i]; u.Span.End() == s.End() {
 			if u.Obj != nil && u.Obj.Kind == ConstObj {
 				c.rule(s, Error, "immutable", "cannot "+strings.Replace(action, " it", " constant `"+c.text(s)+"`", 1))

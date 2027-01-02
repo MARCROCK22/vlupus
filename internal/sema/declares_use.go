@@ -15,7 +15,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 		return
 	}
 	if len(c.tparams) > 0 { // V leaves generic code for its calls
-		c.genericLit(x, t)
 		return
 	}
 	switch typ := x.Type.(type) {
@@ -29,38 +28,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 				c.inferred(x, o)
 			}
 		}
-	case *syntax.Index:
-		n, ok := t.(*Named)
-		if !ok {
-			return
-		}
-		o := c.w.decl(c.pkg, n)
-		if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 { // only lifetimes
-			return
-		}
-		switch has := len(o.TypeParams()); {
-		case has == 0:
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
-		case has != len(typ.Args):
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
-		}
-	}
-}
-
-// genericLit reports the types that a literal of a generic function gives to a struct, when they are
-// not as many as it has.
-func (c *checker) genericLit(x *syntax.StructLit, t Type) {
-	typ, ok := x.Type.(*syntax.Index)
-	n, isNamed := t.(*Named)
-	if !ok || !isNamed {
-		return
-	}
-	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 || len(o.TypeParams()) == 0 {
-		return
-	}
-	if has := len(o.TypeParams()); has != len(typ.Args) {
-		c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
 	}
 }
 
@@ -303,7 +270,7 @@ func (c *checker) notNumber(t Type) bool {
 // bareFn notes the function with type parameters that x names without a call nor types. It can only
 // be what a call is given, which c.passed knows.
 func (c *checker) bareFn(x *syntax.Ident, o *Object) {
-	if c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x) || o.Kind != FnObj || o.Unsure || len(c.tparams) > 0 || c.doubt || !c.ruled() {
+	if c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x) || o.Kind != FnObj || o.Unsure || c.doubt || !c.ruled() {
 		return
 	}
 	c.bare = append(c.bare, bareFn{x, o})
@@ -339,6 +306,11 @@ func (c *checker) noInstance(x syntax.Expr, sel *syntax.Selector) {
 
 // passed forgets those that are what a call is given.
 func (c *checker) passed(x *syntax.Call) {
+	if id, ok := x.Fn.(*syntax.Ident); ok && len(c.tparams) > 0 {
+		if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == FnObj && o.Lang == "" && o.Pkg == c.pkg && len(o.TypeParams()) == 0 {
+			return // V does not see which ones they are in a function that has type parameters too
+		}
+	}
 	c.bare = slices.DeleteFunc(c.bare, func(b bareFn) bool {
 		return slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool { return a.X == syntax.Expr(b.x) })
 	})

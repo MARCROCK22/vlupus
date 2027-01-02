@@ -154,7 +154,7 @@ func (c *checker) sharedElements(x syntax.Expr) bool {
 
 // fieldAt returns the field that s, which was read before, is.
 func (c *checker) fieldAt(s *syntax.Selector) *Object {
-	for i := len(c.info.uses) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= s.Pos(); i-- {
+	for i := len(c.usesHere()) - 1; i >= 0 && c.info.uses[i].Span.Pos() >= s.Pos(); i-- {
 		if u := &c.info.uses[i]; u.Span.End() == s.End() {
 			if u.Obj != nil && u.Obj.Kind == FieldObj {
 				return u.Obj
@@ -486,6 +486,39 @@ func (c *checker) sharedVariable(x syntax.Expr) bool {
 	}
 	_, ok = c.base(o.Type).(*Map)
 	return ok
+}
+
+// orShared reports the value that the block of x ends with, if it has to be a variable that is `shared`, which is what the function
+// that is called gives.
+func (c *checker) orShared(x *syntax.OrExpr) bool {
+	call, ok := x.X.(*syntax.Call)
+	if !ok || !c.ruled() {
+		return false
+	}
+	id, ok := call.Fn.(*syntax.Ident)
+	s, gives := last(x.Body).(*syntax.ExprStmt)
+	if !ok || !gives {
+		return false
+	}
+	o := c.lookupQuiet(Plain(id.Name))
+	if o == nil || o.Kind != FnObj {
+		return false
+	}
+	d, ok := o.Node.(*syntax.FnDecl)
+	if !ok {
+		return false
+	}
+	wrapped, ok := d.Ret.(*syntax.PrefixType)
+	if !ok || wrapped.Op != syntax.Question && wrapped.Op != syntax.Not || !isShared(wrapped.X) {
+		return false
+	}
+	if id, ok := bare(s.X).(*syntax.Ident); ok {
+		if o, _ := c.local(Plain(id.Name)); o == nil || o.Shared() {
+			return false
+		}
+	}
+	c.errorf(s.X, "or-value", "this `or` must give what is `shared`, as `"+id.Name+"` does: keep it in a variable first, as in `shared x := "+c.text(s.X)+"`")
+	return true
 }
 
 // calledUnlocked reports a call of the method m of x, if x is `shared` and not locked.

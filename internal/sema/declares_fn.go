@@ -25,13 +25,11 @@ func (c *checker) fnSignature(d *syntax.FnDecl, ret Type) {
 		return
 	}
 	c.resultRules(d, ret)
-	if len(d.TypeParams) > 0 {
-		if o, _ := c.bareGeneric(ret); o != nil {
-			c.needsArgs(d.Ret, o)
-		}
+	if o, _ := c.bareGeneric(ret); o != nil {
+		c.needsArgs(d.Ret, o)
 	}
 	for _, p := range d.Params {
-		if o, _ := c.bareGeneric(c.typeWritten(p.Type)); o != nil && (o.Kind == InterfaceObj || o.Kind == AliasObj && c.isFnType(o)) {
+		if o, _ := c.bareGeneric(c.typeWritten(p.Type)); o != nil {
 			c.needsArgs(p.Type, o)
 		}
 	}
@@ -48,15 +46,6 @@ func (c *checker) fnSignature(d *syntax.FnDecl, ret Type) {
 	if d.Receiver != nil {
 		c.methodRules(d, ret)
 	}
-}
-
-func (c *checker) isFnType(o *Object) bool {
-	v := c.w.info(o).variants
-	if len(v) != 1 {
-		return false
-	}
-	_, ok := c.under(v[0]).(*Fn)
-	return ok
 }
 
 func uses(t Type, param string) bool {
@@ -115,6 +104,14 @@ func (c *checker) methodRules(d *syntax.FnDecl, ret Type) {
 	if !c.canHaveMethods(own) {
 		c.rule(at, Error, "method", "`"+c.fmt(own)+"` is of another module, and cannot have more methods: declare `type Name = "+c.fmt(own)+"` and use that")
 		return
+	}
+	if n, ok := own.(*Named); ok {
+		for _, a := range n.Args {
+			if _, isChan := a.(*Chan); isOption(a) || isChan && !known(a) {
+				c.rule(at, Error, "method", "V has no methods for a `"+c.fmt(own)+"`")
+				return
+			}
+		}
 	}
 	if g, _ := c.bareGeneric(own); g != nil {
 		c.needsArgs(at, g)
