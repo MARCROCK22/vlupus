@@ -999,9 +999,23 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	cannot := func(why string) {
 		c.reject(x, "cast", "`"+c.fmt(settle(from))+"` cannot be cast to `"+c.fmt(to)+"`"+why)
 	}
+	if f, ok := c.under(from).(*Fixed); ok {
+		if t, both := c.under(to).(*Fixed); both && t.Packed != f.Packed || f.Packed && isA[*Array](c.under(to)) {
+			cannot(": the elements of a packed array share their bytes")
+			return
+		}
+	}
 	alias := false
 	if n, ok := to.(*Named); ok {
 		alias = c.isAlias(n)
+	}
+	if f, t := c.under(from), c.under(to); isFloat(f) && packed(t) || isFloat(t) && packed(f) {
+		_, of := numeric(f)
+		_, into := numeric(t)
+		if max(of, into) > 64 {
+			cannot(": V only does it with integers of 64 bits or less, and `i128` and `u128`")
+			return
+		}
 	}
 	a, b := c.natureOf(x, from), c.nature(to)
 	if c.plain() && known(from) && isAddress(c.under(to)) {

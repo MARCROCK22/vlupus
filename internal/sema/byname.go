@@ -64,7 +64,8 @@ func (c *checker) byName(x *syntax.Call, f *Fn, obj *Object) (args []*syntax.Arg
 func (c *checker) seesCallee(x syntax.Expr) bool {
 	sel, ok := x.(*syntax.Selector)
 	if !ok {
-		return isA[*syntax.Ident](x)
+		at, compiled := x.(*syntax.ComptimeCall)
+		return compiled && at.Runs() || isA[*syntax.Ident](x)
 	}
 	t := c.info.typeOf(sel.X)
 	if _, isModule := t.(*moduleRef); isModule {

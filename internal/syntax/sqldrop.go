@@ -179,7 +179,7 @@ func sqlRefused(w []sqlWord) *SqlDrop {
 				}
 			}
 		case "order":
-			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || isDigit(at(i + 2)[0])) {
+			if from >= 0 && i > from && at(i+1) == "by" && i+2 < len(w) && (!sqlName(at(i+2)) || isDigit(at(i + 2)[0]) || at(i + 2)[0] == '.') {
 				return no(i+2, "`order by` only takes a column, or a function without arguments")
 			}
 		case "like", "ilike":

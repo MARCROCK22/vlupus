@@ -180,7 +180,27 @@ fn (p &Parser) judge_field(mut out strings.Builder, kind string, id flat.NodeId)
 	field := p.a.node(id)
 	level := if kind in ['const', 'global'] { 0 } else { 1 }
 	typ := field.typ_text().replace('\n', ' ').replace('\t', ' ')
-	out.writeln('D\t${level}\t${kind}\t${field.pos.offset}\t${field.pos.end}\t${field.pos.offset}\t${field.pos.end}\t${typ}')
+	at := p.after_attributes(int(field.pos.offset))
+	end := if at == int(field.pos.offset) {
+		int(field.pos.end)
+	} else {
+		at + field.value_text().len
+	}
+	out.writeln('D\t${level}\t${kind}\t${at}\t${end}\t${at}\t${end}\t${typ}')
+}
+
+// after_attributes returns where the name of a method of an interface is, which V has in the attributes before it.
+fn (p &Parser) after_attributes(from int) int {
+	src := p.s.src
+	mut at := from
+	for src[at..].starts_with('@[') {
+		close := src[at..].index(']') or { return from }
+		at += close + 1
+		for at < src.len && src[at].is_space() {
+			at++
+		}
+	}
+	return at
 }
 
 // judge_brackets prints the attributes, and the pairs of brackets and the strings that take
@@ -316,7 +336,7 @@ fn (p &Parser) judge_locals(mut methods map[int]bool, mut types map[int]string) 
 					if field.pos.end <= field.pos.offset {
 						continue // of a variant
 					}
-					declared[int(field.pos.offset)] = if field.op == .dot {
+					declared[p.after_attributes(int(field.pos.offset))] = if field.op == .dot {
 						'required'
 					} else if (flags.len > 0 && flags[0].contains('e')) || field.typ_text() == '' {
 						'embed'
