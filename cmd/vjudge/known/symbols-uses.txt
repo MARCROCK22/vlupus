@@ -72,6 +72,7 @@
 ^colors: none for what V finds: .* in a branch of \$if\t(vlib/(builtin/testdata/freestanding_memory/main|net/(raw_socket|tcp_listen_address_in_use)_test|v/eval/runtime_dirs)\.c|cmd/tools/vtimeout)\.v:	code for Windows, the BSDs or vlibc, in a file for all: what it uses is declared only for them
 ^colors: none for what V finds: a name in other code\tvlib/v/embed_file/tests/embed_compression_prod_test\.v:	`$embed_file(path, .zlib)`: the compiler reads it, and it is a value of no enum
 ^colors: none for what V finds: a name in other code\tvlib/v/tests/arbitrary_width_integer_test\.v:.*\tpacked: 	`packed: true` is for how the numbers are kept, and is a field of no array
+^hints: another type\tvlib/v/tests/arbitrary_width_integer_test\.v:.*\{packed: true\}, not \S+$	a fixed array that is packed: V shows it without `{packed: true}`, and it is not the same type
 ^colors: none for what V finds: a name in other code\tvlib/v/tests/tmpl_html_params_struct_test\.v:	the last arguments of `$html`, which are fields of a struct that only the template names
 ^colors: none for what V finds: a name in other code\tvlib/v/verify/integer_widths_test\.v:.*\tensures: 	the word for what a function promises, which is code of no function
 ^colors: none for what V finds: a name in generic code\tvlib/v/tests/(generics/generics_method_on_embed_struct_test|testdata/generic_names/generic_names)\.v:	the field of a struct that is a type parameter: V knows it for each type that the program uses

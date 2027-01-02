@@ -232,7 +232,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				w = nil
 				c.emptyAs(m, t.T)
 			}
-			if c.decidesAlone(a.X, w) {
+			if s, ok := bare(a.X).(*syntax.Selector); ok && c.writtenInC(s, w) || c.decidesAlone(a.X, w) {
 				w = nil
 			}
 			if v, ok := bare(a.X).(*syntax.EnumVal); ok && isNumber(c.under(t.T)) {
@@ -286,6 +286,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	case *Fn:
 		told := c.told()
 		gives := c.callFn(x, t, obj, as)
+		if len(c.bare) > 0 {
+			c.losesBare(x, t, obj)
+		}
 		if c.told() == told {
 			c.printsChar(x, obj)
 		}
@@ -699,6 +702,7 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				if c.shares() {
 					c.printed(a.X)
 				}
+				c.followsHeld(a.X)
 				if a.Spread && strings.HasSuffix(strings.TrimSuffix(name, "ln"), "print") && c.ruled() {
 					c.errorf(a, "misplaced", "`"+name+"` takes one value, not those of a list: give it the list without `...`")
 				}
@@ -906,7 +910,16 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if !foreign && (isA[*syntax.Binary](a.X) || isA[*syntax.Unary](a.X)) {
 			c.passing = a.X
 		}
+		outer := c.givenTo
+		c.givenTo = bare(a.X)
+		if variadic && pos >= len(f.Params)-1 {
+			c.oneOf = c.givenTo
+			if pos >= len(f.Params) {
+				c.fellow = c.givenTo
+			}
+		}
 		at := c.value(a.X, want)
+		c.givenTo = outer
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			if !foreign && len(generic) == 0 || variadic && !foreign {
 				c.passesOn(x, a.X, tup, f, name, pos)
@@ -1189,11 +1202,20 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if c.asReference(a.X, pt, at) || !a.Mut && c.behind(a.X, pt, at, false) {
 		return
 	}
+	if to, ok := c.under(pt).(*Pointer); ok && !a.Mut && !p.Mut && !later && known(at) && !isAddress(c.under(at)) && !strings.HasPrefix(name, "C.") && c.plainlyOrUnsafe() && c.assignable(to.Elem, at) {
+		if fits, sure := c.refersTo(a.X, to.Elem, at, false, "argument"); sure && !fits {
+			c.misfit(a.X, pt, at, name, p, pos)
+			return
+		}
+	}
 	if (name == "error" || name == "error_with_code") && pos == 1 && pt == String && c.isIError(at) && c.plain() {
 		c.errorf(a.X, "mismatch", "`"+name+"` expects the text of an error, and this is one already: give `"+c.text(a.X)+".msg()`, or return it as it is")
 		return
 	}
 	if c.keptElsewhere(a, pt, at, name, p) || !a.Mut && !p.Mut && !strings.HasPrefix(name, "C.") && (c.lambdaFor(a.X, pt, "argument") || c.noPointer(a.X, pt, at, "argument") || c.fnFromAddress(a.X, pt, at, "argument")) {
+		return
+	}
+	if !a.Mut && !p.Mut && !later && (c.twiceReferred(a.X, pt, "argument") || c.heldGiven(a.X, pt)) {
 		return
 	}
 	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) || c.namedTwice(pt, at) {
@@ -1236,6 +1258,8 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		if (p.Mut || len(c.tparams) == 0) && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
 			c.immutable(id, "pass it as `mut`")
 		}
+	} else if sel, ok := a.X.(*syntax.Selector); a.Mut && ok && c.constantOfType(sel) != nil {
+		c.errorf(sel, "immutable", "cannot pass constant `"+c.text(sel)+"` as `mut`")
 	}
 }
 
@@ -1511,6 +1535,12 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	}
 	switch name {
 	case "map":
+		for i := range c.bare {
+			if b := &c.bare[i]; b.x == arg {
+				ret := c.w.Signature(b.o)
+				b.lost = ret != nil && has(ret.Ret, isParam)
+			}
+		}
 		if at == Void {
 			at = nil
 		}
@@ -1581,7 +1611,7 @@ func (c *checker) comparison(x syntax.Expr) {
 		return
 	}
 	if p := path(b.X); p != "" && p == path(b.Y) {
-		c.errorf(x, "condition", "this compares `"+p+"` with itself")
+		c.errorf(x, "condition", "this compares `"+c.text(b.X)+"` with itself")
 		return
 	}
 	for _, side := range []syntax.Expr{b.X, b.Y} {
@@ -1679,4 +1709,18 @@ func (c *checker) typeNamed(x syntax.Expr) Type {
 		return v.T
 	}
 	return t
+}
+
+// asType returns the type that x names, and false if it is no type.
+func (c *checker) asType(x syntax.Expr) (Type, bool) {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	v, ok := c.expr(x, nil).(*typeValue)
+	c.mute--
+	c.info, c.env.c = info, outer
+	if !ok {
+		return nil, false
+	}
+	return v.T, true
 }

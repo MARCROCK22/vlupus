@@ -1,0 +1,36 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥square := &shape⏎⇥⇥println(square.side)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥square := &shape⏎⇥⇥println(square.area())⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥square := &shape⏎⇥⇥println(*square)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥square := shape⏎⇥⇥println(square.side)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥show(&shape)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥squares := [&shape]⏎⇥⇥println(squares[0].side)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎struct Circle {⏎⇥radius int⏎}⏎⏎type Shape = Circle | Square⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥if shape is Square {⏎⇥⇥square := &shape⏎⇥⇥println(square.side)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Scene {⏎⇥shapes []Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{[Shape(Square{5})]}⏎⇥if scene.shapes[0] is Square {⏎⇥⇥square := &scene.shapes[0]⏎⇥⇥println(square.side)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥square := if shape is Square { *shape } else { Square{9} }⏎⇥println(square.side)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥square := if shape !is Square { Square{9} } else { *shape }⏎⇥println(square.side)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥square := if shape is Square { Square{...*shape} } else { Square{9} }⏎⇥println(square.side)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{5})⏎⇥mut square := Square{1}⏎⇥square = if shape is Square { *shape } else { Square{9} }⏎⇥println(square.side)⏎}⏎
+@@fn tm() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(tm())⏎}⏎
+@@fn timeval() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(timeval())⏎}⏎
+@@fn size_t() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(size_t())⏎}⏎
+@@fn errno() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(errno())⏎}⏎
+@@fn stat() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(stat())⏎}⏎
+@@fn time() int {⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(time())⏎}⏎
+@@struct Failure {⏎⇥errno int⏎}⏎⏎fn main() {⏎⇥failure := Failure{⏎⇥⇥errno: 2⏎⇥}⏎⇥println(failure.errno)⏎}⏎
+@@struct Failure {⏎⇥tm int⏎}⏎⏎fn main() {⏎⇥failure := Failure{⏎⇥⇥tm: 2⏎⇥}⏎⇥println(failure.tm)⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ.unaliased_typ is int {⏎⇥⇥⇥println('${field.name} is an int')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.unaliased_typ is int {⏎⇥⇥⇥println('${field.name} is an int')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn show[T](value T) {⏎⇥$if T.unaliased_typ is int {⏎⇥⇥println('an int')⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(1)⏎⇥show(Age(2))⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Scene {⏎mut:⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥mut scene := Scene{Square{1}}⏎⇥mut other := Shape(Square{2})⏎⇥if scene.shape is Square {⏎⇥⇥scene.shape, other = other, scene.shape⏎⇥}⏎⇥println(scene.shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Scene {⏎mut:⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥mut scene := Scene{Square{1}}⏎⇥mut other := Shape(Square{2})⏎⇥scene.shape, other = other, scene.shape⏎⇥println(scene.shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥mut shape := Shape(Square{1})⏎⇥mut other := Shape(Square{2})⏎⇥if mut shape is Square {⏎⇥⇥shape, other = other, shape⏎⇥}⏎⇥println(shape.area())⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎struct Circle {⏎⇥radius int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎mut:⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥mut scene := Scene{Square{1}}⏎⇥mut other := Shape(Circle{2})⏎⇥if scene.shape is Square {⏎⇥⇥scene.shape, other = other, scene.shape⏎⇥}⏎⇥println(scene.shape)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Scene {⏎mut:⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥mut scene := Scene{Square{1}}⏎⇥mut other := Shape(Square{2})⏎⇥if scene.shape is Square {⏎⇥⇥kept := scene.shape⏎⇥⇥scene.shape = other⏎⇥⇥other = kept⏎⇥}⏎⇥println(scene.shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Circle {⏎⇥radius int⏎}⏎⏎fn (c Circle) area() int {⏎⇥return 3 * c.radius * c.radius⏎}⏎⏎type Figure = Circle | Square⏎⏎fn main() {⏎⇥figure := Figure(Square{2})⏎⇥if figure is Square {⏎⇥⇥shape := Shape(&figure)⏎⇥⇥println(shape.area())⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎struct Circle {⏎⇥radius int⏎}⏎⏎fn (c Circle) area() int {⏎⇥return 3 * c.radius * c.radius⏎}⏎⏎type Figure = Circle | Square⏎⏎fn main() {⏎⇥figure := Figure(Square{2})⏎⇥if figure is Square {⏎⇥⇥shape := Shape(figure)⏎⇥⇥println(shape.area())⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥square := Square{2}⏎⇥shape := Shape(&square)⏎⇥println(shape.area())⏎}⏎
+@@fn find(ages map[string]int) ?int {⏎⇥return (ages['bob'])?⏎}⏎⏎fn main() {⏎⇥println(find({⏎⇥⇥'ann': 1⏎⇥}) or { -1 })⏎}⏎
+@@fn find(ages map[string]int) ?int {⏎⇥return ages['bob']?⏎}⏎⏎fn main() {⏎⇥println(find({⏎⇥⇥'ann': 1⏎⇥}) or { -1 })⏎}⏎
+@@fn find(ages []int) ?int {⏎⇥return (ages[3])?⏎}⏎⏎fn main() {⏎⇥println(find([1]) or { -1 })⏎}⏎

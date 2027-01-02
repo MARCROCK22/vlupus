@@ -113,7 +113,11 @@ func declaredIn(f *syntax.File, path string) map[string][]declared {
 		}
 		switch n := n.(type) {
 		case *syntax.ConstSpec:
-			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value})
+			d := declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value}
+			if n.Static != nil {
+				d.owner = n.Static.Name
+			}
+			add(n.Name, d)
 		case *syntax.GlobalSpec:
 			add(n.Name, declared{kind: "value", lang: n.Lang, typ: text(n.Type), value: n.Value})
 		case *syntax.StructDecl:
