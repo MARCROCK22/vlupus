@@ -65,7 +65,7 @@ fn (g Ge[T]) b(x T) { g.g() }
 1:1 `ff()` does not return a value	ff()()
 1:1 `voidptr` is not a function	unsafe { nil }()
 1:1 `voidptr` is not a function	(unsafe { nil })()
--	.a()
+1:1 `.a` is a value of an enum, and not a function: nothing is before the `.`	.a()
 2:1 `[]int` is not a function	y := [1]⏎y[..]()
 2:1 `y.h()` does not return a value	y := Aa(Bb{})⏎y.h()()
 2:1 `chan int` is not a function	y := chan int{}⏎y()
