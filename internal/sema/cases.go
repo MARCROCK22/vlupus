@@ -415,7 +415,7 @@ func (c *checker) readsBranch(cond syntax.Expr, t, st Type) {
 				}
 			case !capitalized(y.Sel.Name):
 			case above == cond && isA[*syntax.Selector](cond):
-				if last := cond.(*syntax.Selector).Sel.Name; known(t) && !has(st, isParam) {
+				if last := cond.(*syntax.Selector).Sel.Name; known(t) && !has(st, isParam) && !c.hasConstant(y, Plain(last)) {
 					c.rule(cond, Error, "mismatch", "V takes `"+name+"."+last+"` for a type here: write `."+last+"`")
 				}
 			case isA[*syntax.Selector](above):
