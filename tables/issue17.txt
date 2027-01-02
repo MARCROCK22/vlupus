@@ -1,0 +1,17 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}
+@@fn shout(s string) string {⏎⇥return s.to_upper()⏎}⏎⏎fn main() {⏎⇥println($shout('abc'))⏎}⏎
+@@fn main() {⏎⇥println($comptime('abc'.contains('b')))⏎⇥println($comptime(' abc '.trim_space()))⏎⇥println($comptime('a,b'.split(',')))⏎⇥println($comptime('abc'.replace('b', 'x')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('abc'.contains('b')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' abc '.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('a,b'.split(',')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('abc'.replace('b', 'x')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('abc'.count('b')))⏎⇥println($comptime('abc'.is_lower()))⏎⇥println($comptime('abc'.hash()))⏎}⏎
+@@fn main() {⏎⇥println('abc'.to_upper())⏎⇥println('abc'.contains('b'))⏎⇥println(' abc '.trim_space())⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println($math.ceil(1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println($math.floor(1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println($math.sign(-2))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println($math.radians(180))⏎⇥println($math.max(1, 2))⏎⇥println($math.pow10(2))⏎}⏎
+@@import math⏎⏎const pi2 = math.ceil(1.5)⏎⏎fn main() {⏎⇥println(pi2)⏎}⏎
+@@fn main() {⏎⇥mut a := [1.5]⏎⇥a.insert(0, u7(1))⏎⇥a.prepend(u24(1))⏎⇥println(a)⏎}⏎
+@@fn main() {⏎⇥a := []f64{len: 2, init: u65(1)}⏎⇥println(a)⏎}⏎

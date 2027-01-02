@@ -28,6 +28,9 @@ type headed struct {
 
 // letter reports a name of one letter that nobody declares, which V takes for a type parameter.
 func (c *checker) letter(id *syntax.Ident) {
+	if c.silent() {
+		return
+	}
 	h := &c.heading
 	switch {
 	case h.what == "" && len(c.tparams) > 0 && c.fn != nil: // V sees it only in some places

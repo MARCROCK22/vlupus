@@ -21,6 +21,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	if ofValue(x.Fn) {
 		c.rule(x.Fn, Error, "comptime", "V converts nothing to the type of a value: write the type")
 	}
+	if c.partOf(x.Fn) {
+		c.errorf(x.Fn, "cast", "V casts nothing to `"+c.text(x.Fn)+"`")
+	}
 	told := c.told()
 	c.givenEarly(x)
 	c.recvArgs, c.explicit = nil, nil
@@ -36,6 +39,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		c.throughTwo(sel, recv)
+		c.otherReceiver(sel, recv, m)
 		if list, ok := c.base(recv).(*Array); ok {
 			switch name := sel.Sel.Name; name {
 			case "sort", "sorted":
@@ -50,7 +54,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		} else if sel.Sel.Name == "from" && len(x.Args) == 1 && m != nil && m.Obj == nil {
 			defer c.fromWhat(x)
 		}
-		if list, ok := sel.X.(*syntax.ArrayLit); ok && sel.Sel.Name == "to_fixed_size" {
+		if list, ok := sel.X.(*syntax.ArrayLit); sel.Sel.Name == "to_fixed_size" && m != nil && m.Obj == nil && isList(c.under(recv)) && (!ok || list.Fixed) {
+			c.rule(sel.Sel, Error, "no-member", "`to_fixed_size` goes right after the elements, as in `[1, 2].to_fixed_size()`: V has to see how many there are")
+			return nil
+		} else if ok && sel.Sel.Name == "to_fixed_size" {
 			if elem := elemOf(c.under(recv)); elem != nil {
 				return &Fixed{Elem: elem, Len: int64(len(list.Elems))}
 			}
@@ -177,6 +184,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				return t.T
 			}
 		case *syntax.PrefixType:
+			if fn.Op == syntax.Amp && c.castInPlace(x, x, fn.X) {
+				return t.T
+			}
 			id, ok := fn.X.(*syntax.Ident)
 			if !ok || fn.Op != syntax.Question || c.told() != told {
 				break
@@ -218,8 +228,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.converted = number.lit
 			}
-			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+			if m, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
 				w = nil
+				c.emptyAs(m, t.T)
 			}
 			if c.decidesAlone(a.X, w) {
 				w = nil
@@ -259,7 +270,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				} else if c.told() == told {
 					c.cast(a.X, t.T, at)
 				}
-				if c.told() == told && (at != Nil || !strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&")) { // &[]int(nil)
+				if c.told() == told && (at != Nil && (c.unsafe == 0 || null(a.X) == "") || !strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&")) { // &[]int(nil)
 					c.reshapes(a.X, t.T, t.T, at)
 				}
 				if c.told() == told {
@@ -396,7 +407,10 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 		c.checkVariant(x, u, from)
 		if o := c.w.decl(c.pkg, u); !cast && !fits {
 			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
-		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
+		} else if o != nil && o.Kind == InterfaceObj {
+			c.callsNothing(x, from, to)
+		}
+		if o := c.w.decl(c.pkg, u); !cast && fits && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
 			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {
 			c.immutable(id, "convert it to `"+c.fmt(to)+"`") // which would have the variable itself
 		}
@@ -444,12 +458,19 @@ func (c *checker) refusesStructs(t Type) bool {
 
 // withoutArgs reports x, the type t that something is cast to, if it lacks its type parameters.
 func (c *checker) withoutArgs(x syntax.Expr, t Type) bool {
+	t, wrapped := unwrap(t)
+	p, far := t.(*Pointer)
+	if far {
+		t = p.Elem
+	} else if l, ok := t.(*Array); ok && len(c.tparams) == 0 {
+		t = l.Elem
+	}
 	n, ok := t.(*Named)
 	if !ok || len(n.Args) > 0 {
 		return false
 	}
 	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != SumObj && o.Kind != StructObj || o.Lang != "" || o.Unsure || len(o.TypeParams()) == 0 {
+	if o == nil || far && o.Kind != InterfaceObj && (wrapped || len(c.tparams) > 0) || o.Kind != SumObj && o.Kind != StructObj && o.Kind != InterfaceObj || o.Lang != "" || o.Unsure || len(o.TypeParams()) == 0 {
 		return false
 	}
 	c.needsArgs(x, o)
@@ -592,7 +613,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 			}
 			x = t.X
 		case *syntax.Ident:
-			if !unsafe {
+			if !unsafe || m.Name == "move" && isA[*Map](c.base(c.info.typeOf(t))) {
 				c.immutable(t, "call `"+m.Name+"` on it")
 			}
 			return
@@ -709,7 +730,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		return f.Ret
 	}
-	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
+	_, alone := x.Fn.(*syntax.Ident) // V looks at what is given to `sleep` as if it was not of C, and does not for `C.sleep`
+	foreign := obj != nil && obj.Lang != "" && !alone || obj == nil && c.waits(x)
 	counts := !foreign || obj != nil && obj.Lang == "C" && given(x) != len(f.Params) && c.decides(obj)
 
 	infer := map[string]Type{}
@@ -989,6 +1011,14 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				continue
 			}
 		}
+		if last := variadic && p == &f.Params[len(f.Params)-1]; last && !a.Mut && c.isSum(at) && c.turning(a.X) != nil && isA[*Pointer](c.under(pt)) && c.plainlyOrUnsafe() {
+			c.misfit(a.X, pt, at, name, p, pos) // V gives the value itself
+			continue
+		}
+		if obj != nil && c.ofArray(obj) && isFloat(c.under(pt)) && packed(c.under(at)) && c.plainlyOrUnsafe() { // [1.5].contains(u24(1))
+			c.misfit(a.X, pt, at, name, p, pos)
+			continue
+		}
 		c.argument(a, pt, at, name, p, pos, pos > len(f.Params) || variadic && p == &f.Params[len(f.Params)-1] && (at == IntLit || at == FloatLit) && c.isDistinct(pt) || obj != nil && at == IntLit && c.ofArray(obj))
 	}
 	if counts && !spread && !doubt {
@@ -1169,6 +1199,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
 		return
 	}
+	if !a.Mut && !p.Mut && c.givesTurned(a.X, pt, at) {
+		c.misfit(a.X, pt, at, name, p, pos)
+		return
+	}
 	if !later && c.unmixed(a.X, pt, at, "argument") {
 		return
 	}
@@ -1188,6 +1222,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.misfit(a.X, pt, at, name, p, pos)
 		}
 		return
+	}
+	if c.isInterface(pt) {
+		c.callsNothing(a.X, at, pt)
 	}
 	if p.Mut && !a.Mut {
 		c.needsMut(a.X, at, name, p)
@@ -1436,6 +1473,9 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 	if name == "sort" && isLambda {
 		c.sorts = arg
 	}
+	if len(c.tparams) > 0 {
+		c.eachOf = arg
+	}
 	at := c.value(arg, w)
 	if len(c.tparams) == 0 && !c.failed(told) {
 		gives := at
@@ -1620,5 +1660,19 @@ func (c *checker) typeQuietly(x syntax.Expr) Type {
 	t := c.value(x, nil)
 	c.mute--
 	c.info, c.env.c = info, outer
+	return t
+}
+
+// typeNamed is typeQuietly for what may be a type as well, as in `typeof[T]()`.
+func (c *checker) typeNamed(x syntax.Expr) Type {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	t := c.expr(x, nil)
+	c.mute--
+	c.info, c.env.c = info, outer
+	if v, ok := t.(*typeValue); ok {
+		return v.T
+	}
 	return t
 }
