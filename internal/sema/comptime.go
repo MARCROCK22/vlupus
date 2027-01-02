@@ -487,6 +487,10 @@ func (c *checker) goesThrough(s *syntax.ForIn) {
 		}
 	case *syntax.Ident:
 		bad("write what of `" + x.Name + "` the `$for` goes through, such as `" + x.Name + ".fields`")
+	case *syntax.EnumVal:
+		if x.Name.Name != "" {
+			bad("write before the dot of what the `$for` goes through `" + x.Name.Name + "`, as in `Foo.fields`")
+		}
 	case *syntax.Selector:
 		if id, ok := x.X.(*syntax.Ident); ok && isCapital(id.Name[0]) && (!looksGeneric(id.Name) || len(c.tparams) == 0) && !c.silent() && c.given == nil && c.raw == nil {
 			c.anew(func() { c.typ(id) })
@@ -929,8 +933,34 @@ func (c *checker) decidable(x syntax.Expr) bool {
 		}
 	case *syntax.Call:
 		return c.knownNow(x, false, "", nil)
+	case *syntax.Ident:
+		how := ""
+		if slices.Contains(c.tparams, y.Name) {
+			how = y.Name
+		} else if kind := c.dataOf(y); kind == "FieldData" || kind == "VariantData" {
+			how = y.Name + ".typ"
+		} else if kind == "" {
+			return true
+		}
+		c.noCondition(x, how)
+		return false
+	case *syntax.Selector:
+		of, ok := y.X.(*syntax.Ident)
+		if name := y.Sel.Name; ok && (name == "typ" || name == "unaliased_typ" || name == "return_type") && c.dataOf(of) != "" {
+			c.noCondition(x, c.text(x))
+			return false
+		}
 	}
 	return true
+}
+
+// noCondition reports x, the whole condition of a `$if`, which is no `bool`. how is what can be asked for a type, if there is that.
+func (c *checker) noCondition(x syntax.Expr, how string) {
+	defer c.evenSeveral()()
+	if how != "" {
+		how = ": ask for a type, as in `$if " + how + " is int`"
+	}
+	c.rule(x, Error, "comptime", "`"+c.text(x)+"` is not true or false"+how)
 }
 
 // knownNow reports x, which is compared with y, unless V may know it while it compiles. in tells that it is the left side of an

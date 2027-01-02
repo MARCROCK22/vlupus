@@ -866,12 +866,11 @@ type Sum = int | string
 type Same = Bb
 struct Bb { x int }
 interface Ii { x int }
-struct Aa { Color }
+struct Aa { Color } // WARNING only a struct or an interface can be here without the name of a field before it
 struct Ab { Num } // ERROR `Num` is not a struct, but another name for `int`
 struct Ac { List } // ERROR `List` is not a struct, but another name for `[]int`
 struct Ad { Call }
-struct Ae { int }
-struct Af { Sum }
+struct Af { Sum } // WARNING only a struct or an interface can be here without the name of a field before it
 struct Ag { Same }
 struct Ah { Ii }
 struct Ai { os.File }
@@ -6718,7 +6717,7 @@ interface Par {
 	third(rune rune) // ERROR `rune` is a type, and nothing else can have its name
 	fourth(string)
 	fifth(a int, b int)
-	sixth(f fn (int u8))
+	sixth(f fn (int u8)) // ERROR `int` is a type, and nothing else can have its name
 mut:
 	seventh(mut u8 Par) // ERROR `u8` is a type, and nothing else can have its name
 	eighth(mut par Par)

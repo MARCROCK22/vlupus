@@ -76,6 +76,14 @@ func (c *checker) takesOne(x syntax.Expr) {
 	}
 }
 
+// declaresOne reports x, which a variable is declared with, if it takes one of the types of what can have several in a branch for
+// them out of an interface: V gives the variable the type of each, and the value of only that one.
+func (c *checker) declaresOne(x syntax.Expr) {
+	if as, ok := bare(x).(*syntax.AsExpr); ok && c.isSeveral(as.X) && !c.isSum(c.whole(as.X)) {
+		c.untold(as.X)
+	}
+}
+
 // asksCopy reports x, which is asked for its type, if it is a copy of what can have several in a branch for them: V takes it for
 // a value of a sum type there, and the C that it writes does not. Nor does V ask it of an element, or in a `match` of a field.
 func (c *checker) asksCopy(x syntax.Expr, match bool) {
@@ -86,21 +94,50 @@ func (c *checker) asksCopy(x syntax.Expr, match bool) {
 }
 
 func (c *checker) isCopy(x syntax.Expr) bool {
-	id, ok := bare(x).(*syntax.Ident)
-	if !ok {
-		return false
-	}
-	o, _ := c.local(Plain(id.Name))
+	o := c.copyOfSeveral(x)
 	return o != nil && o.several
 }
 
-// usesSplit reports x, which k says the type of, if V only answers what type it is there, and cannot use it as that.
-func (c *checker) usesSplit(x syntax.Expr, k cast) {
-	if k.split {
-		c.untold(x)
+// isApart reports whether x is a copy of a field or of an element that can have several types, in a branch for them.
+func (c *checker) isApart(x syntax.Expr) bool {
+	o := c.copyOfSeveral(x)
+	return o != nil && o.apart
+}
+
+func (c *checker) copyOfSeveral(x syntax.Expr) *Object {
+	id, ok := bare(x).(*syntax.Ident)
+	if !ok || c.casts == 0 {
+		return nil
+	}
+	o, _ := c.local(Plain(id.Name))
+	return o
+}
+
+// comparesCopy reports `y == x`, where y is a copy of x, which can have several types: V takes only one of them for a value of what
+// holds them.
+func (c *checker) comparesCopy(x *syntax.Binary) {
+	for _, o := range [2][2]syntax.Expr{{x.X, x.Y}, {x.Y, x.X}} {
+		if c.isCopy(o[0]) && !c.isApart(o[0]) && isA[*syntax.Ident](bare(o[1])) && c.isSeveral(o[1]) {
+			c.untold(o[0])
+			return
+		}
 	}
 }
 
+// setsCopy reports the value x, that is assigned to the variable o, if that is a copy of what can have several types: it has the
+// type of each, and only that one goes there.
+func (c *checker) setsCopy(o *Object, x syntax.Expr) {
+	if o != nil && o.several && c.casts > 0 && c.plain() && !c.single && !c.isSeveral(x) && !c.isCopy(x) {
+		c.rule(x, Error, "variant", "`"+o.Name+"` has in this branch the type of each of the ones that it is for, and V cannot give it another value: declare it before the `match`")
+	}
+}
+
+// takesWhole reports whether want is what the name x was declared as, before something told its type.
+func (c *checker) takesWhole(x syntax.Expr, want Type) bool {
+	return want != nil && c.holdsOthers(want) && identical(deref(c.whole(x)), deref(want))
+}
+
+// untold reports x, which V only answers what type it is of, and cannot use as that.
 func (c *checker) untold(x syntax.Expr) {
 	if c.plain() && !c.single {
 		c.rule(x, Error, "variant", "V cannot find out which type `"+c.text(x)+"` has in a branch for several of them: write a branch for each")
@@ -139,6 +176,10 @@ func (c *checker) holdsAny(x *syntax.ArrayLit) {
 	}
 	var first Type
 	for i, e := range x.Elems {
+		if c.isApart(e) {
+			c.untold(e)
+			return
+		}
 		list := c.choices(bare(e))
 		if i == 0 {
 			if first = settle(c.typeQuietly(e)); len(list) > 0 {

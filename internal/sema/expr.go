@@ -133,6 +133,9 @@ func (c *checker) notType(x syntax.Expr, t Type) {
 	} else if p, ok := at.(*syntax.PrefixType); ok && p.Op == syntax.Question {
 		c.notOption(x, p)
 		return
+	} else if id, ok := at.(*syntax.Ident); ok && id.Name == "chan" && c.ruled() {
+		c.errorf(at, "undefined", "`chan` needs the type of what it carries, and braces: `chan int{}`")
+		return
 	} else if !Known(v.T, c.tparams...) {
 		return
 	}
@@ -276,7 +279,13 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 			c.expr(x.X, want)
 		}
 	case *syntax.Ident:
-		return c.wider(x, c.ident(x), want)
+		t := c.ident(x)
+		if c.casts > 0 && c.info != nil {
+			if k, ok := c.findCast(Plain(x.Name)); ok && k.split && !c.takesWhole(x, want) {
+				c.untold(x)
+			}
+		}
+		return c.wider(x, t, want)
 	case *syntax.Lit:
 		return c.literal(x)
 	case *syntax.StringLit:
@@ -508,6 +517,9 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		}
 		if _, bare := x.Name.(*syntax.Ident); !bare {
 			c.value(x.Name, nil)
+			if v, ok := x.Name.(*syntax.EnumVal); ok && v.Name.Name != "" {
+				c.rule(v, Error, "comptime", "the name of a field comes from a `$for`, as in `x.$(field.name)`")
+			}
 			if field, ok := strings.CutSuffix(path(x.Name), ".name"); ok && c.casts > 0 { // $if field.typ is Foo
 				t, _ := c.castOf(field + ".typ")
 				return t
@@ -675,7 +687,6 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		if c.casts > 0 {
 			if k, ok := c.findCast(name); ok {
 				t = k.t
-				c.usesSplit(x, k)
 			}
 		}
 		c.useAs(x, o, t)
@@ -849,6 +860,13 @@ func (c *checker) enumOf(t Type) *Named {
 		}
 	}
 	return nil
+}
+
+// valueOfEnum says whether an enum, that is the type of a value, has another
+// value with a name: `f.b` with an `f` that is `En.a` asks for nothing.
+func (c *checker) valueOfEnum(t Type, name string) bool {
+	n := c.enumOf(deref(t))
+	return n != nil && slices.ContainsFunc(c.w.info(c.w.decl(c.pkg, n)).fields, func(f *Object) bool { return f.Name == name })
 }
 
 func (c *checker) enumVal(x *syntax.EnumVal, want Type) Type {
@@ -1034,11 +1052,13 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		defer func() { c.mute-- }()
 		xt = inner
 	}
-	if c.casts > 0 {
+	if c.casts > 0 && !behindStar(x) {
 		if p := path(x); p != "" {
 			if k, ok := c.findCast(p); ok {
 				t := k.t
-				c.usesSplit(x, k)
+				if k.split {
+					c.untold(x)
+				}
 				if m, f := c.written(xt, x.Sel.Name, call); f == present && m.Obj != nil {
 					c.useAs(x.Sel, m.Obj, t)
 				}
@@ -1128,7 +1148,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if t, ok := c.eachHas(x.X, name, call); ok {
 			return t, nil
 		}
-		if known(deref(xt)) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
+		if !c.silent() && c.valueOfEnum(xt, name) {
+			c.errorf(x.Sel, "no-member", "`"+name+"` is another value of `"+c.fmt(deref(xt))+"`, and not something that one has")
+		} else if known(deref(xt)) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
 			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	case unsure:
@@ -1454,7 +1476,9 @@ func (c *checker) asExpr(x *syntax.AsExpr) Type {
 		}
 	case c.w.decl(c.pkg, n).Kind != SumObj:
 		c.cannotBe(x.Type, n, to, true)
-		c.takesOne(x.X)
+		if c.isCopy(x.X) {
+			c.untold(x.X)
+		}
 	case missing: // V says nothing of this for an interface
 		c.errorf(x, "variant", "expected a variant of `"+c.fmt(n)+"` after `as`")
 	case known(to) && !identical(c.under(to), n) && !c.isVariant(n, to, map[*Object]bool{}):
@@ -1669,6 +1693,10 @@ func (c *checker) index(x *syntax.Index) Type {
 			args[i] = c.typeArg(a)
 		}
 		if n, ok := t.T.(*Named); ok {
+			if o := c.w.decl(c.pkg, n); o != nil && o.Lang == "" && !o.Unsure && len(o.TypeParams()) == 0 && !called && !asked && c.plain() && len(args) > 0 {
+				c.rule(x, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
+				return nil
+			}
 			n = n.with(args)
 			c.allowedType(x, n)
 			return &typeValue{n}
@@ -2525,6 +2553,9 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 			args := make([]Type, len(params))
 			for i, name := range params {
 				if args[i] = settle(infer.from[name]); args[i] == nil {
+					if wanted == nil {
+						c.untoldArgument(x, u, o, name)
+					}
 					return t
 				}
 			}
@@ -2550,6 +2581,36 @@ func (c *checker) fieldValues(x *syntax.StructLit, t, want Type) Type {
 		c.value(f.X, nil)
 	}
 	return t
+}
+
+// untoldArgument reports x, a value of the generic struct o that is written without its types, if no field that it gives depends on
+// the type parameter name.
+func (c *checker) untoldArgument(x *syntax.StructLit, n *Named, o *Object, name string) {
+	if x.Type == nil || !c.plainlyOrUnsafe() || len(c.tparams) > 0 || o.Unsure || o.Lang != "" {
+		return
+	}
+	d, ok := o.Node.(*syntax.StructDecl)
+	if !ok || !slices.ContainsFunc(d.Fields, func(f *syntax.Field) bool { return f.Name == nil }) { // inferred looks at the others
+		return
+	}
+	for _, f := range x.Fields {
+		if f.Name == nil {
+			return
+		}
+		m, found := c.written(n, f.Name.Name, false)
+		if found != present || m.Method || mentionsParam(m.Type, name) {
+			return
+		}
+	}
+	c.errorf(x.Type, "type-parameter", "nothing here tells what `"+name+"` is: write it, as in `"+c.text(x.Type)+"[int]{}`")
+}
+
+// mentionsParam reports whether the type parameter name is in t.
+func mentionsParam(t Type, name string) bool {
+	return has(t, func(t Type) bool {
+		p, ok := t.(*TypeParam)
+		return ok && p.Name == name
+	})
 }
 
 // inferred is what the fields of a literal tell of the type arguments of its struct.
@@ -2722,6 +2783,9 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 	if spread || placed > 0 && len(in.embeds) > 0 {
 		return
 	}
+	if named && placed > 0 {
+		c.placedAmongNamed(x, n, in.fields, given)
+	}
 	if placed > 0 && !named && placed != len(in.fields) && o.Lang == "" {
 		c.errorf(x.Fields[min(placed-1, len(in.fields))], "count", "`"+c.fmt(n)+"` has "+count(len(in.fields), "field")+", got "+count(placed, "value"))
 	}
@@ -2749,6 +2813,27 @@ func (c *checker) structFields(x *syntax.StructLit, n *Named, o *Object, infer *
 		}
 	}
 	c.severalOf(x, o, len(given)+placed)
+}
+
+// placedAmongNamed reports the value without a name in x, an n with these fields, that is for one which another value gives by its
+// name, or for none: V counts all of them to find out which it is for, and says nothing.
+func (c *checker) placedAmongNamed(x *syntax.StructLit, n *Named, fields []*Object, given map[string]bool) {
+	if !c.plainlyOrUnsafe() {
+		return
+	}
+	for i, f := range x.Fields {
+		switch {
+		case f.Name != nil || f.Spread:
+			continue
+		case i >= len(fields):
+			c.errorf(f, "count", "this value has no name, and `"+c.fmt(n)+"` has no field in this place")
+		case given[fields[i].Name]:
+			c.errorf(f, "duplicate", "this value has no name, so it is for the field `"+fields[i].Name+"`, which is given by its name too")
+		default:
+			continue
+		}
+		return
+	}
 }
 
 // hidesDefault reports the struct x, of o, without the field f if what that has by itself names a function or a module, and a variable has the same
@@ -2954,6 +3039,8 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		}
 		switch {
 		case c.shorter(e, elem, t):
+		case i > 0 && c.lambdaFor(e, elem, "element"), i > 0 && wanted == nil && c.noElement(e, elem, t, false):
+		case isA[*syntax.Lambda](bare(e)) && isA[*Fn](c.under(elem)): // it says itself what it lacks
 		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(x.Elems[0], e, first, t):
 		case wanted == Voidptr && c.notAddress(e, t):
 		case i > 0 && c.besideOption(e, elem, t):
@@ -3269,6 +3356,13 @@ func (c *checker) variable(x syntax.Expr) *Object {
 
 func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	w, _ := c.base(want).(*Fn)
+	other := false // than what the option is for
+	if opt, ok := c.base(want).(*Option); ok {
+		w, _ = c.base(opt.Elem).(*Fn)
+		if other = w != nil && len(x.Params) != len(w.Params); other && len(x.Params) < len(w.Params) && c.plain() { // V lets it have less if it is no option
+			c.rule(x, Error, "count", "this lambda takes "+count(len(x.Params), "value")+", and is given "+strconv.Itoa(len(w.Params)))
+		}
+	}
 	if w == nil {
 		c.strayLambda(x, want)
 	}
@@ -3321,6 +3415,9 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	f.Ret = settle(f.Ret)
 	if w == nil { // `| a b` begins like one, and V does not say that it is not
 		return nil
+	}
+	if other {
+		return w
 	}
 	return f
 }
@@ -3680,6 +3777,12 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 					c.noValue(e)
 					continue
 				}
+				if c.fnsIn(e, lt, et) {
+					if et == Nil {
+						continue
+					}
+					break
+				}
 				if _, isType := et.(*typeValue); !isType && (!c.comparable(lt, et) || c.unmixable(lt, et)) {
 					c.mistake(e, "mismatch", "cannot compare `"+c.fmt(settle(lt))+"` with `"+c.fmt(settle(et))+"`")
 					break // the others are of the same type
@@ -3781,7 +3884,11 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 	c.beside = x
 	if want == nil && isShort(x.X) {
 		rt := c.gives(x.Y, nil)
+		told := c.told()
 		lt := c.value(x.X, rt)
+		if lt == nil && !c.failed(told) && c.addsEnum(x) {
+			return nil
+		}
 		return c.binaryResult(x, lt, rt, asked)
 	}
 	c.byItself(x.X)
@@ -3876,6 +3983,11 @@ func (c *checker) binaryWith(x *syntax.Binary, lt, want Type, asked bool) Type {
 // binaryResult returns the type of an operation. asked tells that a `?`, a `!` or an `or` is
 // for its operands.
 func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
+	if c.casts > 0 && (x.Op == syntax.Eq || x.Op == syntax.Ne) {
+		if c.comparesCopy(x); c.single && (c.isApart(x.X) && c.isEach(x.Y) || c.isApart(x.Y) && c.isEach(x.X)) {
+			return Bool
+		}
+	}
 	if c.casts > 0 && x.Op != syntax.Eq && x.Op != syntax.Ne { // what several types give is looked at for each: see asEach
 		if c.isAny(x.X) {
 			lt = nil
@@ -3952,6 +4064,9 @@ func (c *checker) binaryResult(x *syntax.Binary, lt, rt Type, asked bool) Type {
 		} else {
 			told := c.told()
 			c.numbered(x, lt, rt)
+			if c.comparesFn(x, lt, rt) {
+				return Bool
+			}
 			c.compare(x, lt, rt)
 			if !c.failed(told) {
 				c.addresses(x, lt, rt)

@@ -203,11 +203,11 @@ y f64 }
 2:1 `h.o` is `?int`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.o.a
 2:5 `Su` has no field or method `a`	mut h := Ho{}⏎h.n.a
 2:5 `Aa` has no field or method `a`	mut h := Ho{}⏎h.a.a
-2:1 the value of this is not used	mut h := Ho{}⏎h.e.a
+2:5 `a` is another value of `Ee`, and not something that one has	mut h := Ho{}⏎h.e.a
 2:6 `map[Ee]int` has no field or method `a`	mut h := Ho{}⏎h.me.a
 2:5 `Bb` has no field or method `b`	mut h := Ho{}⏎h.p.b
 2:5 `Su` has no field or method `b`	mut h := Ho{}⏎h.n.b
-2:1 the value of this is not used	mut h := Ho{}⏎h.e.b
+2:5 `b` is another value of `Ee`, and not something that one has	mut h := Ho{}⏎h.e.b
 2:6 `thread int` has no field or method `b`	mut h := Ho{}⏎h.th.b
 2:1 `h.oa` is `?Bb`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎h.oa.b
 2:5 `Su` has no field or method `foo`	mut h := Ho{}⏎h.n.foo
