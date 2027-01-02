@@ -815,20 +815,18 @@ func (c *checker) lends(x syntax.Expr, mut bool) {
 	if !ok || u.Op != syntax.Amp || len(c.tparams) > 0 {
 		return
 	}
-	id, ok := bare(u.X).(*syntax.Ident)
-	if !ok {
-		return
-	}
-	name := Plain(id.Name)
-	if o, _ := c.local(name); o != nil {
+	of := bare(u.X)
+	if id, ok := of.(*syntax.Ident); ok && c.variable(id) != nil {
 		if mut {
 			c.mutable(id, "have a `mut` reference to it")
 		}
-	} else if o := c.lookupQuiet(name); o != nil && o.Kind == FnObj && mut {
-		c.noChangeToFn(id)
-	} else if o != nil && o.Kind == ConstObj {
-		if t := c.under(c.typeQuietly(id)); known(t) && elemOf(t) == nil {
-			c.errorf(id, "immutable", "a constant such as `"+name+"` cannot have a reference that is kept")
+	} else if o := c.constantNamed(of); o != nil {
+		if t := c.under(c.typeQuietly(of)); known(t) && elemOf(t) == nil {
+			c.errorf(of, "immutable", "a constant such as `"+o.Full()+"` cannot have a reference that is kept")
+		}
+	} else if ok && mut {
+		if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == FnObj {
+			c.noChangeToFn(id)
 		}
 	}
 }

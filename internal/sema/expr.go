@@ -1042,7 +1042,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if b, ok := t.T.(*Basic); ok && !call && b != String && m.Method && c.plain() {
 				c.errorf(x.Sel, "no-member", "a method of `"+c.fmt(b)+"` can only be called: write a function that does it")
 			}
-			if mod, ok := x.X.(*syntax.Selector); ok {
+			if m.Obj != nil && m.Obj.Kind == ConstObj {
+				if id, ok := x.X.(*syntax.Ident); !ok || c.given[id.Name] == nil { // the one of a type parameter can be private
+					c.checkPub(x.Sel, m.Obj)
+				}
+				c.outdated(x.Sel, m.Obj)
+			} else if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
 					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
 						c.checkPub(x.Sel, m.Obj) // whatever the type
@@ -1054,6 +1059,10 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			return m.Type, &m
 		}
 		if f != present && c.ofValues(x, t.T, name) {
+			return nil, nil
+		}
+		if id, ok := x.X.(*syntax.Ident); ok && !call && f != present && c.given[id.Name] != nil && comptimeKinds[name] == "" && !slices.Contains(typeParts, name) {
+			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no constant `"+name+"`")
 			return nil, nil
 		}
 		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
@@ -1077,6 +1086,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.noMember(x, x.Sel, "no-member", "the type `"+c.fmt(b)+"` has no `"+name+"`")
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
+			if comptimeKinds[name] == "" && !slices.Contains(typeParts, name) { // it is a constant of the type that it stands for
+				return nil, nil
+			}
 			c.useMember(x.Sel, &Member{})
 			if name == "name" {
 				return String, nil
@@ -1087,8 +1099,6 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			} else if comptimeKinds[name] != "" {
 				c.errorf(x, "comptime", "only a `$for` goes through `"+c.text(x)+"`, as in `$for a in "+c.text(x)+" { ... }`")
-			} else if !slices.Contains(typeParts, name) {
-				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			}
 		}
 		return nil, nil
@@ -3570,6 +3580,8 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	f.Ret = c.valued(x.Body, ret)
 	if w != nil {
 		c.fitsLambda(x, w, f.Ret)
+	} else {
+		c.comparesUnknown(x)
 	}
 	c.fn = old
 	if w != nil && w.Ret == Void {
@@ -3637,6 +3649,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 		if x.Kind == syntax.KwDump && v != nil && c.under(v) == Char {
 			c.mistake(a, "argument", noChar("dump", c.text(a)))
+		}
+		if x.Kind == syntax.KwDump && v != nil {
+			c.dumpsPrivate(a, v)
 		}
 	}
 	switch x.Kind {
