@@ -90,6 +90,32 @@ fn che|ck(n int) { assert n > 1 }
 $check(2)
 fn main() { $check(3) }
 `, "test", "main.v:1: fn test(n int) { assert n > 1 }\nmain.v:2: $test(2)\nmain.v:3: fn main() { $test(3) }"},
+		{"constant of a type", `
+-- main.v --
+struct User { age int }
+const User.max| = 150
+const User.half = User.max / 2
+const max = 3
+type Account = User
+fn (u User) ok() bool { return u.age <= User.max && max > 2 }
+fn most[T]() int { return T.max }
+fn main() { println([User.max]int{}.len + Account.max + most[User]()) }
+`, "limit", `main.v:2: const User.limit = 150
+main.v:3: const User.half = User.limit / 2
+main.v:6: fn (u User) ok() bool { return u.age <= User.limit && max > 2 }
+main.v:8: fn main() { println([User.limit]int{}.len + Account.limit + most[User]()) }
+? main.v:7`},
+		{"constant of a type called as another", `
+-- main.v --
+struct User {}
+const User.max| = 150
+const User.min = 1
+`, "min", "`min` already exists"},
+		{"constant of a type called as what V tells", `
+-- main.v --
+struct User {}
+const User.max| = 150
+`, "idx", "`idx` is what V tells of every type"},
 		{"type parameter called as a word", `
 -- main.v --
 fn first[T|](list []T) T { return list[0] }

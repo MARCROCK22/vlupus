@@ -118,7 +118,7 @@ func (w *World) Check(pkg *Package, u *Unit) *Info {
 	if strings.HasSuffix(u.Path, ".js.v") || strings.HasSuffix(u.Path, ".wasm.v") {
 		in.mute++ // compiled with another set of modules
 	}
-	if m := f.Module; m != nil && hasAttr(m.Attrs, f.Src, "translated") {
+	if u.says("translated") {
 		in.mute++ // C code, which V checks by the rules of C
 	}
 	if !builtHere(f, w.Target) {
@@ -706,7 +706,7 @@ func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
 		if old.Unit != o.Unit {
 			where = " in " + filepath.Base(old.Unit.Path)
 		}
-		msg := "`" + o.Name + "` is already declared" + where
+		msg := "`" + o.Full() + "` is already declared" + where
 		if o.Lang != "" {
 			msg = "`" + o.Lang + "." + o.Name + "` is already declared" + where + " with other fields"
 		}
