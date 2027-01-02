@@ -958,7 +958,9 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 					c.rule(f.Default, Error, "copy", "`"+o.Name+"` is `@[nocopy]`, so a field cannot have one by default: use a reference, or write it where the struct is made")
 				}
 			}
-			if got != None && !c.noFunction(nil, f.Default, t, got, "field default") { // V says nothing of `none`, whatever the type
+			if got == None {
+				c.noneByDefault(f.Default, t)
+			} else if !c.noFunction(nil, f.Default, t, got, "field default") {
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
 				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {
@@ -1402,10 +1404,26 @@ func path(x syntax.Expr) string {
 // asked spells x, which something asks for its type, "" if that tells nothing about it later: V does not learn it
 // from `*p is T`.
 func asked(x syntax.Expr) string {
-	if u, ok := bare(x).(*syntax.Unary); ok && u.Op == syntax.Star {
+	if u, ok := bare(x).(*syntax.Unary); ok && u.Op == syntax.Star || behindStar(x) {
 		return ""
 	}
 	return path(x)
+}
+
+// behindStar reports whether x is a field or an element of what a `*` gives, as in (*p).a: V does not keep the type of one.
+func behindStar(x syntax.Expr) bool {
+	for in := false; ; in = true {
+		switch y := bare(x).(type) {
+		case *syntax.Selector:
+			x = y.X
+		case *syntax.Index:
+			x = y.X
+		case *syntax.Unary:
+			return in && y.Op == syntax.Star
+		default:
+			return false
+		}
+	}
 }
 
 func (c *checker) fnDecl(d *syntax.FnDecl) {

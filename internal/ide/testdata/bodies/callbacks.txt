@@ -46,7 +46,7 @@ fn hv(a Su) {}
 2:6 `l.sort()` does not return a value	mut l := []Ee{}⏎y := l.sort(it)⏎println(y)
 2:8 undefined name `it`	mut l := []Ee{}⏎l.sort(it)
 2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a)
-2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a.b)
+2:10 `b` is another value of `Ee`, and not something that one has	mut l := []Ee{}⏎l.sort(a.b)
 2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(1)
 2:8 `sort` only takes a comparison with `<` or `>`, such as `a < b`	mut l := []Ee{}⏎l.sort(a == b)
 2:8 cannot compare `Ee` with `int`	mut l := []Ee{}⏎l.sort(a < 1)

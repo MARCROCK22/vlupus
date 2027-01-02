@@ -3923,7 +3923,7 @@
 5:1 a branch gives one name to what the variant holds, as in `Ea.Ab(value)`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎Ea.Ab(n, m) { println(1) }⏎Ea.Vo { }⏎}⏎}
 5:20 `+` cannot be applied to `int` and `string`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎Ea.Ab(n) { println(n + 'a') }⏎Ea.Vo { }⏎}⏎}
 5:1 a branch gives one name to what the variant holds, as in `Ea.Ab(value)`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎Ea.Ab(mut n) { println(n) }⏎Ea.Vo { }⏎}⏎}
-5:18 undefined name `n`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎.Ab(n) { println(n) }⏎Ea.Vo { }⏎}⏎}
+5:1 `.Ab` is a value of an enum, and not a function: nothing is before the `.`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎.Ab(n) { println(n) }⏎Ea.Vo { }⏎}⏎}
 5:1 `.Ab` is a value of an enum, and this has to be `Ea`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎.Ab { println(1) }⏎.Vo { }⏎}⏎}
 5:4 `Ea` has no variant `Zz`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎Ea.Zz { println(1) }⏎else { }⏎}⏎}
 5:1 `int` is not a variant of `Ea`	@@type Ea = Ab(int) | Vo⏎fn main() {⏎e := Ea.Ab(3)⏎match e {⏎int { println(1) }⏎else { }⏎}⏎}
@@ -5531,7 +5531,7 @@
 3:1 there is already a type `Aa` embedded here	@@struct Aa { x int }⏎struct Cc { Aa⏎Aa }⏎fn main() { }
 -	@@struct Aa { x int }⏎struct Cc { Aa⏎aa int }⏎fn main() { }
 3:1 the name of a field has no capital letters: `aa`	@@struct Aa { x int }⏎struct Cc { Aa⏎Aa int }⏎fn main() { }
--	@@struct Cc { int }⏎fn main() { }
+1:13 expected the name of the field before its type	@@struct Cc { int }⏎fn main() { }
 1:13 unknown type `Nope`	@@struct Cc { Nope }⏎fn main() { }
 1:8 `Cc` has itself inside, through `Cc`: use a reference, `&`, or a list	@@struct Cc { Cc }⏎fn main() { }
 -	@@struct Cc { &Aa }⏎struct Aa {}⏎fn main() { }
@@ -5913,7 +5913,7 @@
 5:26 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa { println(s.type_name()) } Bb { } } }
 5:24 only sum types and interfaces have a method `type_name`, and this is always `Aa`: use `typeof(s).name`	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎if s is Aa { println(s.type_name()) } }
 -	@@struct Aa { c int }⏎struct Bb { c int }⏎type Su = Aa | Bb⏎fn main() { s := Su(Aa{})⏎match s { Aa { } else { println(s.type_name()) } } }
--	@@interface In { c int }⏎struct Aa { c int }⏎struct Bb { c int }⏎fn g(s In) { match s { Aa, Bb { println(s.type_name()) } else { println(s.type_name()) } } }⏎fn main() { g(Aa{}) }
+4:41 V cannot find out which type `s` has in a branch for several of them: write a branch for each	@@interface In { c int }⏎struct Aa { c int }⏎struct Bb { c int }⏎fn g(s In) { match s { Aa, Bb { println(s.type_name()) } else { println(s.type_name()) } } }⏎fn main() { g(Aa{}) }
 3:6 only an `unsafe` block can make a reference of a number	@@struct Nd { a int }⏎fn main() { x := `a`⏎_ := &Nd(x) }
 -	@@struct Nd { a int }⏎fn main() { x := 1.5⏎_ := unsafe { &Nd(x) } }
 -	@@struct Nd { a int }⏎fn main() { x := true⏎_ := &Nd(x) }
@@ -6910,7 +6910,7 @@
 2:18 atomic: only support number, bool, and voidptr types	@@import sync.stdatomic⏎fn main() { a := stdatomic.new_atomic(1.5)⏎println(a.load()) }
 2:13 `In` is not a struct, but another name for `int`	@@type In = int⏎struct St { In }⏎fn main() { println(St{}) }
 2:13 `In` is not a struct, but another name for `[]int`	@@type In = []int⏎struct St { In }⏎fn main() { println(St{}) }
--	@@struct St { int }⏎fn main() { println(St{}) }
+1:13 expected the name of the field before its type	@@struct St { int }⏎fn main() { println(St{}) }
 -	@@enum En { a }⏎struct St { En }⏎fn main() { println(St{}) }
 -	@@type Su = int | string⏎struct St { Su }⏎fn main() { println(1) }
 -	@@interface Na { n int }⏎struct St { Na }⏎fn main() { println(1) }
@@ -7682,3 +7682,9 @@
 2:20 a `$if` asks for the type of a type parameter or a variable: keep this in one first	@@struct St { a int }⏎fn f(x []St) { $if x[0] is St { println(1) } $else { println(2) } }⏎fn main() { f([St{}]) }
 2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = [1]⏎fn main() { $if x is []int { println(1) } $else { println(2) } }
 2:17 a `$if` asks for the type of a type parameter or a variable, not of a constant	@@const x = [1]⏎fn main() { $if x is $array { println(1) } $else { println(2) } }
+2:14 unexpected `.`, expected the end of the line	for { break a.b }
+2:13 unexpected ``a``, expected the end of the line	for { break `a` }
+2:13 unexpected `[`, expected the end of the line	for { break []int{} }
+2:13 unexpected `|`, expected the end of the line	for { break |x| x }
+2:18 unexpected `(`, expected the end of the line	for { break error('a') }
+-	for { break } for { break; }
