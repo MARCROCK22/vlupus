@@ -34,6 +34,9 @@ func (c *checker) castInPlace(x syntax.Expr, call *syntax.Call, of syntax.Expr) 
 	if isNil && c.unsafe > 0 && !never {
 		return false
 	}
+	if to, ok := c.asType(of); ok && c.refersAlready(given, to) {
+		return false
+	}
 	told := c.told()
 	c.value(given, nil)
 	switch {
@@ -44,6 +47,15 @@ func (c *checker) castInPlace(x syntax.Expr, call *syntax.Call, of syntax.Expr) 
 		c.errorf(x, "address", "`"+c.text(of)+"("+c.text(given)+")` has no address: keep it in a variable first")
 	}
 	return true
+}
+
+// refersAlready reports whether x is a reference to an array of fixed size of type t, which V takes as it is in a cast to one.
+func (c *checker) refersAlready(x syntax.Expr, t Type) bool {
+	if !isA[*Fixed](t) {
+		return false
+	}
+	p, ok := c.typeQuietly(x).(*Pointer)
+	return ok && identical(p.Elem, t)
 }
 
 // addressed reports x, a reference to a value of type t, if what it refers to has no place of its
@@ -64,6 +76,9 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 	case *syntax.Call:
 		if x.X != at && c.mayConvert(v) { // &(int(x)) is not &int(x)
 			break
+		}
+		if len(v.Args) == 1 && c.mayConvert(v) && c.refersAlready(v.Args[0].X, t) {
+			return
 		}
 		if u := c.under(t); c.mayConvert(v) && !((isA[*Fixed](u) || isA[*Map](u)) && len(v.Args) == 1 && null(v.Args[0].X) == "") { // V makes a place for no array
 			if isA[*Array](u) && len(v.Args) == 1 && null(v.Args[0].X) == "nil" && c.safely() {
@@ -497,7 +512,7 @@ func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool)
 	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
 		return false
 	}
-	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to)
+	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to) && !c.listsItself(to, t)
 }
 
 // keptElsewhere reports a if the function called name changes it in place, or reads it there, as what it

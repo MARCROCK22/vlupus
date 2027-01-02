@@ -399,9 +399,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 	case *syntax.Select:
 		for _, b := range x.Branches {
 			s := c.open(b)
-			if b.Old {
-				c.rule(syntax.Span{P: int32(b.Pos()), E: int32(b.Pos()) + 1}, Warning, "deprecated", "the time that a `select` waits needs no `>` any more: write only the time")
-			}
+			c.waitsLonger(b)
 			s.thin = true
 			if b.Comm != nil {
 				c.receiving = true
@@ -1656,6 +1654,12 @@ func (c *checker) constantElsewhere(t Type, name string) bool {
 		o := h.statics[methodKey{recv, name}]
 		return o != nil && o.Kind == ConstObj
 	})
+}
+
+// hasConstant reports whether x spells a type that has the constant name, as `Limits.max`.
+func (c *checker) hasConstant(x syntax.Expr, name string) bool {
+	t := c.typeNamed(x)
+	return t != nil && c.constantElsewhere(t, name)
 }
 
 // otherMember is other for a method of t, or a member that t has with some flag.
@@ -3907,7 +3911,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return t
 		}
 		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
-			if _, cast := c.castOf(path(x.X)); cast && !c.isSum(c.whole(x.X)) {
+			if _, cast := c.castOf(path(x.X)); cast && !c.isSum(deref(c.whole(x.X))) {
 				return n
 			}
 		}
