@@ -7389,7 +7389,7 @@ interface Shower {
 fn name_of[T]() string {
 	println(T.idx)
 	println(T.indirections)
-	println(T.size) // ERROR a type has no `size`: it has `name`, `idx`, `typ` and `indirections`
+	println(T.size) // ERROR `int` has no constant `size`, when `T` is `int`
 	return T.name
 }
 
