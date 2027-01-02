@@ -1,0 +1,27 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := if score < 50 {⏎⇥⇥none⏎⇥} else if score < 90 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥3⏎⇥}⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := match true {⏎⇥⇥score > 90 { 3 }⏎⇥⇥score > 50 { 2 }⏎⇥⇥else { none }⏎⇥}⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := if score > 90 {⏎⇥⇥3⏎⇥} else if score < 50 {⏎⇥⇥none⏎⇥} else {⏎⇥⇥2⏎⇥}⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥level := ?int(if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥})⏎⇥println(level)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥levels := [?int(1), if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}]⏎⇥println(levels)⏎}⏎
+@@fn main() {⏎⇥score := 60⏎⇥levels := chan ?int{cap: 1}⏎⇥levels <- if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}⏎⇥println(levels.len)⏎}⏎
+@@fn show(level ?int) {⏎⇥println(level)⏎}⏎⏎fn main() {⏎⇥score := 60⏎⇥show(if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥})⏎}⏎
+@@fn show(level ?int) {⏎⇥println(level)⏎}⏎⏎fn main() {⏎⇥score := 60⏎⇥show(if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥none⏎⇥} else {⏎⇥⇥none⏎⇥})⏎}⏎
+@@fn level(score int) ?int {⏎⇥return if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(level(60))⏎}⏎
+@@fn level(score int) (?int, int) {⏎⇥return if score > 90 {⏎⇥⇥3⏎⇥} else if score > 50 {⏎⇥⇥2⏎⇥} else {⏎⇥⇥none⏎⇥}, score⏎}⏎⏎fn main() {⏎⇥a, b := level(60)⏎⇥println("${a} ${b}")⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥names := {⏎⇥⇥"a": ?string(none)⏎⇥⇥"b": match n {⏎⇥⇥⇥1 { "x" }⏎⇥⇥⇥else { none }⏎⇥⇥}⏎⇥}⏎⇥println(names.len)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥names := {⏎⇥⇥"a": ?string(none)⏎⇥⇥"b": if n == 1 { "x" } else { none }⏎⇥}⏎⇥println(names.len)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥names := {⏎⇥⇥"a": ?int(none)⏎⇥⇥"b": match n {⏎⇥⇥⇥1 { 5 }⏎⇥⇥⇥else { none }⏎⇥⇥}⏎⇥}⏎⇥println(names.len)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥names := {⏎⇥⇥"a": ?string(none)⏎⇥⇥"b": match n {⏎⇥⇥⇥2 { none }⏎⇥⇥⇥else { "x" }⏎⇥⇥}⏎⇥}⏎⇥println(names.len)⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn main() {⏎⇥ready := true⏎⇥a, b := if ready {⏎⇥⇥println("ready")⏎⇥⇥split(1)⏎⇥} else {⏎⇥⇥split(5)⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn main() {⏎⇥ready := true⏎⇥a, b := if ready {⏎⇥⇥split(1)⏎⇥} else {⏎⇥⇥split(5)⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn main() {⏎⇥a, b := unsafe {⏎⇥⇥println("ready")⏎⇥⇥split(1)⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a, b := match n {⏎⇥⇥1 {⏎⇥⇥⇥println("one")⏎⇥⇥⇥split(1)⏎⇥⇥}⏎⇥⇥else {⏎⇥⇥⇥split(5)⏎⇥⇥}⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, int, int) {⏎⇥return n, n + 1, n + 2⏎}⏎⏎fn main() {⏎⇥ready := true⏎⇥a, b, c := if ready {⏎⇥⇥println("ready")⏎⇥⇥split(1)⏎⇥} else {⏎⇥⇥split(5)⏎⇥}⏎⇥println("${a} ${b} ${c}")⏎}⏎
+@@fn split(n int) (int, int, int) {⏎⇥return n, n + 1, n + 2⏎}⏎⏎fn main() {⏎⇥ready := true⏎⇥a, b, c := if ready {⏎⇥⇥println("ready")⏎⇥⇥println("now")⏎⇥⇥split(1)⏎⇥} else {⏎⇥⇥split(5)⏎⇥}⏎⇥println("${a} ${b} ${c}")⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn main() {⏎⇥mut n := 1⏎⇥a, b := if n == 1 {⏎⇥⇥println("one")⏎⇥⇥n = 5⏎⇥⇥split(n)⏎⇥} else {⏎⇥⇥split(5)⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎
+@@fn next(n int) int {⏎⇥return n + 1⏎}⏎⏎fn main() {⏎⇥ready := true⏎⇥a := if ready {⏎⇥⇥println("ready")⏎⇥⇥next(1)⏎⇥} else {⏎⇥⇥next(5)⏎⇥}⏎⇥println(a)⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn find() !(int, int) {⏎⇥return error("none")⏎}⏎⏎fn main() {⏎⇥a, b := find() or {⏎⇥⇥println(err)⏎⇥⇥split(1)⏎⇥}⏎⇥println("${a} ${b}")⏎}⏎

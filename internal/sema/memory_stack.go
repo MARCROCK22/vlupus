@@ -192,6 +192,9 @@ func (c *checker) boundMethod(x *syntax.Selector, m *Member, t Type) {
 	c.rule(x, Error, "unsafe", "`"+m.Name+"` keeps a reference to a `"+s.Name+"` that can be in the stack: make it `@[heap]`, or use `unsafe { "+c.text(x)+" }`")
 }
 
+// takesAddressOf reports whether x is `&` and something.
+func takesAddressOf(x syntax.Expr) bool { return addressOf(x) != bare(x) }
+
 // addressOf returns what x is the address of, or x itself, without parentheses.
 func addressOf(x syntax.Expr) syntax.Expr {
 	x = bare(x)
@@ -248,7 +251,7 @@ func (c *checker) behind(x syntax.Expr, to, t Type, field bool) bool {
 			return false
 		}
 	case *Named:
-		if o := c.w.decl(c.pkg, in); o == nil || !field && o.Kind == InterfaceObj {
+		if o := c.w.decl(c.pkg, in); o == nil || o.Kind == InterfaceObj && (!field || len(blocksOf(bare(x))) > 0) {
 			return false
 		}
 	}
@@ -270,7 +273,8 @@ func (c *checker) fixedBehind(x syntax.Expr, to, t Type, name string) bool {
 	return true
 }
 
-// sumElsewhere reports whether t is a sum type of a module other than `main`, for which V takes a reference too.
+// sumElsewhere reports whether t is a sum type of a module other than `main`, for which V takes a reference too, and the other way
+// around: it compares their names without what is written before them.
 func (c *checker) sumElsewhere(t Type) bool {
 	n, ok := c.under(t).(*Named)
 	if !ok {
