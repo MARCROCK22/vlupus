@@ -283,6 +283,8 @@ type checker struct {
 	behindRef  *syntax.OrExpr            // the one that `&` is before
 	namesC     []string                  // the names of C that nobody declares, where something tells their type
 	unrolled   int                       // how many `$for` it is in
+	ofEach     string                    // the variable of the last one of those
+	apartEach  bool                      // it is in what is given to a variable and depends on that, where V lets the names be declared again
 	refusal    syntax.Expr               // the call of nothing with which a generic function refuses the other types
 	field      oneField                  // the field for which the body of a `$for` is being read
 	anyC       bool                      // a name of C may be one that nobody declares
@@ -300,6 +302,7 @@ type checker struct {
 	entered    syntax.Expr               // a value of a map that nothing tells the type of
 	judged     syntax.Expr               // what tells the type of a variable, or of what has a field or is dumped
 	twice      map[*Object]*syntax.Unary // the variables with the address of what an interface is known to hold
+	drawn      map[*Object]drawn         // the variables made from a field that is known to be something
 	oneOf      syntax.Expr               // one of the arguments for a `...T`
 	passing    syntax.Expr               // the last operation that was given to a function
 	strange    []string                  // the letters that the head of the function has for types and nobody declares
@@ -376,7 +379,17 @@ func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
-	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
+	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: oneLine(msg)})
+}
+
+// oneLine returns msg with `...` for what goes on in other lines, as it may have code of the file.
+func oneLine(msg string) string {
+	first, rest, several := strings.Cut(msg, "\n")
+	if !several {
+		return msg
+	}
+	last := rest[strings.LastIndexByte(rest, '\n')+1:]
+	return strings.TrimRight(first, " \t\r") + " ... " + strings.TrimLeft(last, " \t\r")
 }
 
 // namesOnly silences all but the names that are not there, until the function it returns is called.
@@ -710,7 +723,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						if spec.Type == nil {
 							c.typeless(spec.Value)
 						}
+						told := c.told()
 						c.value(spec.Value, t)
+						if !c.failed(told) {
+							c.noGlobal(spec.Value)
+						}
 					}
 				})
 			}
@@ -1316,7 +1333,7 @@ func (c *checker) hidden(name string) *Object {
 // closure captures, nor in an unsafe block inside another one, nor in the blocks of a generic function.
 func (c *checker) redefines(name string) bool {
 	old := c.hidden(name)
-	return old != nil && !old.captured && (c.unsafe-c.around < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
+	return old != nil && !old.captured && !c.apartEach && (c.unsafe-c.around < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
 }
 
 // loopRedefines is redefines for `for key, value in`, where V only looks at the

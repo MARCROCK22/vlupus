@@ -959,3 +959,131 @@ fn main() {
 	}
 	println(n)
 }
+-- defers_of_the_function.v --
+module main
+
+fn main() {
+	defer(fn) { // WARNING this `defer` is of the function already: `(fn)` is for one in a block inside of it
+		println(1)
+	}
+	for i in 0 .. 2 {
+		defer(fn) {
+			println(2)
+		}
+		println(i)
+	}
+}
+-- flags_and_systems.v --
+module main
+
+const sizes_of_all = 3
+
+fn main() {
+	$if linux ? { // WARNING with a `?` this is a flag given with `-d linux`: leave it out to ask what V compiles for
+		println(1)
+	}
+	$match sizes_of_all {
+		'a' { println(1) } // ERROR this is a `string`, and `sizes_of_all` is a `int`
+		$else { println(2) }
+	}
+}
+-- types_as_values.v --
+module main
+
+fn main() {
+	println(typeof(5)) // WARNING write `typeof(...).name` for the name of a type, and `x.type_name()` for that of what `x` holds
+}
+-- waits_of_a_select.v --
+module main
+
+fn main() {
+	ch := chan int{}
+	select {
+		x := <-ch {
+			println(x)
+		}
+		> 100 { // WARNING `>` is no longer needed: write only how long to wait
+			println(1)
+		}
+	}
+	is_there := select {
+		x := <-ch {
+			println(x)
+		}
+		> 100 { // WARNING `>` is no longer needed: write only how long to wait
+			println(1)
+		}
+	}
+	println(is_there)
+}
+-- casts_of_pointers.v --
+module main
+
+struct Cp {
+	a int
+}
+
+struct CpHolds {
+	f fn (int) int = voidptr(0) // ERROR field default: expected `fn (int) int`, not `voidptr`: convert it to the type of the function
+}
+
+type CpFn = fn (int) int
+
+fn main() {
+	p := &Cp{1}
+	q := voidptr(p)
+	println(string(p)) // ERROR `&Cp` cannot be cast to `string`: use `.vstring()`
+	println(Cp(p)) // ERROR a pointer cannot be cast to the struct `Cp`: use `*` to get what it points to
+	println(Cp(q)) // ERROR `voidptr` cannot be cast to the struct `Cp`: cast it to `&Cp`, and follow that with `*`
+	f := CpFn(none) // ERROR only an option can be `none`: use `?CpFn(none)`
+	println(f(1))
+	println(CpHolds{}.f == unsafe { nil })
+}
+-- elements_of_no_variable.v --
+module main
+
+struct Ev {
+mut:
+	list []int
+}
+
+fn ev_make() Ev {
+	return Ev{[1, 2]}
+}
+
+fn main() {
+	for mut x in ev_make().list { // ERROR `list` is of a value that is in no variable: keep it in a `mut` one before
+		x = 2
+	}
+}
+-- a_match_of_itself.v --
+module main
+
+fn main() {
+	n := 5
+	match n {
+		1 { println(1) }
+		n { println(2) } // WARNING this compares `n` with itself: no branch after this one is ever taken
+		3 { println(3) }
+		else { println(4) }
+	}
+}
+-- several_from_unsafe.v --
+module main
+
+type SfSum = int | string
+
+fn sf_option() (int, ?int) {
+	return unsafe { 1, ?int(2) } // ERROR V cannot return several values from an `unsafe` block if the last one is an option: write `return` inside of the block
+}
+
+fn sf_numbers() (int, f64) {
+	x := 2
+	return unsafe { 1, x } // ERROR return value: expected `(int, f64)`, not `(int, int)`: V does not convert `int` to `f64` in an `unsafe` block
+}
+
+fn main() {
+	a, b := sf_option()
+	c, d := sf_numbers()
+	println('${a} ${b} ${c} ${d}')
+}
