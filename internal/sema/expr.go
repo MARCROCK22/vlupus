@@ -1096,6 +1096,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if !call && f == present && m.Method && !indexed {
 		c.methodOfSum(x, xt, name)
+		c.methodOfList(x, xt, &m)
 	}
 	switch f {
 	case present:

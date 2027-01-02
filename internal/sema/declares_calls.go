@@ -21,7 +21,7 @@ func (c *checker) cannotCall(x *syntax.Call, o *Object) {
 		if _, plain := x.Fn.(*syntax.Ident); plain && o.Kind == FnObj && d.Static == nil && !isTestFile(c.unit.Path) {
 			c.errorf(x.Fn, "misplaced", "`main` cannot be called: it is where the program begins")
 		}
-	case d.Static == nil && !d.Comptime && o.Pkg != c.w.Builtin && !o.twin && !o.flagged():
+	case !d.Comptime && o.Pkg != c.w.Builtin && !o.twin && !o.flagged():
 		c.errorf(calleeOf(x), "body", "`"+o.Name+"` has no body, so there is nothing to call")
 	}
 }

@@ -132,6 +132,10 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		c.mustUse(y)
 	case *syntax.PrefixType, *syntax.FnType:
 		c.notType(x, t)
+	case *syntax.Unsafe:
+		if isA[*syntax.Paren](x) && known(t) && t != Void && c.plain() { // without the parentheses V says nothing
+			c.soft(func() { c.errorf(x, "no-effect", "the value of this is not used") })
+		}
 	}
 	if b, ok := bare.(*syntax.Binary); ok && (b.Op == syntax.Shr || b.Op == syntax.UShr) && isNumber(c.under(t)) && c.plain() {
 		c.soft(func() { c.report(x, Warning, "no-effect", "the value of this is not used") })

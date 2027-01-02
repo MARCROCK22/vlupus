@@ -218,8 +218,10 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.converted = number.lit
 			}
-			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
-				w = nil
+			if m, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+				if w = nil; c.isSum(t.T) {
+					c.noMap(m, t.T)
+				}
 			}
 			if c.decidesAlone(a.X, w) {
 				w = nil

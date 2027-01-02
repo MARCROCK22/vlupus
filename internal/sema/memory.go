@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -220,6 +221,9 @@ func (c *checker) nilAlone(x syntax.Expr) {
 // only an `unsafe` block can do it.
 func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	value := x.Args[0].X
+	if known(at) && c.refersToGeneric(x, to, at) {
+		return
+	}
 	if known(at) && c.plainlyOrUnsafe() && !c.inC() && !c.isReference(value) && c.takenForAddress(x, value, to, at) {
 		return
 	}
@@ -273,6 +277,32 @@ func (c *checker) madeReference(x *syntax.Call, to, at Type) {
 	c.rule(x, Error, "unsafe", "only an `unsafe` block can make a reference of a number")
 }
 
+// refersToGeneric reports the conversion x of an at to a reference of type to, as `&Tree[int](a)`, if V does
+// not take the `&` for a part of the type, which has type arguments.
+func (c *checker) refersToGeneric(x *syntax.Call, to, at Type) bool {
+	pre, ok := x.Fn.(*syntax.PrefixType)
+	if !ok || !isA[*syntax.Index](pre.X) || len(c.tparams) > 0 || !c.plainlyOrUnsafe() {
+		return false
+	}
+	p, ok := to.(*Pointer)
+	if !ok {
+		return false
+	}
+	n, o := c.declOf(p.Elem)
+	if n == nil || o == nil {
+		return false
+	}
+	switch {
+	case o.Kind == SumObj:
+		c.rule(x, Error, "cast", "V casts nothing to a reference of a generic sum type: cast it to `"+c.fmt(p.Elem)+"`, keep that in a variable, and write `&` before its name")
+	case o.Kind == StructObj && c.unsafe == 0 && (at == Voidptr || isA[*Pointer](c.under(at))):
+		c.rule(x, Error, "cast", "only an `unsafe` block casts an address to a reference of a generic struct")
+	default:
+		return false
+	}
+	return true
+}
+
 // takenForAddress reports the conversion x of value, which is an at, to a reference of type to, or to an option of one, if V takes
 // the value itself for the address.
 func (c *checker) takenForAddress(x *syntax.Call, value syntax.Expr, to, at Type) bool {
@@ -296,7 +326,7 @@ func (c *checker) takenForAddress(x *syntax.Call, value syntax.Expr, to, at Type
 	}
 	single := in == Bool || isEnum(in)
 	switch {
-	case !may && (single || c.unsafe > 0 && (in == Rune || isNumber(in) && !isWhole(in))):
+	case !may && (single || c.unsafe > 0 && (in == Rune || isNumber(in) && !isWhole(in) || at != IntLit && slices.Contains([]Type{U8, I8, U16, I16, U32, I32}, in))):
 		c.rule(x, Error, "unsafe", "V takes this value for an address, and not the address of it: keep it in a variable, and write `&` before its name")
 	case may && !identical(in, of) && (single || c.safely() && isNumber(in) && in != Usize && in != Isize && in != U64 && (at != IntLit && at != FloatLit || !isNumber(of))):
 		c.rule(x, Error, "unsafe", "V takes this value for an address, and not the address of it: give it to a variable of type `"+c.fmt(p.Elem)+"` first")

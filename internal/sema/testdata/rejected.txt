@@ -6174,3 +6174,77 @@ fn main() {
 	}
 	println((NamedOrText[NamedOrText(n), 'a'])) // ERROR `NamedOrText` has no type parameters
 }
+-- what_is_left_half_written.v --
+struct Holder[T, U] {
+	a T
+	b U
+}
+
+struct Leafy {}
+
+struct Branchy[T] {
+	v T
+	l &Treed[T]
+}
+
+type Treed[T] = Branchy[T] | Leafy
+
+type LeafyOrCount = Leafy | int
+
+type LeafyOrMap = Leafy | map[string]int
+
+type OpOfTwo = fn (a, b int) int // ERROR unknown type `a`
+
+struct Maker {
+	n   int
+	pos struct {
+		x int
+	}
+}
+
+fn Maker.other() string
+
+fn C.half_written(n, size int) int // ERROR unknown type `n`: what a function of C takes has its type after the name, as in `a int`
+
+fn C.half_named(C) int // ERROR write which type of `C` this is, as in `C.name_t`
+
+fn (h Holder[T, U]) flipped() Holder { // ERROR `Holder` needs its type parameters: `Holder[T, U]`, or types in their place
+	return Holder[U, T]{h.b, h.a}
+}
+
+fn first_of(h Holder[int]) int { // ERROR `Holder` has 2 type parameters, got 1 type
+	return h.a
+}
+
+fn nothing_said[T](a T) {
+	return a // ERROR `nothing_said` does not return a value
+}
+
+fn list_said[T](a T) {
+	return [a] // ERROR `list_said` does not return a value
+}
+
+fn asked[T](l []T) int {
+	if l { // ERROR expected `bool`, not `[]T`
+		return 1
+	}
+	return 2
+}
+
+fn main() {
+	println(LeafyOrCount({})) // ERROR `{}` is an empty map, and this has to be `LeafyOrCount`
+	println(LeafyOrMap({}))
+	println(Treed[int]({})) // ERROR `{}` is an empty map, and this has to be `Treed[int]`
+	println(Maker.other()) // ERROR `other` has no body, so there is nothing to call
+	m := Maker{}
+	println(m.pos.x)
+	println(m.pos.y) // ERROR
+	list := [1, 2]
+	all := list.filter // ERROR `filter` is a method of a list, which V only calls: write `()` after it
+	println(typeof(all).name)
+	leaf := Leafy{}
+	println(&Treed[int](leaf)) // ERROR V casts nothing to a reference of a generic sum type: cast it to `Treed[int]`, keep that in a variable, and write `&` before its name
+	$if windows! { // ERROR
+		println(1)
+	}
+}
