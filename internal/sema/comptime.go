@@ -383,6 +383,8 @@ func (c *checker) flag(cond syntax.Expr) {
 	case *syntax.Postfix:
 		if id, ok := x.X.(*syntax.Ident); ok && x.Op == syntax.Question && slices.Contains(platforms, id.Name) {
 			c.rule(x, Warning, "condition", "with a `?` this is a flag given with `-d "+id.Name+"`: leave it out to ask what V compiles for")
+		} else if x.Op == syntax.Not {
+			other(x)
 		}
 	}
 }

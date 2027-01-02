@@ -1,0 +1,22 @@
+@@struct Foo {⏎⇥n int⏎}⏎⏎struct Holder {⏎⇥p &Foo = unsafe { nil }⏎}⏎⏎fn cb() {}⏎⏎fn main() {⏎⇥h := Holder{⏎⇥⇥p: cb⏎⇥}⏎⇥println(h.p.n)⏎}
+@@struct Foo {⏎⇥n int⏎}⏎⏎struct Holder {⏎⇥p &Foo = unsafe { nil }⏎}⏎⏎fn cb() {}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥p: if k > 1 { cb } else { unsafe { nil } }⏎⇥}⏎⇥println(h.p.n)⏎}
+@@struct User {⏎⇥age int⏎}⏎⏎fn main() {⏎⇥println(User{ age: none }.age)⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎struct Holder {⏎⇥shape ?Shape⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥shape: if k == 1 { none } else { Shape(Square{}) }⏎⇥}⏎⇥println(h.shape == none)⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎struct Holder {⏎⇥shape ?Shape⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥shape: if k == 1 { none } else { Square{} }⏎⇥}⏎⇥println(h.shape == none)⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎struct Holder {⏎⇥shape ?Shape⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥shape: match k {⏎⇥⇥⇥1 { none }⏎⇥⇥⇥else { Shape(Square{}) }⏎⇥⇥}⏎⇥}⏎⇥println(h.shape == none)⏎}
+@@type Value = f64 | int⏎⏎struct Holder {⏎mut:⏎⇥v ?Value⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥mut h := Holder{}⏎⇥h.v = if k == 1 { none } else { Value(1) }⏎⇥println(h.v == none)⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎struct Circle {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎fn (c Circle) area() int {⏎⇥return 3⏎}⏎⏎fn show(s Shape) {⏎⇥println(s.type_name())⏎⇥match s {⏎⇥⇥Square, Circle { println(s.area()) }⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(Square{})⏎}
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {}⏎⏎struct Circle {}⏎⏎fn (s Square) area() int {⏎⇥return 4⏎}⏎⏎fn (c Circle) area() int {⏎⇥return 3⏎}⏎⏎fn show(s Shape) {⏎⇥match s {⏎⇥⇥Circle { println(1) }⏎⇥⇥else { println(s.type_name()) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(Square{})⏎}
+@@type Value = bool | int | string⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn show(h Holder) {⏎⇥match h.v {⏎⇥⇥int, string {⏎⇥⇥⇥println(h.v)⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show(Holder{ v: 'a' })⏎}
+@@type Value = bool | int | string⏎⏎fn show(v Value) {⏎⇥match v {⏎⇥⇥int, string {⏎⇥⇥⇥y := v⏎⇥⇥⇥println(y)⏎⇥⇥}⏎⇥⇥else {}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show('a')⏎}
+@@struct Foo {⏎⇥n int⏎}⏎⏎type Value = Foo | fn ()⏎⏎fn cb() {}⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn main() {⏎⇥h := Holder{⏎⇥⇥v: unsafe { nil }⏎⇥}⏎⇥println(h.v is Foo)⏎}
+@@struct Foo {⏎⇥n int⏎}⏎⏎type Value = Foo | fn ()⏎⏎fn cb() {}⏎⏎struct Holder {⏎⇥v Value⏎}⏎⏎fn main() {⏎⇥k := 1⏎⇥h := Holder{⏎⇥⇥v: if k > 1 { unsafe { nil } } else { cb }⏎⇥}⏎⇥println(h.v is Foo)⏎}
+@@fn hello() {⏎⇥println('hello')⏎}⏎⏎fn find(k int) !voidptr {⏎⇥return if k > 1 { unsafe { nil } } else { hello }⏎}⏎⏎fn main() {⏎⇥p := find(1)!⏎⇥println(p != unsafe { nil })⏎}
+@@[@nonsense]⏎enum Access {⏎⇥read⏎⇥write⏎}⏎⏎fn main() {⏎⇥mut a := Access.write⏎⇥println(int(a))⏎}
+@@@[flag]⏎enum Access {⏎⇥read⏎⇥write⏎}⏎⏎fn main() {⏎⇥mut a := Access.write⏎⇥println(int(a))⏎}
+@@@[nonsense]⏎enum Access {⏎⇥read⏎⇥write⏎}⏎⏎fn main() {⏎⇥mut a := Access.write⏎⇥println(int(a))⏎}
+@@fn main() {⏎⇥n := 5⏎⇥p := &int(n)⏎⇥println(unsafe { *p })⏎}
+@@fn main() {⏎⇥a := []int{len: -2}⏎⇥println(a.len)⏎}
+@@fn main() {⏎⇥a := chan int{cap: -2}⏎⇥println(a.cap)⏎}
+@@struct Leaf {}⏎⏎struct Node {⏎⇥v int⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn main() {⏎⇥t := &Tree(Leaf{})⏎⇥println(t is Leaf)⏎}
+@@type Meters = f64⏎type Height = Meters⏎⏎fn main() {⏎⇥x := f64(Height(2.5))⏎⇥println(x)⏎}

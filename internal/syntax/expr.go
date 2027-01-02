@@ -28,7 +28,13 @@ func (p *parser) exprRest(x Expr, prec int, appends bool) Expr {
 		}
 		k := p.k()
 		if !goesOn[k] {
-			return x
+			if k != Dollar || !p.attached() || p.peek(1).Kind != Name {
+				return x
+			}
+			p.unexpected("`.` before the `$`") // a$method()
+			p.next()
+			p.next()
+			continue
 		}
 		if p.nl() && !p.continues(x, prec) {
 			return x
@@ -396,7 +402,7 @@ func (p *parser) structLit(typ Expr) Expr {
 			if p.k() == Comma && !s.Fields[len(s.Fields)-1].Spread {
 				p.joined()
 			}
-			p.comma()
+			p.got(Comma)
 			if s.Fields[len(s.Fields)-1].Spread && p.k() == Comma {
 				p.skip()
 			}
@@ -598,7 +604,6 @@ func (p *parser) callOf(fn Expr, cast bool) *Call {
 				continue
 			}
 			if p.i > before && !p.nl() && (p.startsExpr() || p.k() == LBrace && p.isArg()) { // V does not ask for the comma
-				p.forgive()
 				continue
 			}
 			if p.k() != RParen && !p.nl() && p.k() != EOF {
@@ -678,6 +683,7 @@ func (p *parser) index(x Expr) Expr {
 			for typeLike(x) && p.k() == Comma {
 				p.skip()
 			}
+			p.lastComma()
 		}
 	})
 	if len(ix.Args) == 0 && !lifetimes {
@@ -1323,7 +1329,7 @@ func (p *parser) mapLit() Expr {
 			}
 			m.Keys = append(m.Keys, key)
 			m.Vals = append(m.Vals, val)
-			p.comma()
+			p.got(Comma)
 		})
 	})
 	if m.Orm && len(p.errs) > errs && p.mentions("dynamic") && p.mentions("sql") { // V only keeps the words in it
@@ -1636,6 +1642,7 @@ func (p *parser) ifExpr(comptime bool, body func() *Block) *If {
 		if comptime { // `foo ?` is a flag
 			p.defers = 0
 		}
+		p.strayDollar()
 		p.withHeader(hdr, func() { b.Cond = p.condition(comptime) })
 		p.defers = defers
 		b.Body = body()
@@ -1771,10 +1778,8 @@ func (p *parser) matchExpr(comptime bool, body func() *Block) *Match {
 	p.next()
 	m := &Match{Comptime: comptime}
 	p.withHeader(strictHeader, func() {
-		if p.k() == KwMut {
-			p.next()
-			m.Mut = true
-		}
+		p.strayDollar()
+		m.Mut = p.gotMut()
 		if p.k() == LBrace && !p.looksMapLit() {
 			m.Subject = p.bad("a value to match")
 		} else if n := p.peek(1); comptime && p.k() == Dollar && n.Kind == Name && p.peek(2).Kind == LBrace {
