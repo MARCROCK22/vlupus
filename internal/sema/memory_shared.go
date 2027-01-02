@@ -653,5 +653,9 @@ func (c *checker) printed(x syntax.Expr) {
 		c.rule(e, Error, "lock", "the elements of `"+c.text(e.X)+"` are `shared`: give this one a name, with `shared x := "+c.text(e)+"`, and read that in an `rlock`")
 		return
 	}
+	if c.locksItself(x) || c.sharedElements(x) {
+		c.rule(x, Error, "lock", "the elements of `"+c.text(x)+"` are `shared`, and V cannot show them together: give each one a name, as in `shared x := "+c.text(x)+"[0]`, and show that in an `rlock`")
+		return
+	}
 	c.needsLock(x)
 }

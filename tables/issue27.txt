@@ -1,0 +1,17 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ is int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ != int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.unaliased_typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == 8 {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if int == field.typ {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ is int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.unaliased_typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == []string {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥tags map[string]int⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == string {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn show[T]() {⏎⇥$for field in T.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show[User]()⏎}
+@@type Value = int | string⏎⏎fn main() {⏎⇥$for variant in Value.variants {⏎⇥⇥$if variant.typ == int {⏎⇥⇥⇥println(typeof(variant.typ).name)⏎⇥⇥}⏎⇥}⏎}
+@@struct User {}⏎⏎fn (u User) age() int {⏎⇥return 5⏎}⏎⏎fn main() {⏎⇥$for method in User.methods {⏎⇥⇥$if method.return_type == int {⏎⇥⇥⇥println(method.name)⏎⇥⇥}⏎⇥}⏎}
