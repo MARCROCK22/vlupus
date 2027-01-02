@@ -70,6 +70,27 @@ func (c *checker) lowered(t Type, name string) bool {
 	return (name == "typ" || capitalized(name)) && c.isSum(deref(t))
 }
 
+// methodOfList reports x, the method m of a value of type t as a value, if t is a list, a map or so: V only calls those.
+func (c *checker) methodOfList(x *syntax.Selector, t Type, m *Member) {
+	var what string
+	switch deref(t).(type) {
+	case *Array, *Fixed:
+		what = "a list"
+	case *Map:
+		what = "a map"
+	case *Chan:
+		what = "a channel"
+	case *Thread:
+		what = "a thread"
+	default:
+		return
+	}
+	if m.Obj != nil && m.Obj.Pkg != c.w.Builtin || !c.plainlyOrUnsafe() {
+		return
+	}
+	c.errorf(x.Sel, "no-member", "`"+x.Sel.Name+"` is a method of "+what+", which V only calls: write `()` after it")
+}
+
 // methodOfSum reports x, the method name of a value of type t, if t is a sum type: V only finds it
 // to call it.
 func (c *checker) methodOfSum(x *syntax.Selector, t Type, name string) {

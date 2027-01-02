@@ -1,0 +1,381 @@
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << 4⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << 4⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << 4⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << 4⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << [4, 5]⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << [4, 5]⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << [4, 5]⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l << [4, 5]⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = l.pop()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = l.pop()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = l.pop()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = l.pop()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete(0)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete(0)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete(0)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete(0)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_last()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_last()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_last()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_last()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.clear()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.clear()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.clear()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.clear()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.insert(0, 9)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.insert(0, 9)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.insert(0, 9)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.insert(0, 9)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.prepend(9)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.prepend(9)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.prepend(9)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.prepend(9)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.trim(1)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.trim(1)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.trim(1)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.trim(1)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.sort()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.sort()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.sort()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.sort()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.reverse_in_place()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.reverse_in_place()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.reverse_in_place()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.reverse_in_place()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0] = 7⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0] = 7⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0] = 7⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0] = 7⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.drop(1)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.drop(1)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.drop(1)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.drop(1)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = [1]⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = [1]⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = [1]⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = [1]⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = 1⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = 1⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = 1⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥_ = 1⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0]++⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0]++⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0]++⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l[0]++⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.map(it + 1)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.map(it + 1)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.map(it + 1)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.map(it + 1)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.filter(it > 2)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.filter(it > 2)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.filter(it > 2)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l.filter(it > 2)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for i in 0 .. 3 {⏎⇥l << i⏎⇥}⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for i in 0 .. 3 {⏎⇥l << i⏎⇥}⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for i in 0 .. 3 {⏎⇥l << i⏎⇥}⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for i in 0 .. 3 {⏎⇥l << i⏎⇥}⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for x in l.clone() {⏎⇥l << x⏎⇥}⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for x in l.clone() {⏎⇥l << x⏎⇥}⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for x in l.clone() {⏎⇥l << x⏎⇥}⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥for x in l.clone() {⏎⇥l << x⏎⇥}⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥if l.len > 2 {⏎⇥l << 1⏎⇥}⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥if l.len > 2 {⏎⇥l << 1⏎⇥}⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥if l.len > 2 {⏎⇥l << 1⏎⇥}⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥if l.len > 2 {⏎⇥l << 1⏎⇥}⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_many(0, 2)⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_many(0, 2)⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_many(0, 2)⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.delete_many(0, 2)⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop_left()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop_left()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop_left()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l.pop_left()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[1..].clone()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[1..].clone()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[1..].clone()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[1..].clone()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[..2].clone()⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[..2].clone()⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[..2].clone()⏎⇥return l[5]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [1, 2, 3]⏎⇥l = l[..2].clone()⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥return nums[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥return nums[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥return nums[3]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l []int) int {⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work(nums))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l []int) int {⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work(nums))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l []int) int {⏎⇥return l[3]⏎}⏎⏎fn main() {⏎⇥println($work(nums))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l ...int) int {⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l ...int) int {⏎⇥return l[1]⏎}⏎⏎fn main() {⏎⇥println($work(5, 6))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l ...int) int {⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work(5, 6))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l ...int) int {⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l [2]int) int {⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work([1, 2]!))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l [2]int) int {⏎⇥return l[1]⏎}⏎⏎fn main() {⏎⇥println($work([1, 2]!))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(l [2]int) int {⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work([1, 2]!))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [1, 2]!⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [1, 2]!⏎⇥return l[1]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [1, 2]!⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [2]int{}⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [2]int{}⏎⇥return l[1]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [2]int{}⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := []int{len: 2}⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := []int{len: 2}⏎⇥return l[1]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := []int{len: 2}⏎⇥return l[2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := []int{cap: 2}⏎⇥return l[0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := []int{cap: 2}⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [][]int{}⏎⇥l << [1, 2]⏎⇥return l[0].len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [][]int{}⏎⇥l << [1, 2]⏎⇥return l[1].len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [[1]]⏎⇥l << [[2, 3]]⏎⇥return l[0].len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [[1]]⏎⇥l << [[2, 3]]⏎⇥return l[1].len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥mut l := [[1]]⏎⇥l << [[2, 3]]⏎⇥return l[2].len⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [[1], [2, 3]]⏎⇥return l[1][0]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [[1], [2, 3]]⏎⇥return l[1][1]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work() int {⏎⇥l := [[1], [2, 3]]⏎⇥return l[1][2]⏎}⏎⏎fn main() {⏎⇥println($work())⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == .left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m !in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left { return 1 }⏎⇥else { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left, .both { return 1 }⏎⇥.right { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == Mode.left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.left))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == .left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m !in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left { return 1 }⏎⇥else { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left, .both { return 1 }⏎⇥.right { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == Mode.left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.right))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == .left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m !in [.left, .both] {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left { return 1 }⏎⇥else { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥match m {⏎⇥.left, .both { return 1 }⏎⇥.right { return [0][3] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn work(m Mode) int {⏎⇥if m == Mode.left {⏎⇥return 1⏎⇥}⏎⇥return [0][3]⏎}⏎⏎fn main() {⏎⇥println($work(.both))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(' hi '.last_index('h') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('   '.last_index('h') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime(''.last_index('h') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('\thi\n'.last_index('h') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('hello world'.last_index('h') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.trim(' h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.trim_left(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.trim_right(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.split(', ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.split('')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.fields()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.substr(0, 0)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.len.str()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.contains('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.is_upper()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.is_blank()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.count('h')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.all_before(' ')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.replace_once('h', 'j')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.bytes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.runes().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.title()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.index_u8(`h`)))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.int()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.hash()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.is_pure_ascii()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.trim_space_left()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.ends_with('i')))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.split_into_lines().len))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.clone()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.reverse()))⏎}⏎
+@@fn main() {⏎⇥println($comptime('ñandú'.last_index('h') or { -1 }))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.first()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime([]int{}.first()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.last()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime([]int{}.last()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.repeat(2)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(255.hex()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(0.hex()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(5.hex_full()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(5.hex2()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(int(0).hex()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(int(7).hex()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(u8(7).hex()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(u8(65).ascii_str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(u8(65).str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(`a`.str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(7.str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(u8(65).is_letter()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(Mode.from('left') or { .both }))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(Mode.from(1) or { .both }))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(Mode.left.str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(['a', 'b'].join('-')))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime([]string{}.join('-')))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(['a'].join('-')))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(['a', 'b'].map(it.len)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.index(2)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.contains(2)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.any(it == 2)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.str()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.reverse()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.sorted(a > b)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.sorted(|a, b| a > b)))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.clone()))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums == [1, 2, 3]))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums == [1, 2, 4]))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(2 in nums))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(5 !in nums))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums.len + 3))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(max_i64))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(max_i64 > 5))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(9223372036854775807))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(3000000000 * 2))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(C.EOF))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(C.puts(c"a")))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums[0..2].len))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums[1..9]))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime(nums#[-2..]))⏎}⏎
+@@enum Mode {⏎⇥left⏎⇥right⏎⇥both⏎}⏎⏎const nums = [1, 2, 3]⏎⏎fn main() {⏎⇥println($comptime([...nums, 4]))⏎}⏎

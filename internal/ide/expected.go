@@ -734,7 +734,11 @@ func (c *completer) write(t sema.Type) {
 			case o.Name == "IError" && o.Pkg == w.Builtin:
 				c.form(KindFunction, "error('')", "error", "IError", toWrite, text("error('¦')"))
 			default:
-				c.holding(c.implementers(o))
+				all := c.implementers(o)
+				if len(u.Args) > 0 { // those of Gen[int] are not all of Gen
+					all = slices.DeleteFunc(slices.Clone(all), func(x sema.Type) bool { return !w.Fits(pkg, t, x) })
+				}
+				c.holding(all)
 			}
 		}
 	}

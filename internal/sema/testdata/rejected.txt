@@ -6174,3 +6174,977 @@ fn main() {
 	}
 	println((NamedOrText[NamedOrText(n), 'a'])) // ERROR `NamedOrText` has no type parameters
 }
+-- what_is_left_half_written.v --
+struct Holder[T, U] {
+	a T
+	b U
+}
+
+struct Leafy {}
+
+struct Branchy[T] {
+	v T
+	l &Treed[T]
+}
+
+type Treed[T] = Branchy[T] | Leafy
+
+type LeafyOrCount = Leafy | int
+
+type LeafyOrMap = Leafy | map[string]int
+
+type OpOfTwo = fn (lowa, lowb int) int // ERROR unknown type `lowa`
+
+struct Maker {
+	n   int
+	pos struct {
+		x int
+	}
+}
+
+fn Maker.other() string
+
+fn C.half_written(lown, int) int // ERROR unknown type `lown`: what a function of C takes has its type after the name, as in `a int`
+
+fn C.half_named(C) int // ERROR write which type of `C` this is, as in `C.name_t`
+
+fn (h Holder[T, U]) flipped() Holder { // ERROR `Holder` needs its type parameters: `Holder[T, U]`, or types in their place
+	return Holder[U, T]{h.b, h.a}
+}
+
+fn first_of(h Holder[int]) int { // ERROR `Holder` has 2 type parameters, got 1 type
+	return h.a
+}
+
+fn nothing_said[T](a T) {
+	return a // ERROR `nothing_said` does not return a value
+}
+
+fn list_said[T](a T) {
+	return [a] // ERROR `list_said` does not return a value
+}
+
+fn asked[T](l []T) int {
+	if l { // ERROR the condition of `if` must be a `bool`, not `[]T`
+		return 1
+	}
+	return 2
+}
+
+fn main() {
+	println(LeafyOrCount({})) // ERROR `{}` is a `map[string]int` here, which is not a variant of `LeafyOrCount`: write the type of the map, as in `map[string]string{}`
+	println(LeafyOrMap({}))
+	println(Treed[int]({})) // ERROR `{}` is a `map[string]int` here, which is not a variant of `Treed[int]`: write the type of the map, as in `map[string]string{}`
+	println(Maker.other()) // ERROR `other` has no body, so there is nothing to call
+	m := Maker{}
+	println(m.pos.x)
+	println(m.pos.y) // ERROR `struct` has no field or method `y`
+	list := [1, 2]
+	all := list.filter // ERROR `filter` is a method of a list, which V only calls: write `()` after it
+	println(typeof(all).name)
+	leaf := Leafy{}
+	println(&Treed[int](leaf)) // ERROR V casts nothing to a reference of a generic sum type: cast it to `Treed[int]`, keep that in a variable, and write `&` before its name
+	$if windows! { // ERROR the condition of a `$if` is a flag, a type or a comparison
+		println(1)
+	}
+}
+-- what_is_no_value.v --
+struct Placed {
+	name string
+}
+
+struct Roundish {}
+
+type RoundOrPlaced = Placed | Roundish
+
+struct Holding {
+	l &RoundOrPlaced
+}
+
+struct HoldingByDefault {
+	l &RoundOrPlaced = Roundish{} // ERROR field default: expected `&RoundOrPlaced`, not `Roundish`
+}
+
+fn C.sleepy(seconds u32) u32
+fn C.strlen(s &char) int
+
+fn given_without_body() int
+
+fn takes_given(f fn () int) int {
+	return f()
+}
+
+fn returned() &RoundOrPlaced {
+	r := RoundOrPlaced(Roundish{})
+	return r // ERROR return value: expected `&RoundOrPlaced`, not `RoundOrPlaced`
+}
+
+fn parts_of[T]() {
+	for f in T.fields { // ERROR only a `$for` goes through `T.fields`, as in `$for a in T.fields { ... }`
+		println(f)
+	}
+	println(T.methods.len) // ERROR only a `$for` goes through `T.methods`, as in `$for a in T.methods { ... }`
+	$for f in T.fields {
+		if f.typ is int { // ERROR only a `$if` asks which type `f.typ` is, as in `$if f.typ is int { ... }`
+			println(f.name)
+		}
+		$if f.typ is int {
+			println(f.name)
+		}
+		twice := 1
+		twice := 2 // ERROR `twice` is already defined
+	}
+}
+
+fn main() {
+	r := RoundOrPlaced(Roundish{})
+	println(Holding{ l: r }) // ERROR field `l`: expected `&RoundOrPlaced`, not `RoundOrPlaced`
+	println(Holding{ l: &r })
+	sleepy(0)
+	sleepy('a') // ERROR `sleepy` expects `u32` for `seconds`, not `string`
+	sleepy() // ERROR `sleepy` expects 1 argument, got 0
+	strlen(c'a') // ERROR `strlen` is a function of C: write `C.strlen`
+	println(takes_given(given_without_body)) // ERROR `given_without_body` has no body, so there is nothing to call
+	n := 1
+	println(&n in [1, 2]) // ERROR this is a list of addresses, and `1` is a `int`
+	println(Placed({})) // ERROR `{}` is an empty map, and this has to be `Placed`: use `Placed{}`
+	println(int({})) // ERROR `{}` is an empty map, and this has to be `int`
+}
+-- references_of_values.v --
+struct WrSquare {
+	side int
+}
+
+interface WrShape {
+	side int
+}
+
+type WrEither = WrSquare | int
+
+struct WrEmpty {}
+
+fn (e WrEmpty) str() string
+
+fn (e WrEmpty) side_of() int
+
+fn (mut e WrEmpty) next() ?int
+
+interface WrSided {
+	side_of() int
+}
+
+struct WrDefault[T] {
+	v T
+	a &WrEither = WrSquare{} // ERROR field default: expected `&WrEither`, not `WrSquare`
+	b &WrEither = WrEither(WrSquare{}) // ERROR field default: expected `&WrEither`, not `WrEither`
+	c &WrSquare = nil // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	d &WrSquare = 0 // ERROR `0` is not a reference: the one to nothing is `unsafe { nil }`
+	e &WrEither = &WrEither(WrSquare{})
+	f &WrSquare = &WrSquare{}
+	g &WrSquare = unsafe { nil }
+}
+
+struct WrPlain {
+	a &WrShape = WrSquare{} // ERROR field default: expected `&WrShape`, not `WrSquare`
+}
+
+fn wr_shape() WrShape {
+	return WrSquare{1}
+}
+
+fn wr_square() WrSquare {
+	return WrSquare{1}
+}
+
+fn wr_literal() &WrShape {
+	return WrSquare{2} // ERROR return value: expected `&WrShape`, not `WrSquare`
+}
+
+fn wr_called() &WrShape {
+	return wr_shape() // ERROR return value: expected `&WrShape`, not `WrShape`
+}
+
+fn wr_or(s ?WrSquare) &WrShape {
+	return s or { WrSquare{2} } // ERROR return value: expected `&WrShape`, not `WrSquare`
+}
+
+fn wr_if(s WrSquare) &WrSquare {
+	return if s.side == 1 { s } else { s } // ERROR return value: expected `&WrSquare`, not `WrSquare`
+}
+
+fn wr_result(s WrShape) !&WrShape {
+	return s // ERROR return value: expected `!&WrShape`, not `WrShape`
+}
+
+fn wr_result_of(mut s WrSquare) !&WrShape {
+	return s // ERROR return value: expected `!&WrShape`, not `WrSquare`
+}
+
+fn wr_option() ?&WrEither {
+	return wr_square() // ERROR return value: expected `?&WrEither`, not `WrSquare`
+}
+
+fn wr_listed(mut s WrSquare) {
+	o := WrSquare{1}
+	println([&o, s]) // ERROR this array holds `&WrSquare`, not `WrSquare`
+}
+
+fn wr_turns() {
+	o := WrShape(WrSquare{1})
+	mut all := [WrShape(WrSquare{1})]
+	for mut s in all {
+		println([&o, s]) // ERROR element: expected `&WrShape`, not `WrShape`
+		mut l := [&o]
+		l[0] = s // ERROR assignment: expected `&WrShape`, not `WrShape`
+		println({'a': &o, 'b': s}) // ERROR value: expected `&WrShape`, not `WrShape`
+	}
+	mut squares := [WrSquare{1}]
+	for mut s in squares {
+		c := chan &WrSquare{cap: 1}
+		c <- s // ERROR value sent: expected `&WrSquare`, not `WrSquare`
+	}
+}
+
+fn wr_first[T](a []T) T {
+	return a[0]
+}
+
+fn wr_generic[T](a []T) int {
+	f := wr_first // ERROR `wr_first` has type parameters: say which types it takes, as in `wr_first[int]`
+	_ = f
+	return 1
+}
+
+fn main() {
+	println(WrEmpty{}) // ERROR this calls `str` of `WrEmpty`, which has no body
+	println('${WrEmpty{}}') // ERROR this calls `str` of `WrEmpty`, which has no body
+	println([WrEmpty{}]) // ERROR this calls `str` of `WrEmpty`, which has no body
+	s := WrSided(WrEmpty{}) // ERROR this calls `side_of` of `WrEmpty`, which has no body
+	println(s.side_of())
+	for x in WrEmpty{} { // ERROR this calls `next`, which has no body
+		println(x)
+	}
+	println(sizeof([-1]u8)) // ERROR an array cannot have -1 elements
+	println(sizeof([true]u8)) // ERROR the size of the array must be a constant integer: this is a `bool`
+	n := 2
+	println($n) // ERROR `n` has no value while the code is compiled: only constants do
+}
+-- parts_that_a_type_does_not_have.v --
+module main
+
+struct PpPoint {
+	x int
+}
+
+fn pp_key[T](a T) {
+	println(T.key_type) // ERROR `int` has no `key_type`: it is not a map, when `T` is `int`
+	println(a)
+}
+
+fn pp_element[T](a T) {
+	println(typeof[T]().element_type) // ERROR `int` has no `element_type`: it is not an array, when `T` is `int`
+	println(typeof(a).key_type) // ERROR `int` has no `key_type`: it is not a map, when `T` is `int`
+}
+
+fn pp_inside[T](a T) {
+	l := []T.element_type{} // ERROR `T.element_type` cannot be part of another type
+	println(l.len)
+	println(a)
+}
+
+fn pp_plain[T](a T) {
+	println(typeof(a).unaliased_typ) // ERROR `typeof(a).unaliased_typ` gives no value here: ask for it, as in `$if T.unaliased_typ is $int`
+}
+
+fn main() {
+	pp_key(1)
+	pp_element(1)
+	pp_inside([1])
+	pp_plain(1)
+	println(typeof[string]().element_type) // ERROR `string` has no `element_type`: it is not an array
+	println(typeof[PpPoint]().key_type) // ERROR `PpPoint` has no `key_type`: it is not a map
+	a := ?[]int(none)
+	println(typeof(a).element_type) // ERROR `?[]int` has no `element_type`: it is not an array
+}
+-- defaults_for_other_types.v --
+module main
+
+struct DoText[T] {
+	l T = 'a'
+}
+
+struct DoNumber[T] {
+	l T = 1
+}
+
+struct DoDecimal[T] {
+	l T = 1.5
+}
+
+struct DoMap[T] {
+	l T = {}
+}
+
+struct DoZero[T] {
+	l T = T(0)
+}
+
+struct DoList[T] {
+	l []T = ['a']
+}
+
+struct DoPairs[T] {
+	l map[string]T = {'a': 1}
+}
+
+struct DoMaybe[T] {
+	l ?T = 'a'
+}
+
+struct DoNothing[T] {
+	l T = unsafe { nil } // ERROR `T` may be no reference, so V does not take `nil` for it: leave it out, or make it an option, `?T`
+}
+
+struct DoHolds {
+	d DoText[int]
+}
+
+struct DoPoint {
+	x int
+}
+
+fn do_make[T]() DoText[T] {
+	return DoText[T]{} // ERROR field `l` of `DoText[int]` begins as `'a'`, which is no `int`: give it a value here, when `T` is `int`
+}
+
+fn main() {
+	println(DoText[string]{})
+	println(DoText[int]{}) // ERROR field `l` of `DoText[int]` begins as `'a'`, which is no `int`: give it a value here
+	println(DoText[?int]{}) // ERROR field `l` of `DoText[?int]` begins as `'a'`, which is no `?int`: give it a value here
+	println(DoText[int]{ l: 1 })
+	println(DoNumber[f64]{})
+	println(DoNumber[map[string]int]{}) // ERROR field `l` of `DoNumber[map[string]int]` begins as `1`, which is no `map[string]int`: give it a value here
+	println(DoDecimal[int]{})
+	println(DoDecimal[[]int]{}) // ERROR field `l` of `DoDecimal[[]int]` begins as `1.5`, which is no `[]int`: give it a value here
+	println(DoMap[map[string]int]{})
+	println(DoMap[int]{}) // ERROR field `l` of `DoMap[int]` begins as `{}`, which is no `int`: give it a value here
+	println(DoZero[u8]{})
+	println(DoZero[DoPoint]{}) // ERROR field `l` of `DoZero[DoPoint]` begins as `T(0)`, which is no `DoPoint`: give it a value here
+	println(DoList[int]{}) // ERROR field `l` of `DoList[int]` begins as `['a']`, which is no `[]int`: give it a value here
+	println(DoPairs[int]{})
+	println(DoPairs[string]{}) // ERROR field `l` of `DoPairs[string]` begins as `{'a': 1}`, which is no `map[string]string`: give it a value here
+	println(DoMaybe[string]{})
+	println(DoMaybe[int]{}) // ERROR field `l` of `DoMaybe[int]` begins as `'a'`, which is no `?int`: give it a value here
+	println(DoHolds{}) // ERROR field `l` of its `d` of `DoHolds` begins as `'a'`, which is no `int`: give it a value here
+	println(do_make[int]())
+	println(DoNothing[int]{ l: 1 })
+}
+-- decimals_with_integers_of_any_width.v --
+module main
+
+fn main() {
+	println(u24(1) == 1.5) // ERROR `==` does not take a `u24` with a decimal number: write `f64(u24(1))`
+	println(1.5 in [u24(1)]) // ERROR cannot compare `f64` with `u24`
+	println(u65(1) * 1.5) // ERROR `*` does not take a `u65` with a decimal number
+	mut f := 1.5
+	f += u24(1)
+	f += u65(1) // ERROR `+` cannot be applied to `f64` and `u65`
+	println([1.5, u24(1)])
+	println([1.5, u65(1)]) // ERROR this array holds `f64`, not `u65`
+	println([u65(1), 1.5]) // ERROR this array holds `u65`, not `f64`
+	println(if f > 1 { u65(1) } else { 1.5 }) // ERROR this branch gives `f64`, and the first one `u65`
+}
+-- references_in_an_unsafe_block.v --
+module main
+
+struct RuSquare {
+	side int
+}
+
+interface RuShape {
+	side int
+}
+
+type RuEither = RuSquare | int
+
+struct RuHolds {
+mut:
+	l &RuShape
+}
+
+struct RuSum {
+mut:
+	l &RuEither
+}
+
+struct RuPlain {
+mut:
+	l &RuSquare
+}
+
+struct RuMaybe {
+	l ?&RuEither
+}
+
+fn ru_takes(s &RuShape) int {
+	return s.side
+}
+
+fn ru_either() RuEither {
+	return RuSquare{1}
+}
+
+fn ru_returns(mut all []RuShape) &RuShape {
+	for mut s in all {
+		return unsafe { s } // ERROR return value: expected `&RuShape`, not `RuShape`
+	}
+	panic('none')
+}
+
+fn main() {
+	mut all := [RuShape(RuSquare{1})]
+	mut first := RuShape(RuSquare{1})
+	mut h := RuHolds{ l: &first }
+	for mut s in all {
+		h.l = unsafe { s } // ERROR assignment: expected `&RuShape`, not `RuShape`
+		println(ru_takes(s)) // ERROR `ru_takes` expects `&RuShape` for `s`, not `RuShape`
+		println(RuHolds{ l: unsafe { s } }) // ERROR field `l`: expected `&RuShape`, not `RuShape`
+		mut l := []&RuShape{}
+		l << unsafe { s } // ERROR value to append: expected `&RuShape`, not `RuShape`
+	}
+	println(ru_returns(mut all).side)
+	mut e := RuEither(1)
+	mut r := RuSum{ l: &e }
+	r.l = unsafe { e } // ERROR assignment: expected `&RuEither`, not `RuEither`
+	println([e, &e]) // ERROR this array holds `RuEither`, not `&RuEither`
+	println(RuMaybe{ l: ru_either() }) // ERROR field `l`: expected `?&RuEither`, not `RuEither`
+	mut q := RuSquare{1}
+	mut p := RuPlain{ l: &q }
+	p.l = unsafe { q } // ERROR assignment: expected `&RuSquare`, not `RuSquare`
+	println(RuPlain{ l: unsafe { q } }) // ERROR field `l`: expected `&RuSquare`, not `RuSquare`
+}
+-- words_that_are_left_over.v --
+module main
+
+struct WlEmpty {}
+
+fn (e WlEmpty) str() string
+
+interface WlGen[T] {
+	draw() T
+}
+
+struct WlGives {}
+
+fn (g WlGives) draw() int {
+	return 1
+}
+
+fn wl_first[T](a []T) T {
+	return a[0]
+}
+
+fn wl_apply(f fn ([]int) int) int {
+	return f([1])
+}
+
+fn wl_inside[T](a []T) int {
+	return wl_apply(wl_first) + a.len // ERROR `wl_first` has type parameters: say which types it takes, as in `wl_first[int]`
+}
+
+fn main() {
+	shared x := [1]
+	shared x // ERROR the value of `x` is not used
+	a := WlEmpty{}
+	b := WlEmpty{}
+	assert a == b // ERROR this calls `str` of `WlEmpty`, which has no body
+	println(wl_apply(wl_first))
+	println(wl_inside([1]))
+	g := WlGen(WlGives{}) // ERROR `WlGen` needs its type parameters: `WlGen[T]`, or types in their place
+	println(g)
+}
+-- packed_arrays.v --
+module main
+
+struct Sample {
+mut:
+	tight [8]u7{packed: true}
+	loose [8]u7
+}
+
+fn first(v [8]u7) u7 {
+	return v[0]
+}
+
+fn main() {
+	mut a := [8]u7{packed: true}
+	mut b := [8]u7{}
+	a[0] = 1
+	b[0] = 1
+	first(a) // ERROR `first` expects `[8]u7` for `v`, not `[8]u7{packed: true}`
+	first(b)
+	a = b // ERROR assignment: expected `[8]u7{packed: true}`, not `[8]u7`
+	p := &a[0] // ERROR an element of a packed array has no address: it shares its bytes with the others
+	println(p)
+	println(a[0..4]) // ERROR a packed array cannot be cut with `..`: its elements share their bytes
+	for mut v in a { // ERROR the elements of a packed array share their bytes, so they are changed by their index, as in `a[i] = ...`
+		v = 1
+	}
+	println(a.map(it + 1)) // ERROR `[8]u7{packed: true}` has no field or method `map`
+	println(a.contains(1)) // ERROR `[8]u7{packed: true}` has no field or method `contains`
+	println(a.len)
+	println(a == b) // ERROR cannot compare `[8]u7{packed: true}` with `[8]u7`
+	println(a == a)
+	println([8]u7(a)) // ERROR `[8]u7{packed: true}` cannot be cast to `[8]u7`: the elements of a packed array share their bytes
+	println([]u7(a)) // ERROR `[8]u7{packed: true}` cannot be cast to `[]u7`: the elements of a packed array share their bytes
+}
+-- what_runs_too_early.v --
+module main
+
+fn prints_after(n int) int {
+	for i in 0 .. n {
+		if i > 1 {
+			println(i)
+		}
+	}
+	return n
+}
+
+fn prints_for(s string) int {
+	match s {
+		'a', 'b' { println(s) }
+		else {}
+	}
+	return s.len
+}
+
+fn prints_if(yes bool, n int) int {
+	if yes && n > 2 {
+		println(n)
+	}
+	return n
+}
+
+fn checks(n int) int {
+	assert n > 1
+	return n
+}
+
+fn leaves(n int) int {
+	for {
+		break
+	}
+	println(n)
+	return n
+}
+
+struct Cell {
+	n int
+}
+
+fn refers(n int) int {
+	c := &Cell{n}
+	return c.n
+}
+
+fn divides(n int) int {
+	return 10 / n
+}
+
+fn panics(n int) int {
+	return if n > 1 { n } else { panic('small') }
+}
+
+fn prints_later(n int) int {
+	defer {
+		println(n)
+	}
+	return n
+}
+
+fn first_byte(s string) u8 {
+	if s.len == 0 {
+		return 0
+	}
+	return unsafe { s.str[0] }
+}
+
+fn small(n int) ?int {
+	if n > 1 {
+		return none
+	}
+	return n
+}
+
+fn few(n int) !int {
+	if n > 1 {
+		return error('many')
+	}
+	return n
+}
+
+fn main() {
+	println($refers(1)) // ERROR `refers` takes an address, and this is computed while the code is compiled
+	println($divides(1))
+	println($divides(0)) // ERROR `divides` divides by 0, and this is computed while the code is compiled
+	println($panics(2))
+	println($panics(1)) // ERROR `panics` calls `panic`, and this is computed while the code is compiled
+	println($prints_later(1)) // ERROR `prints_later` calls `println`, and this is computed while the code is compiled
+	println($first_byte(''))
+	println($first_byte('a')) // ERROR `first_byte` asks where a text is in memory, and this is computed while the code is compiled
+	println($small(1)?)
+	println($small(2)?) // ERROR `$small(2)` gives `none`, and this is computed while the code is compiled: say what to do then with `or { ... }`
+	println($small(2) or { 7 })
+	println($few(1)!)
+	println($few(2)!) // ERROR `$few(2)` gives an error, and this is computed while the code is compiled: say what to do then with `or { ... }`
+	println($prints_after(2))
+	println($prints_after(3)) // ERROR `prints_after` calls `println`, and this is computed while the code is compiled
+	println($prints_for('b')) // ERROR `prints_for` calls `println`, and this is computed while the code is compiled
+	println($prints_for('c'))
+	println($prints_if(true, 2))
+	println($prints_if(true, 3)) // ERROR `prints_if` calls `println`, and this is computed while the code is compiled
+	println($prints_if(false, 3))
+	println($checks(2))
+	println($checks(1)) // ERROR `checks` has an `assert` that fails, and this is computed while the code is compiled
+	println($leaves(1)) // ERROR `leaves` calls `println`, and this is computed while the code is compiled
+}
+-- maps_of_values_and_references.v --
+module main
+
+struct Spot {
+	x int
+}
+
+fn main() {
+	p := Spot{1}
+	a := {
+		'a': p
+		'b': &p // ERROR value: expected `Spot`, not `&Spot`
+	}
+	println(a.len)
+	n := 1
+	b := {
+		'a': n
+		'b': &n // ERROR value: expected `int`, not `&int`
+	}
+	println(b.len)
+	c := {
+		n:  1
+		&n: 2 // ERROR key: expected `int`, not `&int`
+	}
+	println(c.len)
+}
+-- defaults_inside_of_others.v --
+module main
+
+struct InText[T] {
+	l T = 'a'
+	m []T = [1]
+}
+
+struct InList[T] {
+	l T = [1]
+}
+
+struct Around {
+	InText[int]
+}
+
+fn main() {
+	println(Around{}) // ERROR field `l` of `InText[int]` begins as `'a'`, which is no `int`: give a value to `l` here
+	println(Around{ l: 1 })
+	println([2]InText[int]{}) // ERROR field `l` of `InText[int]` begins as `'a'`, which is no `int`: give each one a value with `init:`
+	println($zero(InText[int])) // ERROR field `l` of `InText[int]` begins as `'a'`, which is no `int`: write it with a value for that field
+	println(InList[int]{}) // ERROR field `l` of `InList[int]` begins as `[1]`, which is no `int`: give it a value here
+	println(InList[[]int]{})
+	println(Lit[string]{}) // ERROR field `n` of `Lit[string]` begins as `1`, which is no `string`: give it a value here
+	println(Lit[int]{})
+	println(Zeros[string]{})
+	println(Zeros[[]int]{})
+	println(Made[string]{}) // ERROR field `l` of `Made[string]` begins as `Cell{}`, which is no `string`: give it a value here
+	println(Made[Cell]{})
+	println(Chosen[string]{}) // ERROR field `l` of `Chosen[string]` begins as `Color.blue`, which is no `string`: give it a value here
+	println(Chosen[int]{})
+	println(InList[voidptr]{}) // ERROR field `l` of `InList[voidptr]` begins as `[1]`, which is no `voidptr`: give it a value here
+	println(Made[?int]{}) // ERROR field `l` of `Made[?int]` begins as `Cell{}`, which is no `?int`: give it a value here
+	println(Made[char]{}) // ERROR field `l` of `Made[char]` begins as `Cell{}`, which is no `char`: give it a value here
+	println(Made[int]{})
+}
+
+struct Cell {
+	n int
+}
+
+enum Color {
+	red
+	blue
+}
+
+struct Lit[T] {
+	n T = 1
+}
+
+struct Zeros[T] {
+	n T = 0
+}
+
+struct Made[T] {
+	l T = Cell{}
+}
+
+struct Chosen[T] {
+	l T = Color.blue
+}
+-- references_of_casts.v --
+module main
+
+fn main() {
+	n := 0
+	a := &?int(n) // ERROR `?int(n)` has no address: keep it in a variable first
+	b := unsafe { &map[string]int(0) } // ERROR `map[string]int(0)` has no address: keep it in a variable first
+	c := unsafe { &[2]int(0) } // ERROR `[2]int(0)` has no address: keep it in a variable first
+	d := unsafe { &[2]int(nil) }
+	e := unsafe { &[]int(0) }
+	f := &[2]int(nil) // ERROR `nil` needs an `unsafe` block: `unsafe { nil }`
+	println(voidptr(a))
+	println(voidptr(b))
+	println(voidptr(c))
+	println(voidptr(d))
+	println(voidptr(e))
+	println(voidptr(f))
+}
+-- parts_where_a_type_goes.v --
+module main
+
+struct Box[T] {
+	v T
+}
+
+fn same[T](x T) T {
+	return x
+}
+
+fn parts[T](list T) {
+	a := T.element_type{} // ERROR V does not make a `T.element_type` with braces: what this gives is the number of the type
+	b := chan T.element_type{} // ERROR `T.element_type` cannot be part of another type
+	c := Box[T.element_type]{} // ERROR `T.element_type` cannot be part of another type
+	println(same[T.element_type](list[0])) // ERROR `T.element_type` cannot be part of another type
+	println(typeof(list).element_type.name) // ERROR `typeof(list).element_type` has no `name` that V gives
+	println(a)
+	println(b.len)
+	println(c)
+}
+
+fn main() {
+	parts([1])
+}
+-- references_in_branches.v --
+module main
+
+struct Spot {
+	x int
+}
+
+type Shape = Spot | int
+
+fn take(s &Shape) int {
+	return 1
+}
+
+fn maybe(s ?&Shape) int {
+	return 1
+}
+
+fn spots(s ?&Spot) int {
+	return 1
+}
+
+fn make() Shape {
+	return Shape(Spot{1})
+}
+
+fn main() {
+	p := make()
+	o := Spot{1}
+	println(take(if true { &p } else { p }))
+	println(take(if true { p } else { &p })) // ERROR this branch must give `&Shape`, not `Shape`
+	println(take(if o.x > 1 { &p } else { p })) // ERROR this branch must give `&Shape`, not `Shape`
+	println(take(if o.x > 1 { p } else { make() }))
+	println(maybe(if o.x > 1 { p } else { p })) // ERROR `maybe` expects `?&Shape` for `s`, not `Shape`
+	println(spots(if o.x > 1 { &o } else if o.x > 2 { &o } else { o })) // ERROR this branch must give `&Spot`, not `Spot`
+	println(maybe(p))
+	println(maybe(if true { p } else { make() }))
+	println(maybe(if true { make() } else { p })) // ERROR `maybe` expects `?&Shape` for `s`, not `Shape`
+	println(maybe(make())) // ERROR `maybe` expects `?&Shape` for `s`, not `Shape`
+	println(maybe(match 1 { // ERROR `maybe` expects `?&Shape` for `s`, not `Shape`
+		1 { p }
+		else { p }
+	}))
+	println(spots(o))
+	l := [&o, if true { &o } else { o }] // ERROR this array holds `&Spot`, and not every branch of this gives one
+	m := [&o, if o.x > 1 { o } else { o }] // ERROR this array holds `&Spot`, not `Spot`
+	println(m.len)
+	println(l.len)
+}
+-- integers_of_odd_sizes_for_decimals.v --
+module main
+
+fn main() {
+	mut list := [1.5]
+	println(list.contains(u24(1))) // ERROR `list.contains` expects `f64` for `value`, not `u24`
+	list << [u65(1)] // ERROR cannot append `[]u65` to `[]f64`
+	c := chan f64{cap: 1}
+	c <- i100(1) // ERROR value sent: expected `f64`, not `i100`
+	c <- i128(1) // ERROR value sent: expected `f64`, not `i128`
+	c <- u24(1)
+	println(c.len)
+	list.insert(0, u7(1)) // ERROR cannot insert `u7` to `[]f64`
+	list.prepend(u24(1)) // ERROR cannot prepend `u24` to `[]f64`
+	println([]f64{len: 2, init: u65(1)}) // ERROR initial value: expected `f64`, not `u65`
+	println([]f64{len: 2, init: u24(1)})
+}
+-- lengths_that_v_sees.v --
+module main
+
+fn main() {
+	a := [1, 2]
+	b := a.to_fixed_size() // ERROR `to_fixed_size` goes right after the elements, as in `[1, 2].to_fixed_size()`: V has to see how many there are
+	c := [1, 2].to_fixed_size()
+	d := [1, 2]!.to_fixed_size() // ERROR `to_fixed_size` goes right after the elements, as in `[1, 2].to_fixed_size()`: V has to see how many there are
+	println(b)
+	println(c)
+	println(d)
+}
+-- casts_to_what_lacks_its_types.v --
+module main
+
+struct Held[T] {
+	v T
+}
+
+type Either[T] = Held[T] | T
+
+fn main() {
+	a := [Held[int]{1}]
+	b := &Held(&Held[int]{1}) // ERROR `Held` needs its type parameters: `Held[T]`, or types in their place
+	c := &Either(Held[int]{1}) // ERROR `Either` needs its type parameters: `Either[T]`, or types in their place
+	d := []Held(a) // ERROR `Held` needs its type parameters: `Held[T]`, or types in their place
+	e := unsafe { &Held[int](&Held[int]{1}) }
+	println(b.v)
+	println(c)
+	println(d)
+	println(e.v)
+}
+-- what_cannot_be_kept_from_compiling.v --
+module main
+
+struct KeptSpot {
+	p voidptr
+}
+
+const kept_list = [1, 2]
+
+fn kept_two() (int, int) {
+	return 1, 2
+}
+
+fn kept_one(n int) int {
+	return n
+}
+
+fn kept_given() fn (int) int {
+	return kept_one
+}
+
+fn kept_spot() KeptSpot {
+	return KeptSpot{}
+}
+
+fn kept_may(n int) !int {
+	return n
+}
+
+fn kept_nothing() {}
+
+fn kept_ends(n int) int {
+	for {}
+	return n
+}
+
+fn kept_sum(n int) int {
+	if n == 0 {
+		return 0
+	}
+	return n + kept_sum(n - 1)
+}
+
+fn kept_of(list []int, n int) int {
+	return list[n] or { 7 }
+}
+
+fn kept_grows(n int) int {
+	mut list := []int{}
+	list << 1
+	list << 2
+	list << 3
+	mut sum := 0
+	for x in list {
+		sum += x
+	}
+	return list[n] + sum
+}
+
+enum KeptCase {
+	one
+	two
+}
+
+fn kept_case(c KeptCase) int {
+	if c in [.two] {
+		spawn kept_nothing()
+	}
+	return 1
+}
+
+fn kept_many(n ...int) int {
+	return n[1]
+}
+
+fn kept_at(n int) int {
+	return kept_list[n]
+}
+
+const kept_empty = $kept_nothing() // ERROR `kept_nothing()` does not return a value
+const kept_fn = $kept_given() // ERROR this is computed while the code is compiled, and a function cannot be kept from then
+
+fn main() {
+	a, b := $kept_two() // ERROR this is computed while the code is compiled, and what gives several values cannot be kept from then
+	println(a + b)
+	println($kept_spot()) // ERROR this is computed while the code is compiled, and a struct with a reference, which is `p`, cannot be kept from then
+	println($kept_given()(1))
+	println($kept_may(1)!)
+	println($kept_may(1) or { 2 })
+	println($comptime(kept_may(1)!))
+	println($comptime(kept_may(1)) or { 2 }) // ERROR this gives `!int`: unwrap it where it is computed, as in `$comptime(kept_may(1)!)`
+	println($comptime(1..3)) // ERROR a range is not a value: it goes after `in`, in an index or in a branch of a `match`
+	println($comptime(kept_nope)) // ERROR undefined name `kept_nope`
+	println($kept_ends(1)) // ERROR `kept_ends` never ends, and this is computed while the code is compiled
+	println($kept_sum(62))
+	println($kept_sum(63)) // ERROR `kept_sum` has more than 63 calls one inside of another, and this is computed while the code is compiled
+	println($kept_at(1))
+	println($kept_of([1, 2], 1))
+	println($kept_of([1, 2], 5)) // ERROR `kept_of` asks for the element 5 of a list of 2, and this is computed while the code is compiled
+	println($kept_grows(2))
+	println($kept_grows(3)) // ERROR `kept_grows` asks for the element 3 of a list of 3, and this is computed while the code is compiled
+	println($kept_case(.one))
+	println($kept_case(.two)) // ERROR `kept_case` starts a thread, and this is computed while the code is compiled
+	println($kept_many(...[1, 2])) // ERROR `...[1, 2]` gives the elements of a list, and V only does so when the program runs: this is computed while the code is compiled
+	println($kept_many(1, 2))
+	println($comptime([]int{}.first())) // ERROR `[]int{}.first()` asks for an element of a list that has none, and this is computed while the code is compiled
+	println($comptime([1, 2].repeat(2))) // ERROR `[1, 2].repeat(2)` calls `repeat` of a list, and this is computed while the code is compiled
+	println($kept_at(2)) // ERROR `kept_at` asks for the element 2 of a list of 2, and this is computed while the code is compiled
+	println($comptime([1, 2][2])) // ERROR `[1, 2][2]` asks for the element 2 of a list of 2, and this is computed while the code is compiled
+	println($comptime(kept_list[..3])) // ERROR `kept_list[..3]` asks for what is from 0 to 3 in a list of 2, and this is computed while the code is compiled
+	println($comptime(spawn kept_one(1))) // ERROR `spawn kept_one(1)` starts a thread, and this is computed while the code is compiled
+	println(kept_fn(1))
+}

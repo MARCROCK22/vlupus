@@ -93,7 +93,7 @@ func (c *checker) keeps(a, b, from Type, how holder) bool {
 		return how == byRef && elemOf(b) != nil && c.held(a.Elem, elemOf(b), inside)
 	case *Fixed:
 		b, ok := b.(*Fixed)
-		return ok && (a.Len == b.Len || a.Len < 0 || b.Len < 0) && c.held(a.Elem, b.Elem, inside)
+		return ok && a.Packed == b.Packed && (a.Len == b.Len || a.Len < 0 || b.Len < 0) && c.held(a.Elem, b.Elem, inside)
 	case *Map:
 		b, ok := b.(*Map)
 		return ok && c.held(a.Key, b.Key, inside) && c.held(a.Val, b.Val, inside)

@@ -16,9 +16,18 @@ func (c *checker) measured(x *syntax.Builtin, a syntax.Expr) {
 		return
 	}
 	if _, isType := c.info.typeOf(a).(*typeValue); isType {
+		if l, ok := bare(a).(*syntax.ArrayType); ok && l.Len != nil && x.Kind == syntax.KwSizeOf {
+			if n, ok := l.Len.(*syntax.Lit); !ok || n.Kind != syntax.Number { // it takes any number there, also 1.5
+				c.size(l.Len, 0)
+			}
+		}
 		return
 	}
 	size := x.Kind == syntax.KwSizeOf
+	if size && c.partOf(a) {
+		c.errorf(a, "unknown-type", "V does not know the size of `"+c.text(a)+"`")
+		return
+	}
 	if sel, ok := a.(*syntax.Selector); ok && size && c.named(sel) != nil {
 		c.variantAsType(sel)
 		return
