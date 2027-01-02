@@ -267,6 +267,8 @@ type checker struct {
 	ranging   *syntax.Range     // the one that is about to be read where V takes one
 	handed    syntax.Expr       // what a `return` gives as it is
 	filled    syntax.Expr       // what a field of a struct is given
+	pushed    syntax.Expr       // what `<<` puts in a list
+	putIn     syntax.Expr       // what a field or something else is given, without the `unsafe` around
 	arrow     syntax.Expr       // what a lambda gives, which may be for what it does
 	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
 	rescued   Type              // what that is without its error
@@ -277,6 +279,7 @@ type checker struct {
 	field     oneField          // the field for which the body of a `$for` is being read
 	anyC      bool              // a name of C may be one that nobody declares
 	nameless  *syntax.Selector  // the last of them where nothing did
+	givenTo   syntax.Expr       // what a function is given
 	passing   syntax.Expr       // the last operation that was given to a function
 	strange   []string          // the letters that the head of the function has for types and nobody declares
 	heading   headed            // what is being declared, while its types are read
@@ -634,7 +637,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
-					c.defTop(spec.Name)
+					if spec.Static != nil {
+						c.ofType(spec)
+					} else {
+						c.defTop(spec.Name)
+					}
 					c.constRules(spec)
 					if spec.Type != nil {
 						c.typ(spec.Type)

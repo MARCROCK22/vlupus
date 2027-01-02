@@ -44,7 +44,7 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 		c.noValue(x)
 		return
 	}
-	if c.noneForName(x, to, from, what) || c.lambdaFor(x, to, what) {
+	if c.noneForName(x, to, from, what) || c.lambdaFor(x, to, what) || c.twiceReferred(x, to, what) {
 		return
 	}
 	if (what == "return value" || strings.HasPrefix(what, "field")) && c.toPointer(to) && c.fnAddress(x) { // V takes it here
@@ -229,12 +229,24 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return false // what `dump` gives has no address
 	}
 	inOption := wrapped && !result && !isAddress(c.under(from)) && c.plainlyOrUnsafe()
+	if c.foreignSum(elem) && !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		return c.givesSum(identical(elem, from), wrapped, what)
+	}
+	if !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		if ok, sure := c.refersTo(x, elem, from, wrapped, what); sure {
+			return ok
+		}
+	}
 	if y := c.taken(x); y != nil && c.plainlyOrUnsafe() {
 		if t := c.info.typeOf(y); t != nil {
 			return isAddress(c.under(t)) || c.byReference(y, asked, t, what)
 		}
 	}
-	if f := c.forkOf(x); f != nil && f.values > 0 && c.plainlyOrUnsafe() {
+	f := c.forkOf(x)
+	if f != nil && f.values == 0 && f.held > 0 && c.plainlyOrUnsafe() { // V has the reference that is in the interface
+		return true
+	}
+	if f != nil && f.values > 0 && c.plainlyOrUnsafe() {
 		switch {
 		case c.isSum(elem) || c.isStruct(elem): // V takes the address of no branch, and lets a value in two places
 			return f.refs == 0 && (what == "argument" && !wrapped || what == "assignment" && wrapped && !f.match)
@@ -289,7 +301,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 			return false
 		}
 	}
-	if wrapped && (what == "assignment" || isPlace(x)) {
+	if wrapped && (what == "assignment" || isPlace(x) || follows(x)) {
 		return true
 	}
 	switch what {
@@ -311,6 +323,35 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	return c.isReference(x) || c.isHeld(x)
 }
 
+// foreignSum reports whether t is a sum type of a module other than `main` whose declaration is known.
+func (c *checker) foreignSum(t Type) bool { return c.isSum(t) && c.sumElsewhere(t) }
+
+// refersToSum returns the one of a and b that is a reference to a sum type of another module, if the other one is a value that V
+// takes for it. It is nil if they are something else.
+func (c *checker) refersToSum(a, b Type) Type {
+	for range 2 {
+		if p, ok := c.under(a).(*Pointer); ok && known(b) && !isAddress(c.under(b)) && c.foreignSum(p.Elem) && c.assignable(p.Elem, b) && c.plainlyOrUnsafe() {
+			return a
+		}
+		a, b = b, a
+	}
+	return nil
+}
+
+// givesSum reports whether V makes the reference to a sum type of another module of a value: one of that type itself if same is
+// true, and one of its variants if it is not. An option of the reference is wanted if wrapped is true.
+func (c *checker) givesSum(same, wrapped bool, what string) bool {
+	switch {
+	case what == "return value":
+		return wrapped
+	case what == "argument" && !same:
+		return wrapped
+	case what == "argument", what == "assignment", what == "element", what == "value", strings.HasPrefix(what, "field"):
+		return !same || !wrapped
+	}
+	return false
+}
+
 // isMade reports whether x is a value that is in no variable, or what `dump` gives.
 func isMade(x syntax.Expr) bool {
 	switch x := bare(unwrapUnsafe(x)).(type) {
@@ -327,6 +368,7 @@ func isMade(x syntax.Expr) bool {
 // A fork is what the branches of an `if` or a `match` give where a reference goes.
 type fork struct {
 	refs, values int  // how many of them give a reference and how many a value
+	held         int  // how many of the references are to what an interface is known to hold
 	first        bool // the first one gives a reference
 	lent         int  // how many of the values are a `mut` parameter, which a `match` takes for a reference to an interface
 	lentFirst    bool
@@ -368,6 +410,10 @@ func (c *checker) forkOf(x syntax.Expr) *fork {
 		case isAddress(c.under(t)):
 			f.first = f.first || f.refs+f.values == 0
 			f.refs++
+		case c.heldStruct(last):
+			f.first = f.first || f.refs+f.values == 0
+			f.refs++
+			f.held++
 		default:
 			if c.isLent(last) {
 				f.lentFirst = f.lentFirst || f.refs+f.values == 0
@@ -449,6 +495,12 @@ func (c *checker) fromInterface(x syntax.Expr) bool {
 		return false
 	}
 	return c.isInterface(c.whole(x))
+}
+
+// follows reports whether x is what a pointer points to, written with `*`.
+func follows(x syntax.Expr) bool {
+	u, ok := bare(x).(*syntax.Unary)
+	return ok && u.Op == syntax.Star
 }
 
 // isPlace reports whether x names something that has an address.
@@ -1355,7 +1407,8 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 				return
 			}
 		case *syntax.Selector:
-			if _, ok := c.info.typeOf(t.X).(*moduleRef); ok {
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef, *typeValue:
 				c.constantOf(t, action)
 				return
 			}

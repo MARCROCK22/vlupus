@@ -7035,6 +7035,19 @@ fn main() {
 	println(d)
 	println(e.v)
 }
+-- lambdas_that_compare_what_nobody_knows.v --
+module main
+
+fn lambda_may() ?int {
+	return 1
+}
+
+fn main() {
+	println(|x| x == none)
+	println(|x| x == nil) // ERROR nothing tells what `x` is, and V does not compare it with `nil`
+	println(|x| x != unsafe { nil }) // ERROR nothing tells what `x` is, and V does not compare it with `nil`
+	println(|x| x == lambda_may()) // ERROR nothing tells what `x` is, and V does not compare it with an option: unwrap it first
+}
 -- what_cannot_be_kept_from_compiling.v --
 module main
 
@@ -7094,6 +7107,15 @@ fn kept_grows(n int) int {
 	return list[n] + sum
 }
 
+fn kept_falls(n int) int {
+	mut list := [1, 2, 3, 4]
+	list.delete(0)
+	_ = list.pop()
+	list[0] = 7
+	list.sort()
+	return list[n]
+}
+
 enum KeptCase {
 	one
 	two
@@ -7136,6 +7158,9 @@ fn main() {
 	println($kept_of([1, 2], 5)) // ERROR `kept_of` asks for the element 5 of a list of 2, and this is computed while the code is compiled
 	println($kept_grows(2))
 	println($kept_grows(3)) // ERROR `kept_grows` asks for the element 3 of a list of 3, and this is computed while the code is compiled
+	println($kept_falls(1))
+	println($kept_falls(2)) // ERROR `kept_falls` asks for the element 2 of a list of 2, and this is computed while the code is compiled
+	println($comptime([...kept_list, 3])) // ERROR `...kept_list` gives the elements of a list with `...`, and this is computed while the code is compiled
 	println($kept_case(.one))
 	println($kept_case(.two)) // ERROR `kept_case` starts a thread, and this is computed while the code is compiled
 	println($kept_many(...[1, 2])) // ERROR `...[1, 2]` gives the elements of a list, and V only does so when the program runs: this is computed while the code is compiled
@@ -7147,4 +7172,51 @@ fn main() {
 	println($comptime(kept_list[..3])) // ERROR `kept_list[..3]` asks for what is from 0 to 3 in a list of 2, and this is computed while the code is compiled
 	println($comptime(spawn kept_one(1))) // ERROR `spawn kept_one(1)` starts a thread, and this is computed while the code is compiled
 	println(kept_fn(1))
+}
+-- constants_that_no_type_can_have.v --
+struct Tcr {
+	age int
+}
+
+enum TcrColor {
+	red
+}
+
+type TcrShare = int in 0 .. 100
+
+fn Tcr.new() Tcr {
+	return Tcr{}
+}
+
+fn (t Tcr) limit() int {
+	return 1
+}
+
+const Tcr.new = 1 // ERROR `new` is already the name of a function of `Tcr`
+const Tcr.limit = 2 // ERROR `limit` is already the name of a method of `Tcr`
+const Tcr.name = 'x' // ERROR `name` is what V tells of every type: give the constant another name
+const TcrColor.red = 1 // ERROR `red` is already the name of a value of `TcrColor`
+const TcrShare.max = 3 // ERROR V gives `TcrShare` a `max` already: give the constant another name
+const TcrNope.x = 1 // ERROR unknown type `TcrNope`
+const Tcr.age = 1
+const Tcr.age = 2 // ERROR `Tcr.age` is already declared
+const Tcr.Big = 3 // ERROR the name of a constant has no capital letters: `big`
+const Tcr.round = Tcr.round + 1 // ERROR the value of `Tcr.round` depends on itself
+const Tcr.list = [1, 2]
+
+struct TcrOther {}
+
+fn tcr_age[T]() int {
+	return T.age // ERROR `TcrOther` has no constant `age`, when `T` is `TcrOther`
+}
+
+fn main() {
+	Tcr.age = 5 // ERROR cannot assign to constant `Tcr.age`
+	Tcr.list << 3 // ERROR cannot append to constant `Tcr.list`
+	println(Tcr.nope) // ERROR the type `Tcr` has no `nope`
+	println(Tcr{}.list) // ERROR `Tcr` has no field or method `list`
+	println(tcr_age[Tcr]())
+	println(tcr_age[TcrOther]())
+	a := [Tcr.list.len]int{} // ERROR the size of the array must be a constant integer: V does not count the elements of `Tcr.list` for this
+	println(a)
 }
