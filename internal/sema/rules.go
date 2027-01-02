@@ -149,14 +149,17 @@ func (c *checker) notImported(id *syntax.Ident) {
 	}
 }
 
-// nameOf reports what V does not let a variable be called.
-func (c *checker) nameOf(id *syntax.Ident) {
+// nameOf reports what V does not let a variable be called. free tells that it can have the name of a type: V does not look at that
+// where one call gives several values, nor at what depends on the variable of a `$for`.
+func (c *checker) nameOf(id *syntax.Ident, free bool) {
 	if Plain(id.Name) == "_" || c.receiving || c.unlimitedBody() { // V does not look at those of a select
 		return
 	}
 	c.notImported(id)
 	c.ownModule(id)
-	c.notReserved(id)
+	if !free {
+		c.notReserved(id)
+	}
 	c.lower(id, "variable")
 }
 
@@ -323,7 +326,7 @@ func (c *checker) loopRules(s *syntax.ForIn, i int) {
 	if s.Comptime || name == "_" || c.unlimitedBody() {
 		return
 	}
-	if c.notReserved(id) {
+	if c.variesIn(s) || c.notReserved(id) {
 		c.lower(id, "variable")
 	}
 }

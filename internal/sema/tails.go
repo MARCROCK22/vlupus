@@ -17,6 +17,7 @@ type tail struct {
 	t Type
 
 	held bool // it is `&` and what an interface is known to hold, which V takes for the value too
+	cast bool // it is a reference to a sum type that is known to hold one of its types there, which V gives the value of
 }
 
 // tails follows what the branches of an `if` or a `match` give, where something takes it.
@@ -60,7 +61,7 @@ func (c *checker) endsWith(y *tails, b *syntax.Block, t Type) {
 		} else if t != nil {
 			u, ok := s.X.(*syntax.Unary)
 			c.keepsEnd(s.X, y.strict && (y.on == "true" || y.on == path(s.X)))
-			y.list = append(y.list, tail{s.X, s.X, t, ok && u.Op == syntax.Amp && c.fromInterface(u.X)})
+			y.list = append(y.list, tail{s.X, s.X, t, ok && u.Op == syntax.Amp && c.fromInterface(u.X), c.casts > 0 && isA[*Pointer](c.under(t)) && c.isSum(deref(t)) && c.isCast(s.X)})
 		}
 	case *syntax.Return: // several values
 		if t != nil {
@@ -86,6 +87,9 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 		return all
 	}
 	if r := c.refersToSum(was, t); r != nil {
+		if of := deref(r); identical(of, deref(was)) && identical(of, deref(t)) { // it gives the value of the other one too
+			return of
+		}
 		return r
 	}
 	if n := len(y.list); !y.strict && isAddress(c.under(was)) != isAddress(c.under(t)) && identical(deref(was), deref(t)) && (c.heldStruct(y.list[n-1].x) || c.heldStruct(y.list[n-2].x)) {

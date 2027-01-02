@@ -1,0 +1,24 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥println(age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥println(user.age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥println('${age}')⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥println('age: ${age:5}')⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥println(age + 1)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥other := 30⏎⇥⇥println(age == other)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := user.age⏎⇥⇥println(age == age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥age := (user.age)⏎⇥⇥println(age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if user.age != none {⏎⇥⇥mut age := user.age⏎⇥⇥age++⏎⇥⇥println(age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥field := User{ age: 30 }.age⏎⇥if field != none {⏎⇥⇥age := field⏎⇥⇥println(age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥if User{ age: 30 }.age == none {⏎⇥⇥return⏎⇥}⏎⇥user := User{ age: 30 }⏎⇥if user.age == none {⏎⇥⇥return⏎⇥}⏎⇥age := user.age⏎⇥println(age)⏎}⏎
+@@struct User {⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥user := User{ age: 30 }⏎⇥if age := user.age {⏎⇥⇥println(age)⏎⇥}⏎}⏎
+@@struct User {⏎⇥name ?string⏎}⏎⏎fn main() {⏎⇥user := User{ name: 'bob' }⏎⇥if user.name != none {⏎⇥⇥name := user.name⏎⇥⇥println('hello, ${name}')⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎interface Shape {⏎⇥side int⏎}⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println(square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎interface Shape {⏎⇥side int⏎}⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥println(scene.shape)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println(square.str())⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥copy := fn [square] () Square {⏎⇥⇥⇥return square⏎⇥⇥}⏎⇥⇥println(copy().side)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥side := fn [square] () int {⏎⇥⇥⇥return square.side⏎⇥⇥}⏎⇥⇥println(side())⏎⇥}⏎}⏎
+@@struct Scene {⏎⇥value Value⏎}⏎⏎type Value = int | string⏎⏎fn main() {⏎⇥scene := Scene{ value: 'hello' }⏎⇥if scene.value is string {⏎⇥⇥text := scene.value⏎⇥⇥println('${text}')⏎⇥}⏎}⏎
+@@struct Scene {⏎⇥value Value⏎}⏎⏎type Value = int | string⏎⏎fn main() {⏎⇥scene := Scene{ value: 'hello' }⏎⇥if scene.value is string {⏎⇥⇥text := scene.value⏎⇥⇥println('${text}!')⏎⇥}⏎}⏎
+@@struct Scene {⏎⇥value Value⏎}⏎⏎type Value = int | string⏎⏎fn main() {⏎⇥scene := Scene{ value: 'hello' }⏎⇥if scene.value is string {⏎⇥⇥text := scene.value⏎⇥⇥println(text)⏎⇥}⏎}⏎
+@@struct Scene {⏎⇥value &Value⏎}⏎⏎type Value = int | string⏎⏎fn main() {⏎⇥scene := Scene{ value: &Value(5) }⏎⇥if scene.value is int {⏎⇥⇥number := scene.value⏎⇥⇥println(number)⏎⇥}⏎}⏎
