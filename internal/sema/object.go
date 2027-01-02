@@ -91,6 +91,23 @@ func (o *Object) Spelled() string {
 	return o.Name
 }
 
+// Of returns the name of the type that the constant o belongs to, as in `const User.max_age = 150`. It is empty for the
+// other ones.
+func (o *Object) Of() string {
+	if d, ok := o.Node.(*syntax.ConstSpec); ok && d.Static != nil {
+		return Plain(d.Static.Name)
+	}
+	return ""
+}
+
+// Full returns the name of o, after its type for a constant of one.
+func (o *Object) Full() string {
+	if of := o.Of(); of != "" {
+		return of + "." + o.Name
+	}
+	return o.Name
+}
+
 // Shared reports whether o is a variable, a parameter or a field that can be read only in a lock.
 func (o *Object) Shared() bool {
 	switch n := o.Node.(type) {
@@ -190,6 +207,12 @@ func (u *Unit) Whole() *Unit {
 		return u.base
 	}
 	return u
+}
+
+// says reports whether the module of the file has the attribute called name.
+func (u *Unit) says(name string) bool {
+	f := u.Whole().File
+	return f.Module != nil && hasAttr(f.Module.Attrs, f.Src, name)
 }
 
 // Plain removes the @ that lets a keyword be a name. Compile-time names such as
@@ -350,6 +373,23 @@ func (p *Package) add(o *Object) {
 	}
 }
 
+// addStatic adds o, which the type recv has without a value of it: a function or a constant.
+func (p *Package) addStatic(recv string, o *Object) {
+	k := methodKey{recv, o.Name}
+	switch old := p.statics[k]; {
+	case old == nil:
+		p.statics[k] = o
+	case o.instead(old):
+		o.twin = true
+		p.statics[k] = o
+		p.others = append(p.others, old)
+	default:
+		old.twin = true
+		p.others = append(p.others, o)
+		p.twice(old, o)
+	}
+}
+
 // instead reports whether o is used and not an earlier declaration of the same thing: that
 // one needs a flag, or o is in a file for the flag that is given, or it is what x.c.v has for C.
 func (o *Object) instead(old *Object) bool {
@@ -425,19 +465,7 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 				p.twice(old, o)
 			}
 		case d.Static != nil:
-			k := methodKey{d.Static.Name, o.Name}
-			switch old := p.statics[k]; {
-			case old == nil:
-				p.statics[k] = o
-			case o.instead(old):
-				o.twin = true
-				p.statics[k] = o
-				p.others = append(p.others, old)
-			default:
-				old.twin = true
-				p.others = append(p.others, o)
-				p.twice(old, o)
-			}
+			p.addStatic(d.Static.Name, o)
 		default:
 			p.add(o)
 		}
@@ -457,7 +485,11 @@ func (p *Package) declare(u *Unit, s syntax.Stmt) {
 		p.add(obj(k, d.Name, d, d.Pub, d.Lang))
 	case *syntax.ConstDecl:
 		for _, c := range d.Specs {
-			p.add(obj(ConstObj, c.Name, c, d.Pub, c.Lang))
+			if o := obj(ConstObj, c.Name, c, d.Pub, c.Lang); c.Static == nil {
+				p.add(o)
+			} else if o.Name != "" {
+				p.addStatic(c.Static.Name, o)
+			}
 		}
 	case *syntax.GlobalDecl:
 		for _, g := range d.Specs {
@@ -586,7 +618,7 @@ func (p *Package) method(recv, name string) *Object {
 
 // declares reports whether any declaration of type recv has the method, function or field.
 func (p *Package) declares(recv, name string) bool {
-	if k := (methodKey{recv, name}); p.methods[k] != nil || p.statics[k] != nil {
+	if k := (methodKey{recv, name}); p.methods[k] != nil || p.statics[k] != nil && p.statics[k].Kind != ConstObj { // no value has a constant of its type
 		return true
 	}
 	for _, o := range append([]*Object{p.typeOfReceiver(recv)}, p.again...) {
@@ -632,7 +664,7 @@ func (p *Package) Names(f func(*Object)) {
 	}
 }
 
-// Statics calls f for every function declared as `fn recv.name()`.
+// Statics calls f for every function declared as `fn recv.name()`, and every constant as `const recv.name = 1`.
 func (p *Package) Statics(recv string, f func(*Object)) {
 	for ; p != nil; p = p.Base {
 		for k, o := range p.statics {

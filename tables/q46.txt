@@ -1,0 +1,673 @@
+@@// nt_fn_int8_t⏎fn int8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int8_t⏎@[has_globals]⏎module main⏎⏎__global int8_t = 42⏎⏎fn main() {⏎⇥println(int8_t)⏎}⏎
+@@// nt_fn_int16_t⏎fn int16_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int16_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int16_t⏎@[has_globals]⏎module main⏎⏎__global int16_t = 42⏎⏎fn main() {⏎⇥println(int16_t)⏎}⏎
+@@// nt_fn_int32_t⏎fn int32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int32_t⏎@[has_globals]⏎module main⏎⏎__global int32_t = 42⏎⏎fn main() {⏎⇥println(int32_t)⏎}⏎
+@@// nt_fn_int64_t⏎fn int64_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int64_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int64_t⏎@[has_globals]⏎module main⏎⏎__global int64_t = 42⏎⏎fn main() {⏎⇥println(int64_t)⏎}⏎
+@@// nt_fn_uint8_t⏎fn uint8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint8_t⏎@[has_globals]⏎module main⏎⏎__global uint8_t = 42⏎⏎fn main() {⏎⇥println(uint8_t)⏎}⏎
+@@// nt_fn_uint16_t⏎fn uint16_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint16_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint16_t⏎@[has_globals]⏎module main⏎⏎__global uint16_t = 42⏎⏎fn main() {⏎⇥println(uint16_t)⏎}⏎
+@@// nt_fn_uint32_t⏎fn uint32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint32_t⏎@[has_globals]⏎module main⏎⏎__global uint32_t = 42⏎⏎fn main() {⏎⇥println(uint32_t)⏎}⏎
+@@// nt_fn_uint64_t⏎fn uint64_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint64_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint64_t⏎@[has_globals]⏎module main⏎⏎__global uint64_t = 42⏎⏎fn main() {⏎⇥println(uint64_t)⏎}⏎
+@@// nt_fn_int_least8_t⏎fn int_least8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_least8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_least8_t⏎@[has_globals]⏎module main⏎⏎__global int_least8_t = 42⏎⏎fn main() {⏎⇥println(int_least8_t)⏎}⏎
+@@// nt_fn_int_least16_t⏎fn int_least16_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_least16_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_least16_t⏎@[has_globals]⏎module main⏎⏎__global int_least16_t = 42⏎⏎fn main() {⏎⇥println(int_least16_t)⏎}⏎
+@@// nt_fn_int_least32_t⏎fn int_least32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_least32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_least32_t⏎@[has_globals]⏎module main⏎⏎__global int_least32_t = 42⏎⏎fn main() {⏎⇥println(int_least32_t)⏎}⏎
+@@// nt_fn_int_least64_t⏎fn int_least64_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_least64_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_least64_t⏎@[has_globals]⏎module main⏎⏎__global int_least64_t = 42⏎⏎fn main() {⏎⇥println(int_least64_t)⏎}⏎
+@@// nt_fn_uint_least8_t⏎fn uint_least8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint_least8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint_least8_t⏎@[has_globals]⏎module main⏎⏎__global uint_least8_t = 42⏎⏎fn main() {⏎⇥println(uint_least8_t)⏎}⏎
+@@// nt_fn_uint_least32_t⏎fn uint_least32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint_least32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint_least32_t⏎@[has_globals]⏎module main⏎⏎__global uint_least32_t = 42⏎⏎fn main() {⏎⇥println(uint_least32_t)⏎}⏎
+@@// nt_fn_int_fast8_t⏎fn int_fast8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_fast8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_fast8_t⏎@[has_globals]⏎module main⏎⏎__global int_fast8_t = 42⏎⏎fn main() {⏎⇥println(int_fast8_t)⏎}⏎
+@@// nt_fn_int_fast16_t⏎fn int_fast16_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_fast16_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_fast16_t⏎@[has_globals]⏎module main⏎⏎__global int_fast16_t = 42⏎⏎fn main() {⏎⇥println(int_fast16_t)⏎}⏎
+@@// nt_fn_int_fast32_t⏎fn int_fast32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_fast32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_int_fast32_t⏎@[has_globals]⏎module main⏎⏎__global int_fast32_t = 42⏎⏎fn main() {⏎⇥println(int_fast32_t)⏎}⏎
+@@// nt_fn_uint_fast8_t⏎fn uint_fast8_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint_fast8_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint_fast8_t⏎@[has_globals]⏎module main⏎⏎__global uint_fast8_t = 42⏎⏎fn main() {⏎⇥println(uint_fast8_t)⏎}⏎
+@@// nt_fn_uint_fast32_t⏎fn uint_fast32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint_fast32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint_fast32_t⏎@[has_globals]⏎module main⏎⏎__global uint_fast32_t = 42⏎⏎fn main() {⏎⇥println(uint_fast32_t)⏎}⏎
+@@// nt_fn_intptr_t⏎fn intptr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(intptr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_intptr_t⏎@[has_globals]⏎module main⏎⏎__global intptr_t = 42⏎⏎fn main() {⏎⇥println(intptr_t)⏎}⏎
+@@// nt_fn_uintptr_t⏎fn uintptr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uintptr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uintptr_t⏎@[has_globals]⏎module main⏎⏎__global uintptr_t = 42⏎⏎fn main() {⏎⇥println(uintptr_t)⏎}⏎
+@@// nt_fn_intmax_t⏎fn intmax_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(intmax_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_intmax_t⏎@[has_globals]⏎module main⏎⏎__global intmax_t = 42⏎⏎fn main() {⏎⇥println(intmax_t)⏎}⏎
+@@// nt_fn_uintmax_t⏎fn uintmax_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uintmax_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uintmax_t⏎@[has_globals]⏎module main⏎⏎__global uintmax_t = 42⏎⏎fn main() {⏎⇥println(uintmax_t)⏎}⏎
+@@// nt_fn_size_t⏎fn size_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(size_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_size_t⏎@[has_globals]⏎module main⏎⏎__global size_t = 42⏎⏎fn main() {⏎⇥println(size_t)⏎}⏎
+@@// nt_fn_ssize_t⏎fn ssize_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ssize_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ssize_t⏎@[has_globals]⏎module main⏎⏎__global ssize_t = 42⏎⏎fn main() {⏎⇥println(ssize_t)⏎}⏎
+@@// nt_fn_ptrdiff_t⏎fn ptrdiff_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ptrdiff_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ptrdiff_t⏎@[has_globals]⏎module main⏎⏎__global ptrdiff_t = 42⏎⏎fn main() {⏎⇥println(ptrdiff_t)⏎}⏎
+@@// nt_fn_wchar_t⏎fn wchar_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(wchar_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_wchar_t⏎@[has_globals]⏎module main⏎⏎__global wchar_t = 42⏎⏎fn main() {⏎⇥println(wchar_t)⏎}⏎
+@@// nt_fn_wint_t⏎fn wint_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(wint_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_wint_t⏎@[has_globals]⏎module main⏎⏎__global wint_t = 42⏎⏎fn main() {⏎⇥println(wint_t)⏎}⏎
+@@// nt_fn_max_align_t⏎fn max_align_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(max_align_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_max_align_t⏎@[has_globals]⏎module main⏎⏎__global max_align_t = 42⏎⏎fn main() {⏎⇥println(max_align_t)⏎}⏎
+@@// nt_fn_va_list⏎fn va_list(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(va_list(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_va_list⏎@[has_globals]⏎module main⏎⏎__global va_list = 42⏎⏎fn main() {⏎⇥println(va_list)⏎}⏎
+@@// nt_fn_clock_t⏎fn clock_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(clock_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_clock_t⏎@[has_globals]⏎module main⏎⏎__global clock_t = 42⏎⏎fn main() {⏎⇥println(clock_t)⏎}⏎
+@@// nt_fn_time_t⏎fn time_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(time_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_time_t⏎@[has_globals]⏎module main⏎⏎__global time_t = 42⏎⏎fn main() {⏎⇥println(time_t)⏎}⏎
+@@// nt_fn_clockid_t⏎fn clockid_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(clockid_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_clockid_t⏎@[has_globals]⏎module main⏎⏎__global clockid_t = 42⏎⏎fn main() {⏎⇥println(clockid_t)⏎}⏎
+@@// nt_fn_timer_t⏎fn timer_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(timer_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_timer_t⏎@[has_globals]⏎module main⏎⏎__global timer_t = 42⏎⏎fn main() {⏎⇥println(timer_t)⏎}⏎
+@@// nt_fn_suseconds_t⏎fn suseconds_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(suseconds_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_suseconds_t⏎@[has_globals]⏎module main⏎⏎__global suseconds_t = 42⏎⏎fn main() {⏎⇥println(suseconds_t)⏎}⏎
+@@// nt_fn_useconds_t⏎fn useconds_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(useconds_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_useconds_t⏎@[has_globals]⏎module main⏎⏎__global useconds_t = 42⏎⏎fn main() {⏎⇥println(useconds_t)⏎}⏎
+@@// nt_fn_pid_t⏎fn pid_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pid_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pid_t⏎@[has_globals]⏎module main⏎⏎__global pid_t = 42⏎⏎fn main() {⏎⇥println(pid_t)⏎}⏎
+@@// nt_fn_uid_t⏎fn uid_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uid_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uid_t⏎@[has_globals]⏎module main⏎⏎__global uid_t = 42⏎⏎fn main() {⏎⇥println(uid_t)⏎}⏎
+@@// nt_fn_gid_t⏎fn gid_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(gid_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_gid_t⏎@[has_globals]⏎module main⏎⏎__global gid_t = 42⏎⏎fn main() {⏎⇥println(gid_t)⏎}⏎
+@@// nt_fn_id_t⏎fn id_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(id_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_id_t⏎@[has_globals]⏎module main⏎⏎__global id_t = 42⏎⏎fn main() {⏎⇥println(id_t)⏎}⏎
+@@// nt_fn_off_t⏎fn off_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(off_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_off_t⏎@[has_globals]⏎module main⏎⏎__global off_t = 42⏎⏎fn main() {⏎⇥println(off_t)⏎}⏎
+@@// nt_fn_loff_t⏎fn loff_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(loff_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_loff_t⏎@[has_globals]⏎module main⏎⏎__global loff_t = 42⏎⏎fn main() {⏎⇥println(loff_t)⏎}⏎
+@@// nt_fn_mode_t⏎fn mode_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(mode_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_mode_t⏎@[has_globals]⏎module main⏎⏎__global mode_t = 42⏎⏎fn main() {⏎⇥println(mode_t)⏎}⏎
+@@// nt_fn_dev_t⏎fn dev_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(dev_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_dev_t⏎@[has_globals]⏎module main⏎⏎__global dev_t = 42⏎⏎fn main() {⏎⇥println(dev_t)⏎}⏎
+@@// nt_fn_ino_t⏎fn ino_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ino_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ino_t⏎@[has_globals]⏎module main⏎⏎__global ino_t = 42⏎⏎fn main() {⏎⇥println(ino_t)⏎}⏎
+@@// nt_fn_nlink_t⏎fn nlink_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(nlink_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_nlink_t⏎@[has_globals]⏎module main⏎⏎__global nlink_t = 42⏎⏎fn main() {⏎⇥println(nlink_t)⏎}⏎
+@@// nt_fn_blkcnt_t⏎fn blkcnt_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(blkcnt_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_blkcnt_t⏎@[has_globals]⏎module main⏎⏎__global blkcnt_t = 42⏎⏎fn main() {⏎⇥println(blkcnt_t)⏎}⏎
+@@// nt_fn_blksize_t⏎fn blksize_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(blksize_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_blksize_t⏎@[has_globals]⏎module main⏎⏎__global blksize_t = 42⏎⏎fn main() {⏎⇥println(blksize_t)⏎}⏎
+@@// nt_fn_key_t⏎fn key_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(key_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_key_t⏎@[has_globals]⏎module main⏎⏎__global key_t = 42⏎⏎fn main() {⏎⇥println(key_t)⏎}⏎
+@@// nt_fn_sigset_t⏎fn sigset_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigset_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_sigset_t⏎@[has_globals]⏎module main⏎⏎__global sigset_t = 42⏎⏎fn main() {⏎⇥println(sigset_t)⏎}⏎
+@@// nt_fn_fd_set⏎fn fd_set(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(fd_set(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_fd_set⏎@[has_globals]⏎module main⏎⏎__global fd_set = 42⏎⏎fn main() {⏎⇥println(fd_set)⏎}⏎
+@@// nt_fn_fd_mask⏎fn fd_mask(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(fd_mask(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_fd_mask⏎@[has_globals]⏎module main⏎⏎__global fd_mask = 42⏎⏎fn main() {⏎⇥println(fd_mask)⏎}⏎
+@@// nt_fn_fpos_t⏎fn fpos_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(fpos_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_fpos_t⏎@[has_globals]⏎module main⏎⏎__global fpos_t = 42⏎⏎fn main() {⏎⇥println(fpos_t)⏎}⏎
+@@// nt_fn_div_t⏎fn div_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(div_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_div_t⏎@[has_globals]⏎module main⏎⏎__global div_t = 42⏎⏎fn main() {⏎⇥println(div_t)⏎}⏎
+@@// nt_fn_ldiv_t⏎fn ldiv_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ldiv_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ldiv_t⏎@[has_globals]⏎module main⏎⏎__global ldiv_t = 42⏎⏎fn main() {⏎⇥println(ldiv_t)⏎}⏎
+@@// nt_fn_lldiv_t⏎fn lldiv_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(lldiv_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_lldiv_t⏎@[has_globals]⏎module main⏎⏎__global lldiv_t = 42⏎⏎fn main() {⏎⇥println(lldiv_t)⏎}⏎
+@@// nt_fn_locale_t⏎fn locale_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(locale_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_locale_t⏎@[has_globals]⏎module main⏎⏎__global locale_t = 42⏎⏎fn main() {⏎⇥println(locale_t)⏎}⏎
+@@// nt_fn_sem_t⏎fn sem_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sem_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_sem_t⏎@[has_globals]⏎module main⏎⏎__global sem_t = 42⏎⏎fn main() {⏎⇥println(sem_t)⏎}⏎
+@@// nt_fn_pthread_t⏎fn pthread_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_t⏎@[has_globals]⏎module main⏎⏎__global pthread_t = 42⏎⏎fn main() {⏎⇥println(pthread_t)⏎}⏎
+@@// nt_fn_pthread_attr_t⏎fn pthread_attr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_attr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_attr_t⏎@[has_globals]⏎module main⏎⏎__global pthread_attr_t = 42⏎⏎fn main() {⏎⇥println(pthread_attr_t)⏎}⏎
+@@// nt_fn_pthread_mutex_t⏎fn pthread_mutex_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_mutex_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_mutex_t⏎@[has_globals]⏎module main⏎⏎__global pthread_mutex_t = 42⏎⏎fn main() {⏎⇥println(pthread_mutex_t)⏎}⏎
+@@// nt_fn_pthread_mutexattr_t⏎fn pthread_mutexattr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_mutexattr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_mutexattr_t⏎@[has_globals]⏎module main⏎⏎__global pthread_mutexattr_t = 42⏎⏎fn main() {⏎⇥println(pthread_mutexattr_t)⏎}⏎
+@@// nt_fn_pthread_cond_t⏎fn pthread_cond_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_cond_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_cond_t⏎@[has_globals]⏎module main⏎⏎__global pthread_cond_t = 42⏎⏎fn main() {⏎⇥println(pthread_cond_t)⏎}⏎
+@@// nt_fn_pthread_condattr_t⏎fn pthread_condattr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_condattr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_condattr_t⏎@[has_globals]⏎module main⏎⏎__global pthread_condattr_t = 42⏎⏎fn main() {⏎⇥println(pthread_condattr_t)⏎}⏎
+@@// nt_fn_pthread_key_t⏎fn pthread_key_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_key_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_key_t⏎@[has_globals]⏎module main⏎⏎__global pthread_key_t = 42⏎⏎fn main() {⏎⇥println(pthread_key_t)⏎}⏎
+@@// nt_fn_pthread_once_t⏎fn pthread_once_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_once_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_once_t⏎@[has_globals]⏎module main⏎⏎__global pthread_once_t = 42⏎⏎fn main() {⏎⇥println(pthread_once_t)⏎}⏎
+@@// nt_fn_pthread_rwlock_t⏎fn pthread_rwlock_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_rwlock_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_rwlock_t⏎@[has_globals]⏎module main⏎⏎__global pthread_rwlock_t = 42⏎⏎fn main() {⏎⇥println(pthread_rwlock_t)⏎}⏎
+@@// nt_fn_pthread_spinlock_t⏎fn pthread_spinlock_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_spinlock_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_spinlock_t⏎@[has_globals]⏎module main⏎⏎__global pthread_spinlock_t = 42⏎⏎fn main() {⏎⇥println(pthread_spinlock_t)⏎}⏎
+@@// nt_fn_pthread_barrier_t⏎fn pthread_barrier_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pthread_barrier_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_pthread_barrier_t⏎@[has_globals]⏎module main⏎⏎__global pthread_barrier_t = 42⏎⏎fn main() {⏎⇥println(pthread_barrier_t)⏎}⏎
+@@// nt_fn_sig_atomic_t⏎fn sig_atomic_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sig_atomic_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_sig_atomic_t⏎@[has_globals]⏎module main⏎⏎__global sig_atomic_t = 42⏎⏎fn main() {⏎⇥println(sig_atomic_t)⏎}⏎
+@@// nt_fn_siginfo_t⏎fn siginfo_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(siginfo_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_siginfo_t⏎@[has_globals]⏎module main⏎⏎__global siginfo_t = 42⏎⏎fn main() {⏎⇥println(siginfo_t)⏎}⏎
+@@// nt_fn_stack_t⏎fn stack_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(stack_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_stack_t⏎@[has_globals]⏎module main⏎⏎__global stack_t = 42⏎⏎fn main() {⏎⇥println(stack_t)⏎}⏎
+@@// nt_fn_ucontext_t⏎fn ucontext_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ucontext_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ucontext_t⏎@[has_globals]⏎module main⏎⏎__global ucontext_t = 42⏎⏎fn main() {⏎⇥println(ucontext_t)⏎}⏎
+@@// nt_fn_mcontext_t⏎fn mcontext_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(mcontext_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_mcontext_t⏎@[has_globals]⏎module main⏎⏎__global mcontext_t = 42⏎⏎fn main() {⏎⇥println(mcontext_t)⏎}⏎
+@@// nt_fn_socklen_t⏎fn socklen_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(socklen_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_socklen_t⏎@[has_globals]⏎module main⏎⏎__global socklen_t = 42⏎⏎fn main() {⏎⇥println(socklen_t)⏎}⏎
+@@// nt_fn_sa_family_t⏎fn sa_family_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sa_family_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_sa_family_t⏎@[has_globals]⏎module main⏎⏎__global sa_family_t = 42⏎⏎fn main() {⏎⇥println(sa_family_t)⏎}⏎
+@@// nt_fn_in_addr_t⏎fn in_addr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(in_addr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_in_addr_t⏎@[has_globals]⏎module main⏎⏎__global in_addr_t = 42⏎⏎fn main() {⏎⇥println(in_addr_t)⏎}⏎
+@@// nt_fn_in_port_t⏎fn in_port_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(in_port_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_in_port_t⏎@[has_globals]⏎module main⏎⏎__global in_port_t = 42⏎⏎fn main() {⏎⇥println(in_port_t)⏎}⏎
+@@// nt_fn_cc_t⏎fn cc_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(cc_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_cc_t⏎@[has_globals]⏎module main⏎⏎__global cc_t = 42⏎⏎fn main() {⏎⇥println(cc_t)⏎}⏎
+@@// nt_fn_speed_t⏎fn speed_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(speed_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_speed_t⏎@[has_globals]⏎module main⏎⏎__global speed_t = 42⏎⏎fn main() {⏎⇥println(speed_t)⏎}⏎
+@@// nt_fn_tcflag_t⏎fn tcflag_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tcflag_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_tcflag_t⏎@[has_globals]⏎module main⏎⏎__global tcflag_t = 42⏎⏎fn main() {⏎⇥println(tcflag_t)⏎}⏎
+@@// nt_fn_u_char⏎fn u_char(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u_char(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_u_char⏎@[has_globals]⏎module main⏎⏎__global u_char = 42⏎⏎fn main() {⏎⇥println(u_char)⏎}⏎
+@@// nt_fn_u_short⏎fn u_short(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u_short(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_u_short⏎@[has_globals]⏎module main⏎⏎__global u_short = 42⏎⏎fn main() {⏎⇥println(u_short)⏎}⏎
+@@// nt_fn_u_int⏎fn u_int(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u_int(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_u_int⏎@[has_globals]⏎module main⏎⏎__global u_int = 42⏎⏎fn main() {⏎⇥println(u_int)⏎}⏎
+@@// nt_fn_u_long⏎fn u_long(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u_long(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_u_long⏎@[has_globals]⏎module main⏎⏎__global u_long = 42⏎⏎fn main() {⏎⇥println(u_long)⏎}⏎
+@@// nt_fn_uint⏎fn uint(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(uint(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_uint⏎@[has_globals]⏎module main⏎⏎__global uint = 42⏎⏎fn main() {⏎⇥println(uint)⏎}⏎
+@@// nt_fn_ushort⏎fn ushort(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ushort(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ushort⏎@[has_globals]⏎module main⏎⏎__global ushort = 42⏎⏎fn main() {⏎⇥println(ushort)⏎}⏎
+@@// nt_fn_ulong⏎fn ulong(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ulong(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_ulong⏎@[has_globals]⏎module main⏎⏎__global ulong = 42⏎⏎fn main() {⏎⇥println(ulong)⏎}⏎
+@@// nt_fn_quad_t⏎fn quad_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(quad_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_quad_t⏎@[has_globals]⏎module main⏎⏎__global quad_t = 42⏎⏎fn main() {⏎⇥println(quad_t)⏎}⏎
+@@// nt_fn_u_quad_t⏎fn u_quad_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u_quad_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_u_quad_t⏎@[has_globals]⏎module main⏎⏎__global u_quad_t = 42⏎⏎fn main() {⏎⇥println(u_quad_t)⏎}⏎
+@@// nt_fn_caddr_t⏎fn caddr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(caddr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_caddr_t⏎@[has_globals]⏎module main⏎⏎__global caddr_t = 42⏎⏎fn main() {⏎⇥println(caddr_t)⏎}⏎
+@@// nt_fn_daddr_t⏎fn daddr_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(daddr_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_daddr_t⏎@[has_globals]⏎module main⏎⏎__global daddr_t = 42⏎⏎fn main() {⏎⇥println(daddr_t)⏎}⏎
+@@// nt_fn_register_t⏎fn register_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(register_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_register_t⏎@[has_globals]⏎module main⏎⏎__global register_t = 42⏎⏎fn main() {⏎⇥println(register_t)⏎}⏎
+@@// nt_fn_comparison_fn_t⏎fn comparison_fn_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(comparison_fn_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_comparison_fn_t⏎@[has_globals]⏎module main⏎⏎__global comparison_fn_t = 42⏎⏎fn main() {⏎⇥println(comparison_fn_t)⏎}⏎
+@@// nt_fn_cookie_io_functions_t⏎fn cookie_io_functions_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(cookie_io_functions_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_cookie_io_functions_t⏎@[has_globals]⏎module main⏎⏎__global cookie_io_functions_t = 42⏎⏎fn main() {⏎⇥println(cookie_io_functions_t)⏎}⏎
+@@// nt_fn_float_t⏎fn float_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(float_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_float_t⏎@[has_globals]⏎module main⏎⏎__global float_t = 42⏎⏎fn main() {⏎⇥println(float_t)⏎}⏎
+@@// nt_fn_double_t⏎fn double_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(double_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_double_t⏎@[has_globals]⏎module main⏎⏎__global double_t = 42⏎⏎fn main() {⏎⇥println(double_t)⏎}⏎
+@@// nt_fn_float32_t⏎fn float32_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(float32_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_float32_t⏎@[has_globals]⏎module main⏎⏎__global float32_t = 42⏎⏎fn main() {⏎⇥println(float32_t)⏎}⏎
+@@// nt_fn_atomic_int⏎fn atomic_int(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(atomic_int(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_atomic_int⏎@[has_globals]⏎module main⏎⏎__global atomic_int = 42⏎⏎fn main() {⏎⇥println(atomic_int)⏎}⏎
+@@// nt_fn_atomic_bool⏎fn atomic_bool(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(atomic_bool(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_atomic_bool⏎@[has_globals]⏎module main⏎⏎__global atomic_bool = 42⏎⏎fn main() {⏎⇥println(atomic_bool)⏎}⏎
+@@// nt_fn_mbstate_t⏎fn mbstate_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(mbstate_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_mbstate_t⏎@[has_globals]⏎module main⏎⏎__global mbstate_t = 42⏎⏎fn main() {⏎⇥println(mbstate_t)⏎}⏎
+@@// nt_fn_nfds_t⏎fn nfds_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(nfds_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_nfds_t⏎@[has_globals]⏎module main⏎⏎__global nfds_t = 42⏎⏎fn main() {⏎⇥println(nfds_t)⏎}⏎
+@@// nt_fn_rlim_t⏎fn rlim_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(rlim_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_rlim_t⏎@[has_globals]⏎module main⏎⏎__global rlim_t = 42⏎⏎fn main() {⏎⇥println(rlim_t)⏎}⏎
+@@// nt_fn_regex_t⏎fn regex_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(regex_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_regex_t⏎@[has_globals]⏎module main⏎⏎__global regex_t = 42⏎⏎fn main() {⏎⇥println(regex_t)⏎}⏎
+@@// nt_fn_glob_t⏎fn glob_t(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(glob_t(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_glob_t⏎@[has_globals]⏎module main⏎⏎__global glob_t = 42⏎⏎fn main() {⏎⇥println(glob_t)⏎}⏎
+@@// nt_fn_jmp_buf⏎fn jmp_buf(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(jmp_buf(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_jmp_buf⏎@[has_globals]⏎module main⏎⏎__global jmp_buf = 42⏎⏎fn main() {⏎⇥println(jmp_buf)⏎}⏎
+@@// nt_fn_sigjmp_buf⏎fn sigjmp_buf(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigjmp_buf(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nt_gl_sigjmp_buf⏎@[has_globals]⏎module main⏎⏎__global sigjmp_buf = 42⏎⏎fn main() {⏎⇥println(sigjmp_buf)⏎}⏎
+@@// nt_st_FILE⏎struct FILE {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(FILE{42}.a)⏎}⏎
+@@// nt_st_DIR⏎struct DIR {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(DIR{42}.a)⏎}⏎
+@@// ns_fn_tm⏎fn tm(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tm(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_tm⏎@[has_globals]⏎module main⏎⏎__global tm = 42⏎⏎fn main() {⏎⇥println(tm)⏎}⏎
+@@// ns_fn_timeval⏎fn timeval(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(timeval(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_timeval⏎@[has_globals]⏎module main⏎⏎__global timeval = 42⏎⏎fn main() {⏎⇥println(timeval)⏎}⏎
+@@// ns_fn_timespec⏎fn timespec(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(timespec(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_timespec⏎@[has_globals]⏎module main⏎⏎__global timespec = 42⏎⏎fn main() {⏎⇥println(timespec)⏎}⏎
+@@// ns_fn_timezone⏎fn timezone(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(timezone(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_timezone⏎@[has_globals]⏎module main⏎⏎__global timezone = 42⏎⏎fn main() {⏎⇥println(timezone)⏎}⏎
+@@// ns_fn_itimerspec⏎fn itimerspec(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(itimerspec(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_itimerspec⏎@[has_globals]⏎module main⏎⏎__global itimerspec = 42⏎⏎fn main() {⏎⇥println(itimerspec)⏎}⏎
+@@// ns_fn_itimerval⏎fn itimerval(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(itimerval(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_itimerval⏎@[has_globals]⏎module main⏎⏎__global itimerval = 42⏎⏎fn main() {⏎⇥println(itimerval)⏎}⏎
+@@// ns_fn_sigaction⏎fn sigaction(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigaction(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sigaction⏎@[has_globals]⏎module main⏎⏎__global sigaction = 42⏎⏎fn main() {⏎⇥println(sigaction)⏎}⏎
+@@// ns_fn_sigevent⏎fn sigevent(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigevent(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sigevent⏎@[has_globals]⏎module main⏎⏎__global sigevent = 42⏎⏎fn main() {⏎⇥println(sigevent)⏎}⏎
+@@// ns_fn_sigval⏎fn sigval(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigval(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sigval⏎@[has_globals]⏎module main⏎⏎__global sigval = 42⏎⏎fn main() {⏎⇥println(sigval)⏎}⏎
+@@// ns_fn_sched_param⏎fn sched_param(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sched_param(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sched_param⏎@[has_globals]⏎module main⏎⏎__global sched_param = 42⏎⏎fn main() {⏎⇥println(sched_param)⏎}⏎
+@@// ns_fn_stat⏎fn stat(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(stat(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_stat⏎@[has_globals]⏎module main⏎⏎__global stat = 42⏎⏎fn main() {⏎⇥println(stat)⏎}⏎
+@@// ns_fn_statfs⏎fn statfs(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(statfs(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_statfs⏎@[has_globals]⏎module main⏎⏎__global statfs = 42⏎⏎fn main() {⏎⇥println(statfs)⏎}⏎
+@@// ns_fn_dirent⏎fn dirent(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(dirent(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_dirent⏎@[has_globals]⏎module main⏎⏎__global dirent = 42⏎⏎fn main() {⏎⇥println(dirent)⏎}⏎
+@@// ns_fn_passwd⏎fn passwd(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(passwd(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_passwd⏎@[has_globals]⏎module main⏎⏎__global passwd = 42⏎⏎fn main() {⏎⇥println(passwd)⏎}⏎
+@@// ns_fn_group⏎fn group(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(group(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_group⏎@[has_globals]⏎module main⏎⏎__global group = 42⏎⏎fn main() {⏎⇥println(group)⏎}⏎
+@@// ns_fn_utsname⏎fn utsname(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(utsname(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_utsname⏎@[has_globals]⏎module main⏎⏎__global utsname = 42⏎⏎fn main() {⏎⇥println(utsname)⏎}⏎
+@@// ns_fn_rusage⏎fn rusage(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(rusage(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_rusage⏎@[has_globals]⏎module main⏎⏎__global rusage = 42⏎⏎fn main() {⏎⇥println(rusage)⏎}⏎
+@@// ns_fn_rlimit⏎fn rlimit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(rlimit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_rlimit⏎@[has_globals]⏎module main⏎⏎__global rlimit = 42⏎⏎fn main() {⏎⇥println(rlimit)⏎}⏎
+@@// ns_fn_sockaddr⏎fn sockaddr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sockaddr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sockaddr⏎@[has_globals]⏎module main⏎⏎__global sockaddr = 42⏎⏎fn main() {⏎⇥println(sockaddr)⏎}⏎
+@@// ns_fn_sockaddr_in⏎fn sockaddr_in(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sockaddr_in(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_sockaddr_in⏎@[has_globals]⏎module main⏎⏎__global sockaddr_in = 42⏎⏎fn main() {⏎⇥println(sockaddr_in)⏎}⏎
+@@// ns_fn_addrinfo⏎fn addrinfo(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(addrinfo(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_addrinfo⏎@[has_globals]⏎module main⏎⏎__global addrinfo = 42⏎⏎fn main() {⏎⇥println(addrinfo)⏎}⏎
+@@// ns_fn_hostent⏎fn hostent(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(hostent(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_hostent⏎@[has_globals]⏎module main⏎⏎__global hostent = 42⏎⏎fn main() {⏎⇥println(hostent)⏎}⏎
+@@// ns_fn_in_addr⏎fn in_addr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(in_addr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_in_addr⏎@[has_globals]⏎module main⏎⏎__global in_addr = 42⏎⏎fn main() {⏎⇥println(in_addr)⏎}⏎
+@@// ns_fn_iovec⏎fn iovec(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(iovec(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_iovec⏎@[has_globals]⏎module main⏎⏎__global iovec = 42⏎⏎fn main() {⏎⇥println(iovec)⏎}⏎
+@@// ns_fn_msghdr⏎fn msghdr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(msghdr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_msghdr⏎@[has_globals]⏎module main⏎⏎__global msghdr = 42⏎⏎fn main() {⏎⇥println(msghdr)⏎}⏎
+@@// ns_fn_pollfd⏎fn pollfd(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(pollfd(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_pollfd⏎@[has_globals]⏎module main⏎⏎__global pollfd = 42⏎⏎fn main() {⏎⇥println(pollfd)⏎}⏎
+@@// ns_fn_termios⏎fn termios(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(termios(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_termios⏎@[has_globals]⏎module main⏎⏎__global termios = 42⏎⏎fn main() {⏎⇥println(termios)⏎}⏎
+@@// ns_fn_winsize⏎fn winsize(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(winsize(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_winsize⏎@[has_globals]⏎module main⏎⏎__global winsize = 42⏎⏎fn main() {⏎⇥println(winsize)⏎}⏎
+@@// ns_fn_option⏎fn option(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(option(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_option⏎@[has_globals]⏎module main⏎⏎__global option = 42⏎⏎fn main() {⏎⇥println(option)⏎}⏎
+@@// ns_fn_ifaddrs⏎fn ifaddrs(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ifaddrs(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_ifaddrs⏎@[has_globals]⏎module main⏎⏎__global ifaddrs = 42⏎⏎fn main() {⏎⇥println(ifaddrs)⏎}⏎
+@@// ns_fn_flock⏎fn flock(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(flock(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_flock⏎@[has_globals]⏎module main⏎⏎__global flock = 42⏎⏎fn main() {⏎⇥println(flock)⏎}⏎
+@@// ns_fn_lconv⏎fn lconv(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(lconv(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_lconv⏎@[has_globals]⏎module main⏎⏎__global lconv = 42⏎⏎fn main() {⏎⇥println(lconv)⏎}⏎
+@@// ns_fn_random_data⏎fn random_data(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(random_data(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_random_data⏎@[has_globals]⏎module main⏎⏎__global random_data = 42⏎⏎fn main() {⏎⇥println(random_data)⏎}⏎
+@@// ns_fn_drand48_data⏎fn drand48_data(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(drand48_data(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_drand48_data⏎@[has_globals]⏎module main⏎⏎__global drand48_data = 42⏎⏎fn main() {⏎⇥println(drand48_data)⏎}⏎
+@@// ns_fn_exception⏎fn exception(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(exception(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// ns_gl_exception⏎@[has_globals]⏎module main⏎⏎__global exception = 42⏎⏎fn main() {⏎⇥println(exception)⏎}⏎
+@@// nm_fn_errno⏎fn errno(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(errno(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_errno⏎@[has_globals]⏎module main⏎⏎__global errno = 42⏎⏎fn main() {⏎⇥println(errno)⏎}⏎
+@@// nm_fi_errno⏎struct Ab {⏎⇥errno int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥errno: 42⏎⇥}⏎⇥println(ab.errno)⏎}⏎
+@@// nm_fn_stdin⏎fn stdin(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(stdin(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_stdin⏎@[has_globals]⏎module main⏎⏎__global stdin = 42⏎⏎fn main() {⏎⇥println(stdin)⏎}⏎
+@@// nm_fi_stdin⏎struct Ab {⏎⇥stdin int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥stdin: 42⏎⇥}⏎⇥println(ab.stdin)⏎}⏎
+@@// nm_fn_stdout⏎fn stdout(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(stdout(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_stdout⏎@[has_globals]⏎module main⏎⏎__global stdout = 42⏎⏎fn main() {⏎⇥println(stdout)⏎}⏎
+@@// nm_fi_stdout⏎struct Ab {⏎⇥stdout int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥stdout: 42⏎⇥}⏎⇥println(ab.stdout)⏎}⏎
+@@// nm_fn_stderr⏎fn stderr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(stderr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_stderr⏎@[has_globals]⏎module main⏎⏎__global stderr = 42⏎⏎fn main() {⏎⇥println(stderr)⏎}⏎
+@@// nm_fi_stderr⏎struct Ab {⏎⇥stderr int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥stderr: 42⏎⇥}⏎⇥println(ab.stderr)⏎}⏎
+@@// nm_fn_assert⏎fn assert(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(assert(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_assert⏎@[has_globals]⏎module main⏎⏎__global assert = 42⏎⏎fn main() {⏎⇥println(assert)⏎}⏎
+@@// nm_fi_assert⏎struct Ab {⏎⇥assert int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥assert: 42⏎⇥}⏎⇥println(ab.assert)⏎}⏎
+@@// nm_fn_unix⏎fn unix(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(unix(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_unix⏎@[has_globals]⏎module main⏎⏎__global unix = 42⏎⏎fn main() {⏎⇥println(unix)⏎}⏎
+@@// nm_fi_unix⏎struct Ab {⏎⇥unix int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥unix: 42⏎⇥}⏎⇥println(ab.unix)⏎}⏎
+@@// nm_fn_linux⏎fn linux(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(linux(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_linux⏎@[has_globals]⏎module main⏎⏎__global linux = 42⏎⏎fn main() {⏎⇥println(linux)⏎}⏎
+@@// nm_fi_linux⏎struct Ab {⏎⇥linux int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥linux: 42⏎⇥}⏎⇥println(ab.linux)⏎}⏎
+@@// nm_fn_environ⏎fn environ(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(environ(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_environ⏎@[has_globals]⏎module main⏎⏎__global environ = 42⏎⏎fn main() {⏎⇥println(environ)⏎}⏎
+@@// nm_fi_environ⏎struct Ab {⏎⇥environ int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥environ: 42⏎⇥}⏎⇥println(ab.environ)⏎}⏎
+@@// nm_fn_alloca⏎fn alloca(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(alloca(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_alloca⏎@[has_globals]⏎module main⏎⏎__global alloca = 42⏎⏎fn main() {⏎⇥println(alloca)⏎}⏎
+@@// nm_fi_alloca⏎struct Ab {⏎⇥alloca int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥alloca: 42⏎⇥}⏎⇥println(ab.alloca)⏎}⏎
+@@// nm_fn_offsetof⏎fn offsetof(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(offsetof(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_offsetof⏎@[has_globals]⏎module main⏎⏎__global offsetof = 42⏎⏎fn main() {⏎⇥println(offsetof)⏎}⏎
+@@// nm_fi_offsetof⏎struct Ab {⏎⇥offsetof int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥offsetof: 42⏎⇥}⏎⇥println(ab.offsetof)⏎}⏎
+@@// nm_fn_isnan⏎fn isnan(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isnan(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isnan⏎@[has_globals]⏎module main⏎⏎__global isnan = 42⏎⏎fn main() {⏎⇥println(isnan)⏎}⏎
+@@// nm_fi_isnan⏎struct Ab {⏎⇥isnan int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isnan: 42⏎⇥}⏎⇥println(ab.isnan)⏎}⏎
+@@// nm_fn_isinf⏎fn isinf(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isinf(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isinf⏎@[has_globals]⏎module main⏎⏎__global isinf = 42⏎⏎fn main() {⏎⇥println(isinf)⏎}⏎
+@@// nm_fi_isinf⏎struct Ab {⏎⇥isinf int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isinf: 42⏎⇥}⏎⇥println(ab.isinf)⏎}⏎
+@@// nm_fn_isfinite⏎fn isfinite(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isfinite(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isfinite⏎@[has_globals]⏎module main⏎⏎__global isfinite = 42⏎⏎fn main() {⏎⇥println(isfinite)⏎}⏎
+@@// nm_fi_isfinite⏎struct Ab {⏎⇥isfinite int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isfinite: 42⏎⇥}⏎⇥println(ab.isfinite)⏎}⏎
+@@// nm_fn_signbit⏎fn signbit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(signbit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_signbit⏎@[has_globals]⏎module main⏎⏎__global signbit = 42⏎⏎fn main() {⏎⇥println(signbit)⏎}⏎
+@@// nm_fi_signbit⏎struct Ab {⏎⇥signbit int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥signbit: 42⏎⇥}⏎⇥println(ab.signbit)⏎}⏎
+@@// nm_fn_isnormal⏎fn isnormal(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isnormal(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isnormal⏎@[has_globals]⏎module main⏎⏎__global isnormal = 42⏎⏎fn main() {⏎⇥println(isnormal)⏎}⏎
+@@// nm_fi_isnormal⏎struct Ab {⏎⇥isnormal int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isnormal: 42⏎⇥}⏎⇥println(ab.isnormal)⏎}⏎
+@@// nm_fn_fpclassify⏎fn fpclassify(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(fpclassify(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_fpclassify⏎@[has_globals]⏎module main⏎⏎__global fpclassify = 42⏎⏎fn main() {⏎⇥println(fpclassify)⏎}⏎
+@@// nm_fi_fpclassify⏎struct Ab {⏎⇥fpclassify int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥fpclassify: 42⏎⇥}⏎⇥println(ab.fpclassify)⏎}⏎
+@@// nm_fn_isgreater⏎fn isgreater(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isgreater(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isgreater⏎@[has_globals]⏎module main⏎⏎__global isgreater = 42⏎⏎fn main() {⏎⇥println(isgreater)⏎}⏎
+@@// nm_fi_isgreater⏎struct Ab {⏎⇥isgreater int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isgreater: 42⏎⇥}⏎⇥println(ab.isgreater)⏎}⏎
+@@// nm_fn_isless⏎fn isless(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isless(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isless⏎@[has_globals]⏎module main⏎⏎__global isless = 42⏎⏎fn main() {⏎⇥println(isless)⏎}⏎
+@@// nm_fi_isless⏎struct Ab {⏎⇥isless int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isless: 42⏎⇥}⏎⇥println(ab.isless)⏎}⏎
+@@// nm_fn_va_start⏎fn va_start(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(va_start(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_va_start⏎@[has_globals]⏎module main⏎⏎__global va_start = 42⏎⏎fn main() {⏎⇥println(va_start)⏎}⏎
+@@// nm_fi_va_start⏎struct Ab {⏎⇥va_start int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥va_start: 42⏎⇥}⏎⇥println(ab.va_start)⏎}⏎
+@@// nm_fn_va_arg⏎fn va_arg(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(va_arg(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_va_arg⏎@[has_globals]⏎module main⏎⏎__global va_arg = 42⏎⏎fn main() {⏎⇥println(va_arg)⏎}⏎
+@@// nm_fi_va_arg⏎struct Ab {⏎⇥va_arg int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥va_arg: 42⏎⇥}⏎⇥println(ab.va_arg)⏎}⏎
+@@// nm_fn_va_end⏎fn va_end(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(va_end(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_va_end⏎@[has_globals]⏎module main⏎⏎__global va_end = 42⏎⏎fn main() {⏎⇥println(va_end)⏎}⏎
+@@// nm_fi_va_end⏎struct Ab {⏎⇥va_end int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥va_end: 42⏎⇥}⏎⇥println(ab.va_end)⏎}⏎
+@@// nm_fn_va_copy⏎fn va_copy(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(va_copy(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_va_copy⏎@[has_globals]⏎module main⏎⏎__global va_copy = 42⏎⏎fn main() {⏎⇥println(va_copy)⏎}⏎
+@@// nm_fi_va_copy⏎struct Ab {⏎⇥va_copy int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥va_copy: 42⏎⇥}⏎⇥println(ab.va_copy)⏎}⏎
+@@// nm_fn_static_assert⏎fn static_assert(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(static_assert(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_static_assert⏎@[has_globals]⏎module main⏎⏎__global static_assert = 42⏎⏎fn main() {⏎⇥println(static_assert)⏎}⏎
+@@// nm_fi_static_assert⏎struct Ab {⏎⇥static_assert int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥static_assert: 42⏎⇥}⏎⇥println(ab.static_assert)⏎}⏎
+@@// nm_fn_true_⏎fn true_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(true_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_true_⏎@[has_globals]⏎module main⏎⏎__global true_ = 42⏎⏎fn main() {⏎⇥println(true_)⏎}⏎
+@@// nm_fi_true_⏎struct Ab {⏎⇥true_ int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥true_: 42⏎⇥}⏎⇥println(ab.true_)⏎}⏎
+@@// nm_fn_bool_⏎fn bool_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(bool_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_bool_⏎@[has_globals]⏎module main⏎⏎__global bool_ = 42⏎⏎fn main() {⏎⇥println(bool_)⏎}⏎
+@@// nm_fi_bool_⏎struct Ab {⏎⇥bool_ int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥bool_: 42⏎⇥}⏎⇥println(ab.bool_)⏎}⏎
+@@// nm_fn_i386⏎fn i386(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i386(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_i386⏎@[has_globals]⏎module main⏎⏎__global i386 = 42⏎⏎fn main() {⏎⇥println(i386)⏎}⏎
+@@// nm_fi_i386⏎struct Ab {⏎⇥i386 int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥i386: 42⏎⇥}⏎⇥println(ab.i386)⏎}⏎
+@@// nm_fn_major⏎fn major(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(major(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_major⏎@[has_globals]⏎module main⏎⏎__global major = 42⏎⏎fn main() {⏎⇥println(major)⏎}⏎
+@@// nm_fi_major⏎struct Ab {⏎⇥major int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥major: 42⏎⇥}⏎⇥println(ab.major)⏎}⏎
+@@// nm_fn_minor⏎fn minor(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(minor(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_minor⏎@[has_globals]⏎module main⏎⏎__global minor = 42⏎⏎fn main() {⏎⇥println(minor)⏎}⏎
+@@// nm_fi_minor⏎struct Ab {⏎⇥minor int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥minor: 42⏎⇥}⏎⇥println(ab.minor)⏎}⏎
+@@// nm_fn_makedev⏎fn makedev(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(makedev(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_makedev⏎@[has_globals]⏎module main⏎⏎__global makedev = 42⏎⏎fn main() {⏎⇥println(makedev)⏎}⏎
+@@// nm_fi_makedev⏎struct Ab {⏎⇥makedev int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥makedev: 42⏎⇥}⏎⇥println(ab.makedev)⏎}⏎
+@@// nm_fn_st_atime⏎fn st_atime(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(st_atime(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_st_atime⏎@[has_globals]⏎module main⏎⏎__global st_atime = 42⏎⏎fn main() {⏎⇥println(st_atime)⏎}⏎
+@@// nm_fi_st_atime⏎struct Ab {⏎⇥st_atime int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥st_atime: 42⏎⇥}⏎⇥println(ab.st_atime)⏎}⏎
+@@// nm_fn_st_mtime⏎fn st_mtime(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(st_mtime(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_st_mtime⏎@[has_globals]⏎module main⏎⏎__global st_mtime = 42⏎⏎fn main() {⏎⇥println(st_mtime)⏎}⏎
+@@// nm_fi_st_mtime⏎struct Ab {⏎⇥st_mtime int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥st_mtime: 42⏎⇥}⏎⇥println(ab.st_mtime)⏎}⏎
+@@// nm_fn_sa_handler⏎fn sa_handler(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sa_handler(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_sa_handler⏎@[has_globals]⏎module main⏎⏎__global sa_handler = 42⏎⏎fn main() {⏎⇥println(sa_handler)⏎}⏎
+@@// nm_fi_sa_handler⏎struct Ab {⏎⇥sa_handler int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥sa_handler: 42⏎⇥}⏎⇥println(ab.sa_handler)⏎}⏎
+@@// nm_fn_sa_sigaction⏎fn sa_sigaction(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sa_sigaction(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_sa_sigaction⏎@[has_globals]⏎module main⏎⏎__global sa_sigaction = 42⏎⏎fn main() {⏎⇥println(sa_sigaction)⏎}⏎
+@@// nm_fi_sa_sigaction⏎struct Ab {⏎⇥sa_sigaction int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥sa_sigaction: 42⏎⇥}⏎⇥println(ab.sa_sigaction)⏎}⏎
+@@// nm_fn_si_pid⏎fn si_pid(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(si_pid(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_si_pid⏎@[has_globals]⏎module main⏎⏎__global si_pid = 42⏎⏎fn main() {⏎⇥println(si_pid)⏎}⏎
+@@// nm_fi_si_pid⏎struct Ab {⏎⇥si_pid int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥si_pid: 42⏎⇥}⏎⇥println(ab.si_pid)⏎}⏎
+@@// nm_fn_si_value⏎fn si_value(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(si_value(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_si_value⏎@[has_globals]⏎module main⏎⏎__global si_value = 42⏎⏎fn main() {⏎⇥println(si_value)⏎}⏎
+@@// nm_fi_si_value⏎struct Ab {⏎⇥si_value int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥si_value: 42⏎⇥}⏎⇥println(ab.si_value)⏎}⏎
+@@// nm_fn_s6_addr⏎fn s6_addr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(s6_addr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_s6_addr⏎@[has_globals]⏎module main⏎⏎__global s6_addr = 42⏎⏎fn main() {⏎⇥println(s6_addr)⏎}⏎
+@@// nm_fi_s6_addr⏎struct Ab {⏎⇥s6_addr int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥s6_addr: 42⏎⇥}⏎⇥println(ab.s6_addr)⏎}⏎
+@@// nm_fn_h_addr⏎fn h_addr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(h_addr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_h_addr⏎@[has_globals]⏎module main⏎⏎__global h_addr = 42⏎⏎fn main() {⏎⇥println(h_addr)⏎}⏎
+@@// nm_fi_h_addr⏎struct Ab {⏎⇥h_addr int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥h_addr: 42⏎⇥}⏎⇥println(ab.h_addr)⏎}⏎
+@@// nm_fn_htons⏎fn htons(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(htons(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_htons⏎@[has_globals]⏎module main⏎⏎__global htons = 42⏎⏎fn main() {⏎⇥println(htons)⏎}⏎
+@@// nm_fi_htons⏎struct Ab {⏎⇥htons int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥htons: 42⏎⇥}⏎⇥println(ab.htons)⏎}⏎
+@@// nm_fn_ntohl⏎fn ntohl(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ntohl(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_ntohl⏎@[has_globals]⏎module main⏎⏎__global ntohl = 42⏎⏎fn main() {⏎⇥println(ntohl)⏎}⏎
+@@// nm_fi_ntohl⏎struct Ab {⏎⇥ntohl int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥ntohl: 42⏎⇥}⏎⇥println(ab.ntohl)⏎}⏎
+@@// nm_fn_sigmask⏎fn sigmask(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(sigmask(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_sigmask⏎@[has_globals]⏎module main⏎⏎__global sigmask = 42⏎⏎fn main() {⏎⇥println(sigmask)⏎}⏎
+@@// nm_fi_sigmask⏎struct Ab {⏎⇥sigmask int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥sigmask: 42⏎⇥}⏎⇥println(ab.sigmask)⏎}⏎
+@@// nm_fn_putc⏎fn putc(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(putc(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_putc⏎@[has_globals]⏎module main⏎⏎__global putc = 42⏎⏎fn main() {⏎⇥println(putc)⏎}⏎
+@@// nm_fi_putc⏎struct Ab {⏎⇥putc int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥putc: 42⏎⇥}⏎⇥println(ab.putc)⏎}⏎
+@@// nm_fn_getc⏎fn getc(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(getc(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_getc⏎@[has_globals]⏎module main⏎⏎__global getc = 42⏎⏎fn main() {⏎⇥println(getc)⏎}⏎
+@@// nm_fi_getc⏎struct Ab {⏎⇥getc int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥getc: 42⏎⇥}⏎⇥println(ab.getc)⏎}⏎
+@@// nm_fn_getchar⏎fn getchar(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(getchar(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_getchar⏎@[has_globals]⏎module main⏎⏎__global getchar = 42⏎⏎fn main() {⏎⇥println(getchar)⏎}⏎
+@@// nm_fi_getchar⏎struct Ab {⏎⇥getchar int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥getchar: 42⏎⇥}⏎⇥println(ab.getchar)⏎}⏎
+@@// nm_fn_putchar⏎fn putchar(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(putchar(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_putchar⏎@[has_globals]⏎module main⏎⏎__global putchar = 42⏎⏎fn main() {⏎⇥println(putchar)⏎}⏎
+@@// nm_fi_putchar⏎struct Ab {⏎⇥putchar int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥putchar: 42⏎⇥}⏎⇥println(ab.putchar)⏎}⏎
+@@// nm_fn_feof⏎fn feof(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(feof(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_feof⏎@[has_globals]⏎module main⏎⏎__global feof = 42⏎⏎fn main() {⏎⇥println(feof)⏎}⏎
+@@// nm_fi_feof⏎struct Ab {⏎⇥feof int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥feof: 42⏎⇥}⏎⇥println(ab.feof)⏎}⏎
+@@// nm_fn_ferror⏎fn ferror(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ferror(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_ferror⏎@[has_globals]⏎module main⏎⏎__global ferror = 42⏎⏎fn main() {⏎⇥println(ferror)⏎}⏎
+@@// nm_fi_ferror⏎struct Ab {⏎⇥ferror int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥ferror: 42⏎⇥}⏎⇥println(ab.ferror)⏎}⏎
+@@// nm_fn_tolower⏎fn tolower(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tolower(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_tolower⏎@[has_globals]⏎module main⏎⏎__global tolower = 42⏎⏎fn main() {⏎⇥println(tolower)⏎}⏎
+@@// nm_fi_tolower⏎struct Ab {⏎⇥tolower int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥tolower: 42⏎⇥}⏎⇥println(ab.tolower)⏎}⏎
+@@// nm_fn_toupper⏎fn toupper(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(toupper(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_toupper⏎@[has_globals]⏎module main⏎⏎__global toupper = 42⏎⏎fn main() {⏎⇥println(toupper)⏎}⏎
+@@// nm_fi_toupper⏎struct Ab {⏎⇥toupper int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥toupper: 42⏎⇥}⏎⇥println(ab.toupper)⏎}⏎
+@@// nm_fn_isdigit⏎fn isdigit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isdigit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_isdigit⏎@[has_globals]⏎module main⏎⏎__global isdigit = 42⏎⏎fn main() {⏎⇥println(isdigit)⏎}⏎
+@@// nm_fi_isdigit⏎struct Ab {⏎⇥isdigit int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥isdigit: 42⏎⇥}⏎⇥println(ab.isdigit)⏎}⏎
+@@// nm_fn_strdupa⏎fn strdupa(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(strdupa(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_strdupa⏎@[has_globals]⏎module main⏎⏎__global strdupa = 42⏎⏎fn main() {⏎⇥println(strdupa)⏎}⏎
+@@// nm_fi_strdupa⏎struct Ab {⏎⇥strdupa int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥strdupa: 42⏎⇥}⏎⇥println(ab.strdupa)⏎}⏎
+@@// nm_fn_noreturn⏎fn noreturn(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(noreturn(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_noreturn⏎@[has_globals]⏎module main⏎⏎__global noreturn = 42⏎⏎fn main() {⏎⇥println(noreturn)⏎}⏎
+@@// nm_fi_noreturn⏎struct Ab {⏎⇥noreturn int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥noreturn: 42⏎⇥}⏎⇥println(ab.noreturn)⏎}⏎
+@@// nm_fn_thread_local⏎fn thread_local(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(thread_local(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_thread_local⏎@[has_globals]⏎module main⏎⏎__global thread_local = 42⏎⏎fn main() {⏎⇥println(thread_local)⏎}⏎
+@@// nm_fi_thread_local⏎struct Ab {⏎⇥thread_local int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥thread_local: 42⏎⇥}⏎⇥println(ab.thread_local)⏎}⏎
+@@// nm_fn_alignas⏎fn alignas(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(alignas(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_alignas⏎@[has_globals]⏎module main⏎⏎__global alignas = 42⏎⏎fn main() {⏎⇥println(alignas)⏎}⏎
+@@// nm_fi_alignas⏎struct Ab {⏎⇥alignas int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥alignas: 42⏎⇥}⏎⇥println(ab.alignas)⏎}⏎
+@@// nm_fn_alignof⏎fn alignof(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(alignof(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_alignof⏎@[has_globals]⏎module main⏎⏎__global alignof = 42⏎⏎fn main() {⏎⇥println(alignof)⏎}⏎
+@@// nm_fi_alignof⏎struct Ab {⏎⇥alignof int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥alignof: 42⏎⇥}⏎⇥println(ab.alignof)⏎}⏎
+@@// nm_fn_atomic_load⏎fn atomic_load(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(atomic_load(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_atomic_load⏎@[has_globals]⏎module main⏎⏎__global atomic_load = 42⏎⏎fn main() {⏎⇥println(atomic_load)⏎}⏎
+@@// nm_fi_atomic_load⏎struct Ab {⏎⇥atomic_load int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥atomic_load: 42⏎⇥}⏎⇥println(ab.atomic_load)⏎}⏎
+@@// nm_fn_atomic_store⏎fn atomic_store(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(atomic_store(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_atomic_store⏎@[has_globals]⏎module main⏎⏎__global atomic_store = 42⏎⏎fn main() {⏎⇥println(atomic_store)⏎}⏎
+@@// nm_fi_atomic_store⏎struct Ab {⏎⇥atomic_store int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥atomic_store: 42⏎⇥}⏎⇥println(ab.atomic_store)⏎}⏎
+@@// nm_fn_atomic_fetch_add⏎fn atomic_fetch_add(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(atomic_fetch_add(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_atomic_fetch_add⏎@[has_globals]⏎module main⏎⏎__global atomic_fetch_add = 42⏎⏎fn main() {⏎⇥println(atomic_fetch_add)⏎}⏎
+@@// nm_fi_atomic_fetch_add⏎struct Ab {⏎⇥atomic_fetch_add int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥atomic_fetch_add: 42⏎⇥}⏎⇥println(ab.atomic_fetch_add)⏎}⏎
+@@// nm_fn_complex⏎fn complex(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(complex(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_complex⏎@[has_globals]⏎module main⏎⏎__global complex = 42⏎⏎fn main() {⏎⇥println(complex)⏎}⏎
+@@// nm_fi_complex⏎struct Ab {⏎⇥complex int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥complex: 42⏎⇥}⏎⇥println(ab.complex)⏎}⏎
+@@// nm_fn_imaginary⏎fn imaginary(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(imaginary(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// nm_gl_imaginary⏎@[has_globals]⏎module main⏎⏎__global imaginary = 42⏎⏎fn main() {⏎⇥println(imaginary)⏎}⏎
+@@// nm_fi_imaginary⏎struct Ab {⏎⇥imaginary int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥imaginary: 42⏎⇥}⏎⇥println(ab.imaginary)⏎}⏎
+@@// nm_st_I⏎struct I {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(I{42}.a)⏎}⏎
+@@// nm_st_NULL⏎struct NULL {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(NULL{42}.a)⏎}⏎
+@@// nm_st_EOF⏎struct EOF {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(EOF{42}.a)⏎}⏎
+@@// nm_st_BUFSIZ⏎struct BUFSIZ {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(BUFSIZ{42}.a)⏎}⏎
+@@// nm_st_RAND_MAX⏎struct RAND_MAX {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(RAND_MAX{42}.a)⏎}⏎
+@@// nm_st_NAN⏎struct NAN {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(NAN{42}.a)⏎}⏎
+@@// nm_st_INFINITY⏎struct INFINITY {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(INFINITY{42}.a)⏎}⏎
+@@// nm_st_HUGE_VAL⏎struct HUGE_VAL {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(HUGE_VAL{42}.a)⏎}⏎
+@@// nm_st_M_PI⏎struct M_PI {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(M_PI{42}.a)⏎}⏎
+@@// nm_st_M_E⏎struct M_E {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(M_E{42}.a)⏎}⏎
+@@// nm_st_EINTR⏎struct EINTR {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(EINTR{42}.a)⏎}⏎
+@@// nm_st_SIGINT⏎struct SIGINT {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(SIGINT{42}.a)⏎}⏎
+@@// nm_st_CHAR_BIT⏎struct CHAR_BIT {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(CHAR_BIT{42}.a)⏎}⏎
+@@// nm_st_INT_MAX⏎struct INT_MAX {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(INT_MAX{42}.a)⏎}⏎
+@@// nm_st_PATH_MAX⏎struct PATH_MAX {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(PATH_MAX{42}.a)⏎}⏎
+@@// nm_st_O_RDONLY⏎struct O_RDONLY {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(O_RDONLY{42}.a)⏎}⏎
+@@// no_fn_array⏎fn array(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array⏎@[has_globals]⏎module main⏎⏎__global array = 42⏎⏎fn main() {⏎⇥println(array)⏎}⏎
+@@// no_fi_array⏎struct Ab {⏎⇥array int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥array: 42⏎⇥}⏎⇥println(ab.array)⏎}⏎
+@@// no_fn_string⏎fn string(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string⏎@[has_globals]⏎module main⏎⏎__global string = 42⏎⏎fn main() {⏎⇥println(string)⏎}⏎
+@@// no_fi_string⏎struct Ab {⏎⇥string int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥string: 42⏎⇥}⏎⇥println(ab.string)⏎}⏎
+@@// no_fn_map⏎fn map(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map⏎@[has_globals]⏎module main⏎⏎__global map = 42⏎⏎fn main() {⏎⇥println(map)⏎}⏎
+@@// no_fi_map⏎struct Ab {⏎⇥map int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥map: 42⏎⇥}⏎⇥println(ab.map)⏎}⏎
+@@// no_fn_byte⏎fn byte(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(byte(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_byte⏎@[has_globals]⏎module main⏎⏎__global byte = 42⏎⏎fn main() {⏎⇥println(byte)⏎}⏎
+@@// no_fn_rune⏎fn rune(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(rune(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_rune⏎@[has_globals]⏎module main⏎⏎__global rune = 42⏎⏎fn main() {⏎⇥println(rune)⏎}⏎
+@@// no_fn_chan⏎fn chan(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(chan(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_chan⏎@[has_globals]⏎module main⏎⏎__global chan = 42⏎⏎fn main() {⏎⇥println(chan)⏎}⏎
+@@// no_fn_voidptr⏎fn voidptr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(voidptr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_voidptr⏎@[has_globals]⏎module main⏎⏎__global voidptr = 42⏎⏎fn main() {⏎⇥println(voidptr)⏎}⏎
+@@// no_fn_byteptr⏎fn byteptr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(byteptr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_byteptr⏎@[has_globals]⏎module main⏎⏎__global byteptr = 42⏎⏎fn main() {⏎⇥println(byteptr)⏎}⏎
+@@// no_fn_charptr⏎fn charptr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(charptr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_charptr⏎@[has_globals]⏎module main⏎⏎__global charptr = 42⏎⏎fn main() {⏎⇥println(charptr)⏎}⏎
+@@// no_fn_u8⏎fn u8(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u8(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u8⏎@[has_globals]⏎module main⏎⏎__global u8 = 42⏎⏎fn main() {⏎⇥println(u8)⏎}⏎
+@@// no_fn_i8⏎fn i8(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i8(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_i8⏎@[has_globals]⏎module main⏎⏎__global i8 = 42⏎⏎fn main() {⏎⇥println(i8)⏎}⏎
+@@// no_fn_usize⏎fn usize(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(usize(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_usize⏎@[has_globals]⏎module main⏎⏎__global usize = 42⏎⏎fn main() {⏎⇥println(usize)⏎}⏎
+@@// no_fn_isize⏎fn isize(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(isize(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_isize⏎@[has_globals]⏎module main⏎⏎__global isize = 42⏎⏎fn main() {⏎⇥println(isize)⏎}⏎
+@@// no_fn_f32⏎fn f32(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(f32(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_f32⏎@[has_globals]⏎module main⏎⏎__global f32 = 42⏎⏎fn main() {⏎⇥println(f32)⏎}⏎
+@@// no_fn_f64⏎fn f64(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(f64(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_f64⏎@[has_globals]⏎module main⏎⏎__global f64 = 42⏎⏎fn main() {⏎⇥println(f64)⏎}⏎
+@@// no_fn_thread⏎fn thread(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(thread(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_thread⏎@[has_globals]⏎module main⏎⏎__global thread = 42⏎⏎fn main() {⏎⇥println(thread)⏎}⏎
+@@// no_fn_i128⏎fn i128(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i128(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_i128⏎@[has_globals]⏎module main⏎⏎__global i128 = 42⏎⏎fn main() {⏎⇥println(i128)⏎}⏎
+@@// no_fn_u128⏎fn u128(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u128(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u128⏎@[has_globals]⏎module main⏎⏎__global u128 = 42⏎⏎fn main() {⏎⇥println(u128)⏎}⏎
+@@// no_fn_mapnode⏎fn mapnode(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(mapnode(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_mapnode⏎@[has_globals]⏎module main⏎⏎__global mapnode = 42⏎⏎fn main() {⏎⇥println(mapnode)⏎}⏎
+@@// no_fn_array_get⏎fn array_get(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_get(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_get⏎@[has_globals]⏎module main⏎⏎__global array_get = 42⏎⏎fn main() {⏎⇥println(array_get)⏎}⏎
+@@// no_fi_array_get⏎struct Ab {⏎⇥array_get int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥array_get: 42⏎⇥}⏎⇥println(ab.array_get)⏎}⏎
+@@// no_fn_array_set⏎fn array_set(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_set(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_set⏎@[has_globals]⏎module main⏎⏎__global array_set = 42⏎⏎fn main() {⏎⇥println(array_set)⏎}⏎
+@@// no_fn_array_push⏎fn array_push(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_push(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_push⏎@[has_globals]⏎module main⏎⏎__global array_push = 42⏎⏎fn main() {⏎⇥println(array_push)⏎}⏎
+@@// no_fi_array_push⏎struct Ab {⏎⇥array_push int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥array_push: 42⏎⇥}⏎⇥println(ab.array_push)⏎}⏎
+@@// no_fn_array_pop⏎fn array_pop(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_pop(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_pop⏎@[has_globals]⏎module main⏎⏎__global array_pop = 42⏎⏎fn main() {⏎⇥println(array_pop)⏎}⏎
+@@// no_fn_array_slice⏎fn array_slice(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_slice(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_slice⏎@[has_globals]⏎module main⏎⏎__global array_slice = 42⏎⏎fn main() {⏎⇥println(array_slice)⏎}⏎
+@@// no_fi_array_slice⏎struct Ab {⏎⇥array_slice int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥array_slice: 42⏎⇥}⏎⇥println(ab.array_slice)⏎}⏎
+@@// no_fn_array_clone⏎fn array_clone(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_clone(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_clone⏎@[has_globals]⏎module main⏎⏎__global array_clone = 42⏎⏎fn main() {⏎⇥println(array_clone)⏎}⏎
+@@// no_fn_array_repeat⏎fn array_repeat(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_repeat(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_repeat⏎@[has_globals]⏎module main⏎⏎__global array_repeat = 42⏎⏎fn main() {⏎⇥println(array_repeat)⏎}⏎
+@@// no_fn_array_insert⏎fn array_insert(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_insert(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_insert⏎@[has_globals]⏎module main⏎⏎__global array_insert = 42⏎⏎fn main() {⏎⇥println(array_insert)⏎}⏎
+@@// no_fn_array_delete⏎fn array_delete(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_delete(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_delete⏎@[has_globals]⏎module main⏎⏎__global array_delete = 42⏎⏎fn main() {⏎⇥println(array_delete)⏎}⏎
+@@// no_fn_array_prepend⏎fn array_prepend(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_prepend(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_prepend⏎@[has_globals]⏎module main⏎⏎__global array_prepend = 42⏎⏎fn main() {⏎⇥println(array_prepend)⏎}⏎
+@@// no_fn_array_eq⏎fn array_eq(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_eq(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_eq⏎@[has_globals]⏎module main⏎⏎__global array_eq = 42⏎⏎fn main() {⏎⇥println(array_eq)⏎}⏎
+@@// no_fn_array_free⏎fn array_free(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_free(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_free⏎@[has_globals]⏎module main⏎⏎__global array_free = 42⏎⏎fn main() {⏎⇥println(array_free)⏎}⏎
+@@// no_fn_array_trim⏎fn array_trim(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_trim(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_trim⏎@[has_globals]⏎module main⏎⏎__global array_trim = 42⏎⏎fn main() {⏎⇥println(array_trim)⏎}⏎
+@@// no_fn_array_last⏎fn array_last(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_last(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_last⏎@[has_globals]⏎module main⏎⏎__global array_last = 42⏎⏎fn main() {⏎⇥println(array_last)⏎}⏎
+@@// no_fn_array_slice_ni⏎fn array_slice_ni(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_slice_ni(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_slice_ni⏎@[has_globals]⏎module main⏎⏎__global array_slice_ni = 42⏎⏎fn main() {⏎⇥println(array_slice_ni)⏎}⏎
+@@// no_fn_array_push_many⏎fn array_push_many(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_push_many(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_push_many⏎@[has_globals]⏎module main⏎⏎__global array_push_many = 42⏎⏎fn main() {⏎⇥println(array_push_many)⏎}⏎
+@@// no_fn_array_push_many_ptr⏎fn array_push_many_ptr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_push_many_ptr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_push_many_ptr⏎@[has_globals]⏎module main⏎⏎__global array_push_many_ptr = 42⏎⏎fn main() {⏎⇥println(array_push_many_ptr)⏎}⏎
+@@// no_fn_new_array⏎fn new_array(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(new_array(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_new_array⏎@[has_globals]⏎module main⏎⏎__global new_array = 42⏎⏎fn main() {⏎⇥println(new_array)⏎}⏎
+@@// no_fn_new_map⏎fn new_map(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(new_map(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_new_map⏎@[has_globals]⏎module main⏎⏎__global new_map = 42⏎⏎fn main() {⏎⇥println(new_map)⏎}⏎
+@@// no_fn_map_exists⏎fn map_exists(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_exists(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_exists⏎@[has_globals]⏎module main⏎⏎__global map_exists = 42⏎⏎fn main() {⏎⇥println(map_exists)⏎}⏎
+@@// no_fn_map_get_check⏎fn map_get_check(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_get_check(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_get_check⏎@[has_globals]⏎module main⏎⏎__global map_get_check = 42⏎⏎fn main() {⏎⇥println(map_get_check)⏎}⏎
+@@// no_fn_map_delete⏎fn map_delete(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_delete(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_delete⏎@[has_globals]⏎module main⏎⏎__global map_delete = 42⏎⏎fn main() {⏎⇥println(map_delete)⏎}⏎
+@@// no_fn_map_clone⏎fn map_clone(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_clone(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_clone⏎@[has_globals]⏎module main⏎⏎__global map_clone = 42⏎⏎fn main() {⏎⇥println(map_clone)⏎}⏎
+@@// no_fn_map_free⏎fn map_free(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_free(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_free⏎@[has_globals]⏎module main⏎⏎__global map_free = 42⏎⏎fn main() {⏎⇥println(map_free)⏎}⏎
+@@// no_fn_string_free⏎fn string_free(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_free(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_free⏎@[has_globals]⏎module main⏎⏎__global string_free = 42⏎⏎fn main() {⏎⇥println(string_free)⏎}⏎
+@@// no_fn_string_eq⏎fn string_eq(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_eq(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_eq⏎@[has_globals]⏎module main⏎⏎__global string_eq = 42⏎⏎fn main() {⏎⇥println(string_eq)⏎}⏎
+@@// no_fn_string_plus⏎fn string_plus(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_plus(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_plus⏎@[has_globals]⏎module main⏎⏎__global string_plus = 42⏎⏎fn main() {⏎⇥println(string_plus)⏎}⏎
+@@// no_fn_string_clone⏎fn string_clone(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_clone(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_clone⏎@[has_globals]⏎module main⏎⏎__global string_clone = 42⏎⏎fn main() {⏎⇥println(string_clone)⏎}⏎
+@@// no_fn_string_substr⏎fn string_substr(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_substr(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_substr⏎@[has_globals]⏎module main⏎⏎__global string_substr = 42⏎⏎fn main() {⏎⇥println(string_substr)⏎}⏎
+@@// no_fn_string_at⏎fn string_at(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(string_at(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_string_at⏎@[has_globals]⏎module main⏎⏎__global string_at = 42⏎⏎fn main() {⏎⇥println(string_at)⏎}⏎
+@@// no_fn_int_str⏎fn int_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(int_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_int_str⏎@[has_globals]⏎module main⏎⏎__global int_str = 42⏎⏎fn main() {⏎⇥println(int_str)⏎}⏎
+@@// no_fi_int_str⏎struct Ab {⏎⇥int_str int⏎}⏎⏎fn main() {⏎⇥ab := Ab{⏎⇥⇥int_str: 42⏎⇥}⏎⇥println(ab.int_str)⏎}⏎
+@@// no_fn_bool_str⏎fn bool_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(bool_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_bool_str⏎@[has_globals]⏎module main⏎⏎__global bool_str = 42⏎⏎fn main() {⏎⇥println(bool_str)⏎}⏎
+@@// no_fn_i64_str⏎fn i64_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i64_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_i64_str⏎@[has_globals]⏎module main⏎⏎__global i64_str = 42⏎⏎fn main() {⏎⇥println(i64_str)⏎}⏎
+@@// no_fn_rune_str⏎fn rune_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(rune_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_rune_str⏎@[has_globals]⏎module main⏎⏎__global rune_str = 42⏎⏎fn main() {⏎⇥println(rune_str)⏎}⏎
+@@// no_fn_u8_str⏎fn u8_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u8_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u8_str⏎@[has_globals]⏎module main⏎⏎__global u8_str = 42⏎⏎fn main() {⏎⇥println(u8_str)⏎}⏎
+@@// no_fn_f64_str⏎fn f64_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(f64_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_f64_str⏎@[has_globals]⏎module main⏎⏎__global f64_str = 42⏎⏎fn main() {⏎⇥println(f64_str)⏎}⏎
+@@// no_fn_f32_str⏎fn f32_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(f32_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_f32_str⏎@[has_globals]⏎module main⏎⏎__global f32_str = 42⏎⏎fn main() {⏎⇥println(f32_str)⏎}⏎
+@@// no_fn_char_str⏎fn char_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(char_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_char_str⏎@[has_globals]⏎module main⏎⏎__global char_str = 42⏎⏎fn main() {⏎⇥println(char_str)⏎}⏎
+@@// no_fn_u32_str⏎fn u32_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u32_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u32_str⏎@[has_globals]⏎module main⏎⏎__global u32_str = 42⏎⏎fn main() {⏎⇥println(u32_str)⏎}⏎
+@@// no_fn_ptr_str⏎fn ptr_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(ptr_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_ptr_str⏎@[has_globals]⏎module main⏎⏎__global ptr_str = 42⏎⏎fn main() {⏎⇥println(ptr_str)⏎}⏎
+@@// no_fn_i8_str⏎fn i8_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i8_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_i8_str⏎@[has_globals]⏎module main⏎⏎__global i8_str = 42⏎⏎fn main() {⏎⇥println(i8_str)⏎}⏎
+@@// no_fn_u64_str⏎fn u64_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u64_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u64_str⏎@[has_globals]⏎module main⏎⏎__global u64_str = 42⏎⏎fn main() {⏎⇥println(u64_str)⏎}⏎
+@@// no_fn_i16_str⏎fn i16_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(i16_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_i16_str⏎@[has_globals]⏎module main⏎⏎__global i16_str = 42⏎⏎fn main() {⏎⇥println(i16_str)⏎}⏎
+@@// no_fn_u16_str⏎fn u16_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(u16_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_u16_str⏎@[has_globals]⏎module main⏎⏎__global u16_str = 42⏎⏎fn main() {⏎⇥println(u16_str)⏎}⏎
+@@// no_fn_array_str⏎fn array_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(array_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_array_str⏎@[has_globals]⏎module main⏎⏎__global array_str = 42⏎⏎fn main() {⏎⇥println(array_str)⏎}⏎
+@@// no_fn_map_str⏎fn map_str(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(map_str(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_map_str⏎@[has_globals]⏎module main⏎⏎__global map_str = 42⏎⏎fn main() {⏎⇥println(map_str)⏎}⏎
+@@// no_fn_memdup⏎fn memdup(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(memdup(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_memdup⏎@[has_globals]⏎module main⏎⏎__global memdup = 42⏎⏎fn main() {⏎⇥println(memdup)⏎}⏎
+@@// no_fn_vmemcpy⏎fn vmemcpy(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(vmemcpy(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_vmemcpy⏎@[has_globals]⏎module main⏎⏎__global vmemcpy = 42⏎⏎fn main() {⏎⇥println(vmemcpy)⏎}⏎
+@@// no_fn_v_panic⏎fn v_panic(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(v_panic(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_v_panic⏎@[has_globals]⏎module main⏎⏎__global v_panic = 42⏎⏎fn main() {⏎⇥println(v_panic)⏎}⏎
+@@// no_fn_panic_⏎fn panic_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(panic_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_panic_⏎@[has_globals]⏎module main⏎⏎__global panic_ = 42⏎⏎fn main() {⏎⇥println(panic_)⏎}⏎
+@@// no_st_Option⏎struct Option {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(Option{42}.a)⏎}⏎
+@@// no_st_Result⏎struct Result {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(Result{42}.a)⏎}⏎
+@@// no_st_IError_⏎struct IError_ {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(IError_{42}.a)⏎}⏎
+@@// no_fn_none_⏎fn none_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(none_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_none_⏎@[has_globals]⏎module main⏎⏎__global none_ = 42⏎⏎fn main() {⏎⇥println(none_)⏎}⏎
+@@// no_fn_error_⏎fn error_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(error_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_error_⏎@[has_globals]⏎module main⏎⏎__global error_ = 42⏎⏎fn main() {⏎⇥println(error_)⏎}⏎
+@@// no_fn_tos⏎fn tos(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tos(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_tos⏎@[has_globals]⏎module main⏎⏎__global tos = 42⏎⏎fn main() {⏎⇥println(tos)⏎}⏎
+@@// no_fn_tos2⏎fn tos2(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tos2(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_tos2⏎@[has_globals]⏎module main⏎⏎__global tos2 = 42⏎⏎fn main() {⏎⇥println(tos2)⏎}⏎
+@@// no_fn_tos3⏎fn tos3(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tos3(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_tos3⏎@[has_globals]⏎module main⏎⏎__global tos3 = 42⏎⏎fn main() {⏎⇥println(tos3)⏎}⏎
+@@// no_fn_tos_clone⏎fn tos_clone(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(tos_clone(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_tos_clone⏎@[has_globals]⏎module main⏎⏎__global tos_clone = 42⏎⏎fn main() {⏎⇥println(tos_clone)⏎}⏎
+@@// no_fn_builtin⏎fn builtin(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(builtin(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_builtin⏎@[has_globals]⏎module main⏎⏎__global builtin = 42⏎⏎fn main() {⏎⇥println(builtin)⏎}⏎
+@@// no_fn_main_⏎fn main_(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(main_(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_main_⏎@[has_globals]⏎module main⏎⏎__global main_ = 42⏎⏎fn main() {⏎⇥println(main_)⏎}⏎
+@@// no_fn_v_init⏎fn v_init(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(v_init(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_v_init⏎@[has_globals]⏎module main⏎⏎__global v_init = 42⏎⏎fn main() {⏎⇥println(v_init)⏎}⏎
+@@// no_fn__vinit⏎fn _vinit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(_vinit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl__vinit⏎@[has_globals]⏎module main⏎⏎__global _vinit = 42⏎⏎fn main() {⏎⇥println(_vinit)⏎}⏎
+@@// no_fn_vinit⏎fn vinit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(vinit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_vinit⏎@[has_globals]⏎module main⏎⏎__global vinit = 42⏎⏎fn main() {⏎⇥println(vinit)⏎}⏎
+@@// no_fn__vcleanup⏎fn _vcleanup(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(_vcleanup(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl__vcleanup⏎@[has_globals]⏎module main⏎⏎__global _vcleanup = 42⏎⏎fn main() {⏎⇥println(_vcleanup)⏎}⏎
+@@// no_fn_cstring_literal⏎fn cstring_literal(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(cstring_literal(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_cstring_literal⏎@[has_globals]⏎module main⏎⏎__global cstring_literal = 42⏎⏎fn main() {⏎⇥println(cstring_literal)⏎}⏎
+@@// no_fn_g_main_argc⏎fn g_main_argc(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(g_main_argc(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_g_main_argc⏎@[has_globals]⏎module main⏎⏎__global g_main_argc = 42⏎⏎fn main() {⏎⇥println(g_main_argc)⏎}⏎
+@@// no_fn_g_main_argv⏎fn g_main_argv(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(g_main_argv(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_g_main_argv⏎@[has_globals]⏎module main⏎⏎__global g_main_argv = 42⏎⏎fn main() {⏎⇥println(g_main_argv)⏎}⏎
+@@// no_fn_v_malloc⏎fn v_malloc(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(v_malloc(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_v_malloc⏎@[has_globals]⏎module main⏎⏎__global v_malloc = 42⏎⏎fn main() {⏎⇥println(v_malloc)⏎}⏎
+@@// no_fn_v_exit⏎fn v_exit(n int) int {⏎⇥return n + 41⏎}⏎⏎fn main() {⏎⇥println(v_exit(1))⏎⇥println("a" + 1.str())⏎}⏎
+@@// no_gl_v_exit⏎@[has_globals]⏎module main⏎⏎__global v_exit = 42⏎⏎fn main() {⏎⇥println(v_exit)⏎}⏎
+@@// nt_sty_FILE⏎struct FILE {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := FILE{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_DIR⏎struct DIR {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := DIR{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Array⏎struct Array {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Array{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_String⏎struct String {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := String{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Map⏎struct Map {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Map{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Option⏎struct Option {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Option{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Result⏎struct Result {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Result{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Error⏎struct Error {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Error{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_None⏎struct None {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := None{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Bool⏎struct Bool {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Bool{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_Int⏎struct Int {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := Int{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
+@@// nt_sty_I⏎struct I {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥x := I{42}⏎⇥println(x.a)⏎⇥println(x)⏎}⏎
