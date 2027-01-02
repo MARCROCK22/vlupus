@@ -1,0 +1,40 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn count(tree Tree) int {⏎⇥return if tree is Node { 1 + count(*tree.next) } else { 0 }⏎}⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥println(count(next))⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn count(tree Tree) int {⏎⇥return if tree is Node { 1 + count(*tree.next) } else { 0 }⏎}⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥println(count(node.next))⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥println(next.value)⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥tree := Tree(next)⏎⇥⇥println(tree is Node)⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn after(node Node) Tree {⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥return next⏎⇥}⏎⇥return Leaf{}⏎}⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥println(after(node) is Node)⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥mut trees := []Tree{}⏎⇥⇥trees << next⏎⇥⇥println(trees.len)⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := Tree(Node{ value: 2, next: &leaf })⏎⇥node := Node{ value: 1, next: &last }⏎⇥if node.next is Node {⏎⇥⇥next := node.next⏎⇥⇥println(next)⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn count(tree Tree) int {⏎⇥return if tree is Node { 1 + count(*tree.next) } else { 0 }⏎}⏎⏎struct Box {⏎⇥tree Tree⏎}⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥box := Box{ tree: Node{ value: 2, next: &leaf } }⏎⇥if box.tree is Node {⏎⇥⇥node := box.tree⏎⇥⇥println(count(node))⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Node {⏎⇥value int⏎⇥next  &Tree⏎}⏎⏎type Tree = Leaf | Node⏎⏎fn count(tree Tree) int {⏎⇥return if tree is Node { 1 + count(*tree.next) } else { 0 }⏎}⏎⏎fn main() {⏎⇥leaf := Tree(Leaf{})⏎⇥last := &Tree(Node{ value: 2, next: &leaf })⏎⇥if last is Node {⏎⇥⇥next := last⏎⇥⇥println(count(next))⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println(square)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥println(scene.shape)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println(square.side)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println('${square}')⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Square{ side: 2 } }⏎⇥if scene.shape is Square {⏎⇥⇥square := scene.shape⏎⇥⇥println((square as Square).side)⏎⇥}⏎}⏎
+@@struct Circle {⏎⇥radius int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥shape := Shape(Square{ side: 2 })⏎⇥if shape is Square {⏎⇥⇥square := shape⏎⇥⇥println(square)⏎⇥}⏎}⏎
+@@struct Leaf {}⏎⏎struct Tree {⏎⇥value int⏎⇥next  ?&Shape⏎}⏎⏎type Shape = Leaf | Tree⏎⏎struct Scene {⏎⇥shape Shape⏎}⏎⏎fn main() {⏎⇥scene := Scene{ shape: Tree{ value: 2 } }⏎⇥if scene.shape is Tree {⏎⇥⇥tree := scene.shape⏎⇥⇥println(tree)⏎⇥}⏎}⏎
+@@fn sum(numbers []int) int {⏎⇥mut total := 0⏎⇥for number in numbers {⏎⇥⇥total += number⏎⇥}⏎⇥return total⏎}⏎⏎fn main() {⏎⇥println(sum([1, 2]!))⏎}⏎
+@@fn sum(numbers []int) int {⏎⇥mut total := 0⏎⇥for number in numbers {⏎⇥⇥total += number⏎⇥}⏎⇥return total⏎}⏎⏎fn main() {⏎⇥numbers := [1, 2]!⏎⇥println(sum(numbers))⏎}⏎
+@@struct Adder {}⏎⏎fn (a Adder) sum(numbers []int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥println(Adder{}.sum([1, 2]!))⏎}⏎
+@@struct Adder {}⏎⏎fn (a Adder) sum(numbers []int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥println(Adder{}.sum(([1, 2]!)))⏎}⏎
+@@fn sum(numbers []int) int {⏎⇥mut total := 0⏎⇥for number in numbers {⏎⇥⇥total += number⏎⇥}⏎⇥return total⏎}⏎⏎fn main() {⏎⇥println(sum(unsafe { [1, 2]! }))⏎}⏎
+@@fn joined(words []string) string {⏎⇥return words.join(' ')⏎}⏎⏎fn main() {⏎⇥println(joined(['a', 'b']!))⏎}⏎
+@@fn size[T](list []T) int {⏎⇥return list.len⏎}⏎⏎fn main() {⏎⇥println(size([1, 2]!))⏎}⏎
+@@fn sum(numbers &[]int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥println(sum([1, 2]!))⏎}⏎
+@@fn size(numbers ?[]int) int {⏎⇥return (numbers or { [] }).len⏎}⏎⏎fn main() {⏎⇥println(size([1, 2]!))⏎}⏎
+@@fn sum(numbers &[]int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(sum(if n == 1 { [1, 2]! } else { [3, 4]! }))⏎}⏎
+@@fn sum(numbers &[]int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(sum(match n {⏎⇥⇥1 { [1, 2]! }⏎⇥⇥else { [3, 4]! }⏎⇥}))⏎}⏎
+@@fn sum(numbers &[]int) int {⏎⇥return numbers[0] + numbers[1]⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(sum(if n == 1 { [1, 2] } else { [3, 4] }))⏎}⏎
+@@fn sum(numbers []int) int {⏎⇥mut total := 0⏎⇥for number in numbers {⏎⇥⇥total += number⏎⇥}⏎⇥return total⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(sum(if n == 1 { [1, 2]! } else { [3, 4]! }))⏎}⏎
+@@fn size[T](list []T) int {⏎⇥return list.len⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(size(if n == 1 { [1, 2]! } else { [3, 4]! }))⏎}⏎
+@@fn size[T](list []T) int {⏎⇥return list.len⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥println(size(if n == 1 { [1, 2] } else { [3, 4] }))⏎}⏎
+@@fn size[T](list []T) int {⏎⇥return list.len⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥numbers := if n == 1 { [1, 2]! } else { [3, 4]! }⏎⇥println(size(numbers))⏎}⏎
+@@const level = 1⏎⏎const known = 5 in [5, match level {⏎⇥1 { 6 }⏎⇥else { 7 }⏎}]⏎⏎fn main() {⏎⇥println(known)⏎}⏎
+@@const level = 1⏎⏎const known = 5 in [5, if level == 1 { 6 } else { 7 }]⏎⏎fn main() {⏎⇥println(known)⏎}⏎
+@@const level = 1⏎⏎const known = 5 in [5, (match level {⏎⇥1 { 6 }⏎⇥else { 7 }⏎})]⏎⏎fn main() {⏎⇥println(known)⏎}⏎
+@@fn main() {⏎⇥level := 1⏎⇥known := 5 in [5, match level {⏎⇥⇥1 { 6 }⏎⇥⇥else { 7 }⏎⇥}]⏎⇥println(known)⏎}⏎
+@@const level = 1⏎⏎const all = [5, match level {⏎⇥1 { 6 }⏎⇥else { 7 }⏎}]⏎⏎fn main() {⏎⇥println(5 in all)⏎}⏎
+@@const level = 1⏎⏎const known = level in [5, match level {⏎⇥1 { 6 }⏎⇥else { 7 }⏎}]⏎⏎fn main() {⏎⇥println(known)⏎}⏎

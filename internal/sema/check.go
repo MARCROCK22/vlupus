@@ -283,6 +283,8 @@ type checker struct {
 	behindRef  *syntax.OrExpr            // the one that `&` is before
 	namesC     []string                  // the names of C that nobody declares, where something tells their type
 	unrolled   int                       // how many `$for` it is in
+	ofEach     string                    // the variable of the last one of those
+	apartEach  bool                      // it is in what is given to a variable and depends on that, where V lets the names be declared again
 	refusal    syntax.Expr               // the call of nothing with which a generic function refuses the other types
 	field      oneField                  // the field for which the body of a `$for` is being read
 	anyC       bool                      // a name of C may be one that nobody declares
@@ -376,7 +378,17 @@ func (c *checker) report(n syntax.Node, sev Severity, code, msg string) {
 	if c.fn != nil && c.fn.lost && sev == Error && code != "undefined" && code != "unknown-type" { // V stops there
 		return
 	}
-	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: msg})
+	c.info.diags = append(c.info.diags, Diag{Span: syntax.Span{P: int32(n.Pos()), E: int32(n.End())}, Severity: sev, Code: code, Msg: oneLine(msg)})
+}
+
+// oneLine returns msg with `...` for what goes on in other lines, as it may have code of the file.
+func oneLine(msg string) string {
+	from := strings.IndexByte(msg, '\n')
+	if from < 0 {
+		return msg
+	}
+	to := strings.LastIndexByte(msg, '\n')
+	return strings.TrimRight(msg[:from], " \t\r") + " ... " + strings.TrimLeft(msg[to:], " \t\r\n")
 }
 
 // namesOnly silences all but the names that are not there, until the function it returns is called.
@@ -710,7 +722,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						if spec.Type == nil {
 							c.typeless(spec.Value)
 						}
+						told := c.told()
 						c.value(spec.Value, t)
+						if !c.failed(told) {
+							c.noGlobal(spec.Value)
+						}
 					}
 				})
 			}
@@ -1316,7 +1332,7 @@ func (c *checker) hidden(name string) *Object {
 // closure captures, nor in an unsafe block inside another one, nor in the blocks of a generic function.
 func (c *checker) redefines(name string) bool {
 	old := c.hidden(name)
-	return old != nil && !old.captured && (c.unsafe-c.around < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
+	return old != nil && !old.captured && !c.apartEach && (c.unsafe-c.around < 2 && len(c.tparams) == 0 || slices.Contains(c.scope.Vars, old))
 }
 
 // loopRedefines is redefines for `for key, value in`, where V only looks at the

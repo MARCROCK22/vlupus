@@ -624,6 +624,11 @@ func blocksOf(x syntax.Expr) (blocks []*syntax.Block) {
 	return blocks
 }
 
+// variesIn reports whether s is in a `$for` and has the name of its variable: V reads it again for each of its turns.
+func (c *checker) variesIn(s syntax.Stmt) bool {
+	return c.ofEach != "" && hasWord(c.unit.File.Src[s.Pos():s.End()], c.ofEach)
+}
+
 func (c *checker) define(s *syntax.DefineStmt) {
 	if k := s.Vars[0].Kind; len(s.Vars) > 1 && len(s.Rhs) == len(s.Vars) && (k == syntax.KwShared || k == syntax.KwAtomic || k == syntax.KwVolatile) {
 		c.rule(s.Vars[1], Error, "count", "V does not declare several variables at once when the first one is `"+k.String()+"`: write a line for each")
@@ -631,6 +636,8 @@ func (c *checker) define(s *syntax.DefineStmt) {
 	types := make([]Type, len(s.Vars))
 	told := c.told()
 	defining := c.defining
+	apart, varies := c.apartEach, c.variesIn(s)
+	c.apartEach = apart || varies
 	if len(s.Vars) > 1 {
 		c.defining = s.Vars
 	}
@@ -724,7 +731,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		c.doubt = doubt
 	}
 	failed := c.failed(told) // that the variable is not used may follow from it
-	c.defining = defining
+	c.defining, c.apartEach = defining, apart
 	for i, v := range s.Vars {
 		name := Plain(v.Name.Name)
 		if name == "_" {
@@ -738,7 +745,7 @@ func (c *checker) define(s *syntax.DefineStmt) {
 			c.errorf(v.Name, "redefined", "`"+name+"` is already defined, use `=` to assign to it")
 			mut = mut || c.hidden(name).Mut // it is one mistake, not two
 		}
-		c.nameOf(v.Name)
+		c.nameOf(v.Name, len(s.Vars) > 1 && len(s.Rhs) == 1 || varies)
 		if len(s.Rhs) == len(s.Vars) && !c.receiving {
 			c.hidesDeclared(v.Name)
 		}
@@ -1218,6 +1225,8 @@ func (c *checker) halfDeclared(s *syntax.AssignStmt) {
 }
 
 func (c *checker) assignStmt(s *syntax.AssignStmt) {
+	defer func(old bool) { c.apartEach = old }(c.apartEach)
+	c.apartEach = c.apartEach || c.variesIn(s)
 	if s.Op != syntax.Define && len(s.Lhs) > 0 && isA[*syntax.MutExpr](s.Lhs[0]) { // V says nothing of a further one
 		c.halfDeclared(s)
 		return
@@ -1321,7 +1330,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			}
 			continue
 		} else if p, isPtr := lt.(*Pointer); ok && isPtr && (s.Op != syntax.Assign || c.assignable(p.Elem, rt)) {
-			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref { // it changes the element of the list
+			if o, _ := c.local(Plain(id.Name)); o != nil && o.ref && !(o.captured && identical(lt, rt)) { // it changes the element of the list
 				lt = p.Elem
 				if s.Op == syntax.Assign && o.turns && c.losesValue(s, id, r, p.Elem, rt) {
 					continue
@@ -2090,7 +2099,12 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 	// The body is compiled once per element, each time with other types.
 	done := c.severally()
 	c.unrolled++
+	outer := c.ofEach
+	if len(s.Vars) > 0 {
+		c.ofEach = s.Vars[0].Name.Name
+	}
 	c.blockIn(s.Body, place{unseen: true})
+	c.ofEach = outer
 	c.unrolled--
 	done()
 	if sel, ok := s.X.(*syntax.Selector); known && ok {

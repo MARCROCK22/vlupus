@@ -65,7 +65,7 @@ func (c *checker) oddChain(f *syntax.If, y *tails, want Type) bool {
 		case (is == allValues || is == anOption) && rest == nonesIf:
 			c.mistake(e.n, "mismatch", "V reads the branches after this one as an `if` of their own, which gives only `none`: begin with those, or write a `match`")
 			return true
-		case is == allValues && rest == anOption && alone && (want != nil || i < len(f.Branches)-2):
+		case is == allValues && rest == anOption && alone && (want != nil || i < len(f.Branches)-2) && !c.beginsWithOption(f, y):
 			c.mistake(e.n, "mismatch", "V reads the branches after this one as an `if` of their own, which gives a `?"+c.fmt(settle(e.t))+"`, and not a `"+c.fmt(settle(e.t))+"` as this one: begin with the one that gives `none`, or write a `match`")
 			return true
 		case is == allValues && rest == noneOnly, is == noneOnly && rest == allValues, is == anOption || rest == anOption:
@@ -77,6 +77,12 @@ func (c *checker) oddChain(f *syntax.If, y *tails, want Type) bool {
 		}
 	}
 	return false
+}
+
+// beginsWithOption reports whether the first branch of f gives an option: V takes the values of the others for one then.
+func (c *checker) beginsWithOption(f *syntax.If, y *tails) bool {
+	_, is, ok := c.givesIn(f.Branches[0].Body, y)
+	return ok && is == anOption
 }
 
 // readAlone reports whether V reads x before it looks at what is wanted there.
@@ -176,26 +182,76 @@ func (c *checker) refersLater(x syntax.Expr, y *tails, want Type) bool {
 	return false
 }
 
-// noConstant reports x, the value of a constant, if it is a `match`, or an `if` that gives `none` in a branch: V makes no C of it.
+// noConstant reports x, the value of a constant, if it is a `match` without parentheses, or one of what notMade tells: V makes no C
+// of it.
 func (c *checker) noConstant(x syntax.Expr) {
-	x = inUnsafe(x)
 	if !c.ruled() {
 		return
 	}
-	switch y := x.(type) {
-	case *syntax.Match:
-		if !y.Comptime {
-			c.rule(syntax.Span{P: y.P, E: y.P + int32(len("match"))}, Error, "constant", "V cannot give a constant the value of a `match`: write an `if`, or a function that returns it, and call that here")
-		}
-	case *syntax.If:
-		if y.Comptime {
-			return
-		}
-		for _, b := range y.Branches {
-			if s, ok := last(b.Body).(*syntax.ExprStmt); ok && c.info.typeOf(s.X) == None {
-				c.rule(s.X, Error, "constant", "V cannot give a constant the value of an `if` with `none` in a branch: write a function that returns it, and call that here")
-				return
-			}
+	in := x
+	if u, ok := x.(*syntax.Unsafe); ok && len(u.Body.Stmts) == 1 {
+		if s, ok := u.Body.Stmts[0].(*syntax.ExprStmt); ok {
+			in = s.X
 		}
 	}
+	if y, ok := in.(*syntax.Match); ok && !y.Comptime {
+		c.rule(syntax.Span{P: y.P, E: y.P + int32(len("match"))}, Error, "constant", "V makes no constant of a `match` alone: put parentheses around it, as in `(match "+c.text(y.Subject)+" { ... })`")
+		return
+	}
+	c.notMade(x, "constant")
+}
+
+// noGlobal is noConstant for a global. V leaves out what a `match` gives there, unless it is all of the value.
+func (c *checker) noGlobal(x syntax.Expr) {
+	if !c.ruled() || c.notMade(x, "global") {
+		return
+	}
+	if isA[*syntax.Match](inUnsafe(x)) {
+		return
+	}
+	told := false
+	var look func(n syntax.Node) bool
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit:
+			return false
+		case *syntax.OrExpr:
+			syntax.Walk(n.X, look)
+			return false
+		case *syntax.Match:
+			if !told && !n.Comptime {
+				told = true
+				c.rule(syntax.Span{P: n.P, E: n.P + int32(len("match"))}, Error, "constant", "V leaves this `match` out of the global, as it is not all of its value: write a function that returns it, and call that here")
+			}
+		}
+		return !told
+	}
+	syntax.Walk(x, look)
+}
+
+// notMade reports the first branch of x, which is the value of a constant or of a global as what says, that gives `none` or an
+// array of fixed size.
+func (c *checker) notMade(x syntax.Expr, what string) bool {
+	x = inUnsafe(x)
+	if f, ok := x.(*syntax.If); ok && f.Comptime {
+		return false
+	} else if m, ok := x.(*syntax.Match); ok && m.Comptime {
+		return false
+	}
+	for _, b := range blocksOf(x) {
+		s, ok := last(b).(*syntax.ExprStmt)
+		if !ok {
+			continue
+		}
+		t := c.info.typeOf(s.X)
+		if t == None || isA[*Fixed](c.under(t)) {
+			of := "`none`"
+			if t != None {
+				of = "an array of fixed size"
+			}
+			c.rule(s.X, Error, "constant", "V makes no "+what+" of something with "+of+" in a branch: write a function that returns it, and call that here")
+			return true
+		}
+	}
+	return false
 }
