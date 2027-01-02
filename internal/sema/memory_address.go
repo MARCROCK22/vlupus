@@ -497,7 +497,7 @@ func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool)
 	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
 		return false
 	}
-	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to)
+	return !isRawPointer(in) && (isAddress(in) || !c.isInterface(to)) && c.pointersOf(t) > c.pointersOf(to) && !c.listsItself(to, t)
 }
 
 // keptElsewhere reports a if the function called name changes it in place, or reads it there, as what it
