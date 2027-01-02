@@ -43,6 +43,8 @@ type (
 		Elem Type
 		Len  int64  // -1 when it could not be computed
 		By   *Named // the enum whose values are the indexes, or nil
+
+		Packed bool // [8]u7{packed: true}, whose elements share their bytes: it is no [8]u7
 	}
 	Map  struct{ Key, Val Type }
 	Chan struct {
@@ -182,6 +184,38 @@ const (
 // u8 and the others that processors have.
 func (b *Basic) ofWidth() bool {
 	return b.num != notNumber && basics[b.Name] == nil && b != IntLit && b != FloatLit
+}
+
+// packed reports whether b is an integer that C does not have: V keeps it in bytes, and what it writes for an operation with a
+// decimal number does not compile.
+func packed(t Type) bool {
+	b, ok := t.(*Basic)
+	if !ok || !b.ofWidth() {
+		return false
+	}
+	switch (b.bits + 7) / 8 {
+	case 1, 2, 4, 8:
+		return false
+	}
+	return true
+}
+
+// tooWide reports whether a, which has more than 64 bits, is beside a b that is a decimal number, or the other way round: V converts
+// neither of them, and C cannot.
+func (e *env) tooWide(a, b Type) bool {
+	a, b = e.under(a), e.under(b)
+	if isFloat(a) {
+		a, b = b, a
+	}
+	n, ok := a.(*Basic)
+	return ok && n.ofWidth() && n.bits > 64 && isFloat(b)
+}
+
+// misreads reports whether V takes the bytes of an integer of type t for those of the decimal number in a list: what it holds
+// then is another one. wide tells that it only does so with what is wider than 64 bits.
+func (e *env) misreads(elem, t Type, wide bool) bool {
+	n, ok := e.under(t).(*Basic)
+	return ok && n.ofWidth() && n.bits != 128 && (!wide || n.bits > 64) && isFloat(e.under(elem))
 }
 
 // numeric classifies a basic number and gives its width in bits.
@@ -349,7 +383,7 @@ func identical(a, b Type) bool {
 		return ok && identical(a.Elem, b.Elem)
 	case *Fixed:
 		b, ok := b.(*Fixed)
-		return ok && identical(a.Elem, b.Elem) && (a.Len == b.Len || a.Len < 0 || b.Len < 0)
+		return ok && a.Packed == b.Packed && identical(a.Elem, b.Elem) && (a.Len == b.Len || a.Len < 0 || b.Len < 0)
 	case *Map:
 		b, ok := b.(*Map)
 		return ok && identical(a.Key, b.Key) && identical(a.Val, b.Val)
@@ -423,7 +457,7 @@ func subst(t Type, m map[string]Type) Type {
 	case *Array:
 		return &Array{subst(t.Elem, m)}
 	case *Fixed:
-		return &Fixed{subst(t.Elem, m), t.Len, t.By}
+		return &Fixed{subst(t.Elem, m), t.Len, t.By, t.Packed}
 	case *Map:
 		return &Map{subst(t.Key, m), subst(t.Val, m)}
 	case *Chan:
@@ -655,6 +689,9 @@ func format(b *strings.Builder, t Type, from Speller) {
 		}
 		b.WriteByte(']')
 		format(b, t.Elem, from)
+		if t.Packed {
+			b.WriteString("{packed: true}")
+		}
 	case *Map:
 		b.WriteString("map[")
 		format(b, t.Key, from)

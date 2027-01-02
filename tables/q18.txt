@@ -1,0 +1,102 @@
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u64{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i128{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u128{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u24{cap: 1}⏎⇥x := rune(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := i128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := u128(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := f64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := f32(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := i64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := u64(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := int(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := u8(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥x := u24(3)⏎⇥c <- x⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f64{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan f32{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan i64{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan u8{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥c <- 3⏎⇥println(<-c)⏎}⏎
+@@fn main() {⏎⇥c := chan rune{cap: 1}⏎⇥c <- 3.5⏎⇥println(<-c)⏎}⏎

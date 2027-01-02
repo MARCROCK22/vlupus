@@ -17,3 +17,7 @@
 ^V refuses a field: invalid expression, expected infix expr.*\tvlib/v/types/checker_ownership_d_ownership\.v:	what `sort` compares, in a file for the checker for ownership
 ^V refuses .*\tvlib/v/tests/c_structs/anon_member_copy/main_test\.v:	a struct of C without a name, whose fields can have capital letters, which V refuses where it is written in V
 ^V refuses a literal: .*\tvlib/v/tests/arbitrary_width_integer_test\.v:.*packed	`[8]u7{packed: true}` is another type than `[8]u7`, which vlupus takes for the same
+^V refuses a constant: channel cap can not be negative\b	a constant that is less than 0, which vlupus offers as any other `int` for the size of a channel
+^V refuses .*: enum function calls must be known at compile time\b.*\tvlib/v/tests/c_enums/symbolic_c_enums_test\.c\.v:	a function that V does not run while it compiles, for a value of an enum: vlupus offers it, and reports it once it is called there
+^V refuses .*\tvlib/v/tests/generics/generic_method_mut_capture_test\.v:	a variable that a function literal captures with `mut` and an assert tells that has a value, in a file about that
+^V refuses a (constant|variable): cannot use `…` as `…` in argument .*\tvlib/v/tests/aliases/c_alias_returns_and_numeric_promotion_test\.c\.v:	an alias of an alias of a number, for which V asks for a conversion in an argument

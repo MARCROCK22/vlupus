@@ -45,6 +45,11 @@ func (p *parser) sql() Expr {
 	p.types = p.types || q.types
 	read := readSql(p.src, in)
 	s.Dropped, s.Refused, s.Fails, s.Full, s.From, s.Where = read.drop, read.refused, read.fails, read.full, read.from, read.where
+	for i := 1; i < len(in) && s.Dropped == nil; i++ {
+		if t, b := in[i], in[i-1]; (t.Kind == AndAnd || t.Kind == OrOr) && (b.Kind == AndAnd || b.Kind == OrOr || b.Kind == LParen || p.text(b) == "where") {
+			p.errorAt(t.Pos, t.End, "unexpected `"+t.Kind.String()+"`, expected a condition")
+		}
+	}
 	s.Same = s.Dropped == nil && read.n == len(s.Stmts)
 	s.Lost = s.Lost || s.Dropped != nil
 	return s
@@ -340,6 +345,8 @@ func (p *parser) sqlTail(in *Sql, s *SqlStmt) {
 			if p.next(); p.isWord() && p.peek(1).Kind == LParen && !p.sqlEnds() { // random()
 				if x := p.ident(); p.peek(1).Kind != RParen {
 					s.By = append(s.By, x)
+				} else {
+					s.Calls = append(s.Calls, x)
 				}
 				known = false
 			} else if known = p.isWord() && (!p.sqlEnds("where", "limit", "offset") || p.sqlLast("asc", "desc")); known { // or a column called limit
