@@ -66,6 +66,9 @@
 ^false: sql: V does not know how to read this in a query.*\tvlib/v/fmt/tests/orm_update_multiline_fn_(input|expected)\.vv:	V stops at the first thing that it does not take of the query
 ^false: overflow: .*\tvlib/v/tests/enums/enum_narrow_arithmetic_widening_test\.v:	a notice of vlupus alone: the test is about numbers that do not fit
 ^false: no-effect: .*\tvlib/v/checker/tests/shift_ops_expressions\.vv:	a warning of vlupus alone: a number that is moved and not kept does nothing
-^false: no-file: there is no file `@VMODROOT/\w+\.h`\texamples/sokol/\w+/\w+\.v:	a file that the example makes with a program of sokol before it is compiled: its README says how
+^false: no-file: .*\texamples/sokol/\w+/\w+\.v:.*@VMODROOT/\w+\.h	a file that the example makes with a program of sokol before it is compiled: its README says how
 ^false: comptime: only a `\$if` asks which type `field\.typ` is.*\tvlib/v/checker/tests/anon_missing_generic_err\.vv:	V stops at what it does not take before this
 ^false: address: `\[3\]int\(&fixed\)` has no address.*\tvlib/v/checker/tests/cast_pointer_to_array_err\.vv:	V stops at the casts that it does not take before this
+^false: mismatch: this is a `_`, a reference to a reference.*\tvlib/v/gen/c/forward_typedef_dedup_test\.v:	V reads the address of the variable as the tree itself, and the test does not look at what comes out of that
+^false: comptime: .*\tvlib/v/checker/tests/anon_missing_generic_err\.vv:13:	V stops at the `$for` of the line before, whose type it does not know
+^false: name: .*\tvlib/v/gen/testdata/native_map_index\.vv:6:	V refuses the file for another name of the runtime, `println`, a line before

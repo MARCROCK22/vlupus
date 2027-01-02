@@ -29,7 +29,7 @@ func (c *checker) refersTo(x syntax.Expr, elem, from Type, wrapped bool, what st
 	}
 	if lit, isLit := y.(*syntax.ArrayLit); isLit && lit.Fixed {
 		switch {
-		case field:
+		case field, what == "argument" && isA[*Array](c.under(elem)) && !isA[*syntax.Unsafe](bare(x)):
 			return true, true
 		case what == "argument" || what == "assignment" || what == "return value":
 			return wrapped, true
@@ -51,6 +51,26 @@ func (c *checker) refersTo(x syntax.Expr, elem, from Type, wrapped bool, what st
 		return false, isA[*syntax.MapLit](y)
 	}
 	return false, false
+}
+
+// writtenFixed reports y, which is given to the parameter p of obj in the call x, if it is written as an array of fixed size where a
+// list of pt goes: the C of that does not compile, unless it is what a method takes, without parentheses.
+func (c *checker) writtenFixed(x *syntax.Call, y syntax.Expr, p *Param, pt, at Type, obj *Object) bool {
+	lit, ok := bare(y).(*syntax.ArrayLit)
+	if !ok || !lit.Fixed || len(lit.Elems) == 0 || !isA[*Array](c.under(pt)) || !isA[*Fixed](at) || has(p.Type, isParam) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	switch {
+	case obj != nil && obj.Kind == MethodObj:
+		if !isA[*syntax.Paren](y) {
+			return false
+		}
+	case obj != nil && obj.Kind == FnObj || isA[*syntax.Ident](x.Fn):
+	default:
+		return false
+	}
+	c.errorf(y, "mismatch", "V makes no `"+c.fmt(pt)+"` of an array of fixed size that is written in the call: leave out the `!`")
+	return true
 }
 
 // writtenInC reports whether x may be one of the functions of the module `math` that V writes in C for each program, where a
@@ -256,6 +276,9 @@ func (c *checker) furtherAway(x syntax.Expr, to, from Type, at spot) bool {
 	if n < 2 || m >= n || isRawPointer(c.under(inner)) || !known(of) || isVoid(of) || isRawPointer(of) || !identical(in, of) && !holds() {
 		return false
 	}
+	if _, o := c.declOf(from); c.listsItself(inner, from) || o != nil && o.Kind == AliasObj && c.interfaceOf(inner) != nil { // V gives what the name of the reference has
+		return false
+	}
 	why, off := "V reads the address in it as a `"+c.fmt(inner)+"`", n-m
 	if m == 0 {
 		why = "V makes no `" + c.fmt(inner) + "` of it"
@@ -273,6 +296,20 @@ func (c *checker) furtherAway(x syntax.Expr, to, from Type, at spot) bool {
 	}
 	c.mistake(x, "mismatch", "this is a `"+c.fmt(from)+"`, a reference to a reference, and "+why+": write "+how)
 	return true
+}
+
+// listsItself reports whether t, which is a sum type, has from among its types as it is, with each of its references.
+func (c *checker) listsItself(t, from Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj {
+		return false
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return v != nil && identical(subst(v, args), from) })
 }
 
 // pointedLast returns what t is a reference to, after all of them.
@@ -335,7 +372,7 @@ func (c *checker) givesOf(x syntax.Expr, y *tails, elem Type, isMatch bool) *giv
 		case e.t == None:
 			g.noneFirst = g.noneFirst || g.refs+g.values+g.held == 0
 			g.nones++
-		case e.t == nil || !known(e.t) || e.x == nil || isOption(e.t):
+		case e.t == nil || !known(e.t) || e.x == nil || isOption(e.t) || e.cast:
 			return nil
 		case e.t == Nil || isVoid(e.t) || c.isError(e.t) || null(unwrapUnsafe(e.x)) != "":
 		case isRawPointer(c.under(e.t)):
@@ -393,7 +430,7 @@ func (c *checker) oddAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatch 
 		if elem = p.Elem; c.opaque(p) || c.isPtr(elem) || c.foreignSum(elem) || c.interfaceOf(elem) != nil || isVoid(elem) {
 			return nil
 		}
-	case isAddress(u) || isA[*Fn](u):
+	case isAddress(u) || isA[*Fn](u) || c.foreignSum(want):
 		return nil
 	}
 	if n, ok := c.under(elem).(*Named); ok && (n.foreign() || c.isSum(n) && c.hasReference(n)) {
