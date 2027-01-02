@@ -885,6 +885,15 @@ fn find(db int, age int) ! {
 	println(rows)
 }
 `,
+	"constants of types": `
+struct User {}
+
+const User.max_age = 150
+
+fn main() {
+	println(User./*: const User.max_age int = 150 */max_age)
+}
+`,
 	"constants that depend on flags": `
 const biggest = $if other ? {
 	biggest_there()

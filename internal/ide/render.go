@@ -64,7 +64,7 @@ func (v *view) describe(o *sema.Object, t sema.Type) string {
 		}
 		return s
 	case *syntax.ConstSpec:
-		s := "const " + qualified(d.Lang, d.Name)
+		s := "const " + constantName(d)
 		if typ != "" {
 			s += " " + typ
 		}

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/project"
@@ -88,6 +89,7 @@ type cast struct {
 	each   bool  // it is one of those that it can be: see asEach
 	plain  bool  // an `if` tells that it is not none, and V takes it for a plain value
 	split  bool  // it is asked in a branch for several types, where V does not use the answer: see splits
+	again  bool  // the same of an element of a list of interfaces, which V uses, but not for a copy of it
 	from   int32 // where it begins to hold
 }
 
@@ -209,9 +211,15 @@ type checker struct {
 	doubt bool
 	// eachOf is the function that a method of a list is given in generic code, where V finds out its types.
 	eachOf syntax.Expr
+	// forC is a function that goes where one of C can be, as it takes the same.
+	forC syntax.Expr
 	// precomputes says that the declaration has something that V computes while it compiles.
 	precomputes bool
-	casts       int // how many smart casts are in force
+	// unrun has what is for when the code is compiled and V does not come to, in the value of a constant. See allEarly.
+	unrun map[syntax.Node]bool
+	casts int // how many smart casts are in force
+	// kept has what ends a branch where an interface is known to hold it, and whether that is a branch of an `if`. See keepsEnd.
+	kept map[syntax.Expr]bool
 	// last is what the last name stood for and lastEnd where it ends, without info.
 	last    *Object
 	lastEnd int32
@@ -245,49 +253,65 @@ type checker struct {
 	nameOnly  bool                 // V finds the types of the modules that are imported without their module
 	imports   []*syntax.ImportDecl // the ones that have been used
 	// ends is the last call to a function that never returns.
-	ends      *syntax.Call
-	self      *syntax.Param     // the receiver of the method being read
-	decl      *syntax.FnDecl    // the function being read
-	recv      Type              // what the last selector was applied to
-	locked    []string          // the paths that `lock` statements around have made mutable
-	making    bool              // what is read is between the parentheses of a type `$comptime(...)`
-	bases     []string          // what these are reached through, which cannot change
-	reading   []bool            // which of them can only be read
-	locks     int               // how many of those statements there are
-	sharing   bool              // a variable that is `shared` was seen
-	farther   bool              // a variable of a loop that is `far` was seen
-	loops     int               // nesting of loops inside the function
-	labels    []*Object         // those of the loops around, the innermost last
-	unsafe    int               // nesting of unsafe blocks, where anything can be changed
-	exact     bool              // no letter stands for a part of the type that is being read
-	around    int               // those of them that are around the `defer` that is being checked
-	assigned  *syntax.Ident     // the name that `=` is about to change
-	writes    syntax.Expr       // the same of anything else
-	defining  []*syntax.Binding // the names that `a, b :=` is about to declare
-	ranging   *syntax.Range     // the one that is about to be read where V takes one
-	handed    syntax.Expr       // what a `return` gives as it is
-	filled    syntax.Expr       // what a field of a struct is given
-	arrow     syntax.Expr       // what a lambda gives, which may be for what it does
-	rescues   *syntax.Match     // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
-	rescued   Type              // what that is without its error
-	behindRef *syntax.OrExpr    // the one that `&` is before
-	namesC    []string          // the names of C that nobody declares, where something tells their type
-	unrolled  int               // how many `$for` it is in
-	refusal   syntax.Expr       // the call of nothing with which a generic function refuses the other types
-	field     oneField          // the field for which the body of a `$for` is being read
-	anyC      bool              // a name of C may be one that nobody declares
-	nameless  *syntax.Selector  // the last of them where nothing did
-	passing   syntax.Expr       // the last operation that was given to a function
-	strange   []string          // the letters that the head of the function has for types and nobody declares
-	heading   headed            // what is being declared, while its types are read
-	bare      []bareFn          // the functions with type parameters that are named as values
-	holding   int               // nesting of what is compared by held
-	lending   bool              // checking a `mut` argument, which can have all its methods
-	receiving bool              // checking what a branch of a select waits for
-	matched   *matched
-	instance  map[string]Type // what the type parameters are in a branch of $if T is string
-	comparing []comparison    // what has been asked to answer one question
-	names     *namesRead      // of the function where a variable was last found unused
+	ends       *syntax.Call
+	self       *syntax.Param             // the receiver of the method being read
+	decl       *syntax.FnDecl            // the function being read
+	recv       Type                      // what the last selector was applied to
+	locked     []string                  // the paths that `lock` statements around have made mutable
+	making     bool                      // what is read is between the parentheses of a type `$comptime(...)`
+	bases      []string                  // what these are reached through, which cannot change
+	reading    []bool                    // which of them can only be read
+	locks      int                       // how many of those statements there are
+	sharing    bool                      // a variable that is `shared` was seen
+	farther    bool                      // a variable of a loop that is `far` was seen
+	loops      int                       // nesting of loops inside the function
+	labels     []*Object                 // those of the loops around, the innermost last
+	unsafe     int                       // nesting of unsafe blocks, where anything can be changed
+	exact      bool                      // no letter stands for a part of the type that is being read
+	around     int                       // those of them that are around the `defer` that is being checked
+	assigned   *syntax.Ident             // the name that `=` is about to change
+	writes     syntax.Expr               // the same of anything else
+	defining   []*syntax.Binding         // the names that `a, b :=` is about to declare
+	ranging    *syntax.Range             // the one that is about to be read where V takes one
+	handed     syntax.Expr               // what a `return` gives as it is
+	filled     syntax.Expr               // what a field of a struct is given
+	pushed     syntax.Expr               // what `<<` puts in a list
+	putIn      syntax.Expr               // what a field or something else is given, without the `unsafe` around
+	arrow      syntax.Expr               // what a lambda gives, which may be for what it does
+	rescues    *syntax.Match             // the one that an `or`, a `?` or a `!` comes after: it is for what is matched
+	rescued    Type                      // what that is without its error
+	behindRef  *syntax.OrExpr            // the one that `&` is before
+	namesC     []string                  // the names of C that nobody declares, where something tells their type
+	unrolled   int                       // how many `$for` it is in
+	refusal    syntax.Expr               // the call of nothing with which a generic function refuses the other types
+	field      oneField                  // the field for which the body of a `$for` is being read
+	anyC       bool                      // a name of C may be one that nobody declares
+	nameless   *syntax.Selector          // the last of them where nothing did
+	givenTo    syntax.Expr               // what a function is given
+	orGives    syntax.Expr               // what the block of an `or` ends with
+	valueOfMap syntax.Expr               // a value of a map
+	castFrom   syntax.Expr               // what a type is called with, or what each element of a list begins with
+	castTo     Type                      // that type
+	inPlace    syntax.Expr               // what a field is given without its name
+	equated    syntax.Expr               // what `=` gives to one variable, field or the like
+	orOfMap    bool                      // whether that is for a key that a map does not have
+	fellow     syntax.Expr               // one of several values: of those that are returned together, or of the later ones for a `...T`
+	element    syntax.Expr               // one of a list that nothing tells the type of
+	entered    syntax.Expr               // a value of a map that nothing tells the type of
+	judged     syntax.Expr               // what tells the type of a variable, or of what has a field or is dumped
+	twice      map[*Object]*syntax.Unary // the variables with the address of what an interface is known to hold
+	oneOf      syntax.Expr               // one of the arguments for a `...T`
+	passing    syntax.Expr               // the last operation that was given to a function
+	strange    []string                  // the letters that the head of the function has for types and nobody declares
+	heading    headed                    // what is being declared, while its types are read
+	bare       []bareFn                  // the functions with type parameters that are named as values
+	holding    int                       // nesting of what is compared by held
+	lending    bool                      // checking a `mut` argument, which can have all its methods
+	receiving  bool                      // checking what a branch of a select waits for
+	matched    *matched
+	instance   map[string]Type // what the type parameters are in a branch of $if T is string
+	comparing  []comparison    // what has been asked to answer one question
+	names      *namesRead      // of the function where a variable was last found unused
 	// typeParams are those of tparams that are written here.
 	typeParams []*Object
 	limits     map[string]*limit // what those with a constraint can be
@@ -634,7 +658,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
-					c.defTop(spec.Name)
+					if spec.Static != nil {
+						c.ofType(spec)
+					} else {
+						c.defTop(spec.Name)
+					}
 					c.constRules(spec)
 					if spec.Type != nil {
 						c.typ(spec.Type)
@@ -643,8 +671,12 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 						used := len(c.info.uses)
 						c.typeless(spec.Value)
 						c.constant = true
+						told := c.told()
+						runs := c.startsEarly(spec.Value)
 						t := c.value(spec.Value, nil)
-						c.constant = false
+						if c.constant, c.unrun = false, nil; runs && !c.failed(told) {
+							c.allEarly(spec.Value, t)
+						}
 						if s, ok := t.(*Tuple); ok {
 							c.severalValues(spec.Value, s)
 						} else if t == Void && c.ruled() {
@@ -663,6 +695,9 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 					c.defTop(spec.Name)
 					if spec.Lang == "" {
 						c.lower(spec.Name, "global variable")
+						if c.pkg.Name == "main" {
+							c.notOfC(spec.Name, "global variable", namesInC.globals)
+						}
 					}
 					var t Type
 					if spec.Type != nil {
@@ -1409,8 +1444,17 @@ func path(x syntax.Expr) string {
 			return ""
 		}
 		at := path(x.Args[0])
-		if n, ok := x.Args[0].(*syntax.Lit); ok && n.Kind == syntax.Number {
-			at = n.Text
+		switch n := x.Args[0].(type) {
+		case *syntax.Lit:
+			if n.Kind == syntax.Number {
+				at = n.Text
+			}
+		case *syntax.EnumVal:
+			at = "." + n.Name.Name
+		case *syntax.StringLit:
+			if x.Key != 0 {
+				at = "'" + strconv.Itoa(int(x.Key))
+			}
 		}
 		if p := path(x.X); p != "" && at != "" {
 			return p + "[" + at + "]"
@@ -1832,6 +1876,7 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 			if call, ok := st.X.(*syntax.Call); ok && c.ends == call || c.stopsAt(st.X, true) {
 				return nil, true
 			}
+			c.valuesBefore(b.Stmts[:i], st.X, t)
 		case *syntax.Return:
 			if st.Bare() {
 				tup := &Tuple{}
@@ -1855,6 +1900,60 @@ func (c *checker) blockValue(b *syntax.Block, want Type) (t Type, ends bool) {
 		}
 	}
 	return t, false
+}
+
+// valuesBefore reports the lines that are before x, a call at the end of a block that gives the several values of t: V takes the last
+// ones for values too, if they are as many as it looks for.
+func (c *checker) valuesBefore(before []syntax.Stmt, x syntax.Expr, t Type) {
+	several, ok := t.(*Tuple)
+	if !ok || !c.ruled() {
+		return
+	}
+	call := bare(x)
+	switch y := call.(type) {
+	case *syntax.Postfix: // f()!
+		call = bare(y.X)
+	case *syntax.OrExpr:
+		call = bare(y.X)
+	}
+	n := len(several.Elems) - 1
+	if n < 1 || len(before) < n || !isA[*syntax.Call](call) {
+		return
+	}
+	for _, s := range before[len(before)-n:] {
+		e, ok := s.(*syntax.ExprStmt)
+		if !ok {
+			return
+		}
+		switch y := bare(e.X).(type) {
+		case *syntax.Call, *syntax.Builtin, *syntax.Spawn:
+		case *syntax.If, *syntax.Match, *syntax.Unsafe:
+			return
+		case *syntax.OrExpr, *syntax.Lock:
+			if c.within == x { // in an `unsafe`
+				return
+			}
+		case *syntax.Postfix:
+			if c.within == x && y.Op != syntax.Inc && y.Op != syntax.Dec {
+				return
+			}
+		case *syntax.Binary:
+			if c.within == x && y.Op != syntax.Shl && y.Op != syntax.Arrow {
+				return
+			}
+		default:
+			if c.within == x {
+				return
+			}
+		}
+	}
+	first := before[len(before)-n].(*syntax.ExprStmt).X
+	names := []string{"a", "b", "c", "d", "e"}
+	list := "a, b"
+	if n < len(names) {
+		list = strings.Join(names[:n+1], ", ")
+	}
+	c.rule(first, Error, "count", "V takes this for one of the "+strconv.Itoa(n+1)+" values that the block gives: take those of the call first, as in `"+list+" := "+c.text(x)+"`, and end with `"+list+"`")
 }
 
 func (c *checker) exprValued(x syntax.Expr, want Type) Type {

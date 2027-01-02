@@ -2,3 +2,4 @@
 ^V refuses the options of a call.*aliases mutable data from an immutable value.*\tvlib/veb/openapi_document\.v:.*json2\.encode	V refuses any option there whose value is written, also `json5: false` alone, and says it of another line
 ^V fails without an error\tvlib/v/tests/fns/call_nested_test\.v\tplaces: .*memory usage reached	V reads every call in it several times when there is an error in what is called: this one has 27 in a row, and V stops at 10 GB
 ^V refuses a literal, all of it: use of moved value\b.*\tvlib/v/tests/.*/ownership_	the literal gives away a variable that the rest of the test uses
+^V refuses a literal.*\tvlib/v/tests/c_structs/anon_member_copy/main_test\.v:	a struct of C without a name, whose fields can have capital letters, which V refuses where it is written in V

@@ -100,7 +100,9 @@ func useOf(o *sema.Object) (u using, ok bool) {
 	member := func(owner string) using { return using{"mut x " + owner, "x." + name, len("x.")} }
 	switch d := o.Node.(type) {
 	case *syntax.ConstSpec:
-		lang = d.Lang
+		if lang = d.Lang; d.Static != nil {
+			return using{"", d.Static.Name + "." + name, len(d.Static.Name) + 1}, true
+		}
 	case *syntax.GlobalSpec:
 		lang = d.Lang
 	case *syntax.Field:
