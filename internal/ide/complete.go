@@ -1762,7 +1762,7 @@ func (c *completer) typePosition() bool {
 		case *syntax.GlobalSpec:
 			return p.Type == child
 		case *syntax.ConstSpec:
-			return p.Type == child
+			return p.Type == child || p.Static == child
 		case *syntax.StructDecl:
 			return p.Name != child
 		case *syntax.AsExpr:

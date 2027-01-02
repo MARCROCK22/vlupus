@@ -270,7 +270,8 @@ func (c *checker) fixedBehind(x syntax.Expr, to, t Type, name string) bool {
 	return true
 }
 
-// sumElsewhere reports whether t is a sum type of a module other than `main`, for which V takes a reference too.
+// sumElsewhere reports whether t is a sum type of a module other than `main`, for which V takes a reference too, and the other way
+// around: it compares their names without what is written before them.
 func (c *checker) sumElsewhere(t Type) bool {
 	n, ok := c.under(t).(*Named)
 	if !ok {
