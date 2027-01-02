@@ -687,6 +687,14 @@ func (p *parser) index(x Expr) Expr {
 	if len(ix.Args) == 0 && !lifetimes {
 		p.unexpected("an index")
 	}
+	if len(ix.Args) == 1 {
+		if s, ok := ix.Args[0].(*StringLit); ok && len(s.Parts) == 0 && s.Prefix == 0 && s.E-s.P > 1 {
+			ix.Key = 2166136261
+			for _, b := range []byte(p.src[s.P+1 : s.E-1]) {
+				ix.Key = (ix.Key ^ uint32(b)) * 16777619
+			}
+		}
+	}
 	p.want(RBrack)
 	ix.Span = p.span(int32(x.Pos()))
 	return ix
