@@ -1,0 +1,57 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@union Bits {⏎⇥f f64⏎⇥u u64⏎}⏎⏎fn bits(x f64) u64 {⏎⇥return unsafe {⏎⇥⇥Bits{⏎⇥⇥⇥f: x⏎⇥⇥}.u⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(bits(1.5))⏎⇥println($bits(1.5))⏎}⏎
+@@union Bits {⏎⇥a u32⏎⇥b u16⏎}⏎⏎fn low() u16 {⏎⇥x := Bits{⏎⇥⇥a: 7⏎⇥}⏎⇥return unsafe { x.b }⏎}⏎⏎fn main() {⏎⇥println(low())⏎⇥println($low())⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.floor(1.5))⏎⇥println($math.floor(1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.ceil(1.2))⏎⇥println($math.ceil(1.2))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.ceil(1.5))⏎⇥println($math.ceil(1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.ceil(3.7))⏎⇥println($math.ceil(3.7))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.signbit(-1.5))⏎⇥println($math.signbit(-1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.trunc(2.5))⏎⇥println($math.trunc(2.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.round(2.5))⏎⇥println($math.round(2.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.f64_bits(1.5))⏎⇥println($math.f64_bits(1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.abs(-1.5))⏎⇥println($math.abs(-1.5))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println(math.fmod(5.5, 2.0))⏎⇥println($math.fmod(5.5, 2.0))⏎}⏎
+@@type Su = int | string⏎⏎fn text(x Su) string {⏎⇥return x as string⏎}⏎⏎fn main() {⏎⇥println($text('a'))⏎⇥println($text(1))⏎}⏎
+@@type Su = int | string⏎⏎fn size(x Su) int {⏎⇥return (x as string).len⏎}⏎⏎fn main() {⏎⇥println($size('abc'))⏎⇥println($size(1))⏎}⏎
+@@type Su = int | string⏎⏎fn size(x Su) int {⏎⇥if x is string {⏎⇥⇥return x.len⏎⇥}⏎⇥return -1⏎}⏎⏎fn main() {⏎⇥println($size('abc'))⏎⇥println($size(1))⏎}⏎
+@@interface Named {⏎⇥name() string⏎}⏎⏎struct Aa {⏎⇥x int⏎}⏎⏎fn (a Aa) name() string {⏎⇥return 'aa'⏎}⏎⏎struct Bb {⏎⇥s string⏎}⏎⏎fn (b Bb) name() string {⏎⇥return 'bb'⏎}⏎⏎fn get(n Named) string {⏎⇥b := n as Bb⏎⇥return b.s⏎}⏎⏎fn main() {⏎⇥println($get(Aa{3}))⏎}⏎
+@@fn main() {⏎⇥println('abc'.to_upper())⏎⇥println($comptime('abc'.to_upper()))⏎}⏎
+@@fn main() {⏎⇥println('ABC'.to_lower())⏎⇥println($comptime('ABC'.to_lower()))⏎}⏎
+@@fn main() {⏎⇥println(' abc '.trim_space())⏎⇥println($comptime(' abc '.trim_space()))⏎}⏎
+@@fn main() {⏎⇥println('abc'.contains('b'))⏎⇥println($comptime('abc'.contains('b')))⏎}⏎
+@@fn main() {⏎⇥println('a b'.split(' '))⏎⇥println($comptime('a b'.split(' ')))⏎}⏎
+@@fn main() {⏎⇥println('abc'.replace('b', 'x'))⏎⇥println($comptime('abc'.replace('b', 'x')))⏎}⏎
+@@fn main() {⏎⇥println('abc'.starts_with('a'))⏎⇥println($comptime('abc'.starts_with('a')))⏎}⏎
+@@fn main() {⏎⇥println('abc'.index('b') or { -1 })⏎⇥println($comptime('abc'.index('b') or { -1 }))⏎}⏎
+@@fn main() {⏎⇥println('ab'.repeat(3))⏎⇥println($comptime('ab'.repeat(3)))⏎}⏎
+@@fn main() {⏎⇥println(['a', 'b'].join('-'))⏎⇥println($comptime(['a', 'b'].join('-')))⏎}⏎
+@@fn main() {⏎⇥println('12'.int())⏎⇥println($comptime('12'.int()))⏎}⏎
+@@fn main() {⏎⇥println('abc'.reverse())⏎⇥println($comptime('abc'.reverse()))⏎}⏎
+@@fn main() {⏎⇥println('abc'.capitalize())⏎⇥println($comptime('abc'.capitalize()))⏎}⏎
+@@fn get() u7 {⏎⇥return 1⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() i24 {⏎⇥return 1⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() u8 {⏎⇥return 1⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() []u7 {⏎⇥return [u7(1)]⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn main() {⏎⇥println($comptime([1, 2, 3]#[0..2]))⏎}⏎
+@@fn main() {⏎⇥println([1, 2, 3]#[1..9])⏎⇥println($comptime([1, 2, 3]#[1..9]))⏎}⏎
+@@fn main() {⏎⇥println('abc'#[-1..])⏎⇥println($comptime('abc'#[-1..]))⏎}⏎
+@@fn at(list []int, i int) int {⏎⇥return list[i] or { 7 }⏎}⏎⏎fn main() {⏎⇥println(at([1, 2], 5))⏎⇥println($at([1, 2], 5))⏎}⏎
+@@fn at(list []int, i int) int {⏎⇥if x := list[i] {⏎⇥⇥return x⏎⇥}⏎⇥return 7⏎}⏎⏎fn main() {⏎⇥println(at([1, 2], 5))⏎⇥println($at([1, 2], 5))⏎}⏎
+@@fn main() {⏎⇥println($comptime({⏎⇥⇥'a': 1⏎⇥}['b'] or { 7 }))⏎}⏎
+@@fn main() {⏎⇥println('abc'[5] or { `x` })⏎⇥println($comptime('abc'[5] or { `x` }))⏎}⏎
+@@fn twice(list []int) []int {⏎⇥return list.map(|x| x * 2)⏎}⏎⏎fn main() {⏎⇥println(twice([1, 2]))⏎⇥println($twice([1, 2]))⏎}⏎
+@@fn twice(list []int) []int {⏎⇥return list.map(fn (x int) int {⏎⇥⇥return x * 2⏎⇥})⏎}⏎⏎fn main() {⏎⇥println($twice([1, 2]))⏎}⏎
+@@fn twice(list []int) []int {⏎⇥return list.filter(|x| x > 1)⏎}⏎⏎fn main() {⏎⇥println(twice([1, 2]))⏎⇥println($twice([1, 2]))⏎}⏎
+@@fn apply(f fn (int) int) int {⏎⇥return f(2)⏎}⏎⏎fn run() int {⏎⇥return apply(|x| x * 2)⏎}⏎⏎fn main() {⏎⇥println(run())⏎⇥println($run())⏎}⏎
+@@fn size(n ...int) int {⏎⇥return n.len⏎}⏎⏎fn all(list []int) int {⏎⇥return size(...list)⏎}⏎⏎fn main() {⏎⇥println(all([1, 2]))⏎⇥println($all([1, 2]))⏎}⏎
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn read(s string) En {⏎⇥return En.from(s) or { En.aa }⏎}⏎⏎fn main() {⏎⇥println(read('bb'))⏎⇥println($read('bb'))⏎}⏎
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn read(n int) En {⏎⇥return En.from(n) or { En.aa }⏎}⏎⏎fn main() {⏎⇥println(read(1))⏎⇥println($read(1))⏎}⏎
+@@@[flag]⏎enum Fl {⏎⇥aa⏎⇥bb⏎}⏎⏎fn both() bool {⏎⇥f := Fl.aa | .bb⏎⇥return f.has(.bb)⏎}⏎⏎fn main() {⏎⇥println(both())⏎⇥println($both())⏎}⏎
+@@@[flag]⏎enum Fl {⏎⇥aa⏎⇥bb⏎}⏎⏎fn empty() bool {⏎⇥return Fl.zero().is_empty()⏎}⏎⏎fn main() {⏎⇥println(empty())⏎⇥println($empty())⏎}⏎
+@@struct Spot {⏎⇥x int⏎}⏎⏎fn lists(mut s Spot) int {⏎⇥o := Spot{1}⏎⇥l := [&o, if o.x == 1 { &o } else { &s }]⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥mut s := Spot{2}⏎⇥println(lists(mut s))⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥x := u7(3)⏎⇥list.insert(0, x)⏎⇥list.insert(0, u7(3))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥x := u24(3)⏎⇥list.insert(0, x)⏎⇥list.insert(0, u24(3))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥x := i63(3)⏎⇥list.insert(0, x)⏎⇥list.insert(0, i63(3))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥x := u33(3)⏎⇥list.insert(0, x)⏎⇥list.insert(0, u33(3))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥println([]f64{len: 2, init: u24(3)})⏎⇥println([]f64{len: 2, init: u65(3)})⏎}⏎

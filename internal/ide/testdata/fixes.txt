@@ -2549,6 +2549,18 @@ fn main() {
 	println(size())
 }
 -- fixes --
+* Make `height` return `!int` (and 3 more changes)
+main.v
+-fn height() int {
+-	return read() + 1
++fn height() !int {
++	return read()! + 1
+-fn size() Size {
+-	return Size{1 height: height()}
++fn size() !Size {
++	return Size{1 height: height()!}
+-	println(size())
++	println(size()!)
 * Handle it with `or { panic(err) }`
 main.v
 -	return read() + 1
