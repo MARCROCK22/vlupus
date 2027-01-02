@@ -286,6 +286,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 	case *Fn:
 		told := c.told()
 		gives := c.callFn(x, t, obj, as)
+		if len(c.bare) > 0 {
+			c.losesBare(x, t, obj)
+		}
 		if c.told() == told {
 			c.printsChar(x, obj)
 		}
@@ -906,7 +909,10 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		if !foreign && (isA[*syntax.Binary](a.X) || isA[*syntax.Unary](a.X)) {
 			c.passing = a.X
 		}
+		outer := c.givenTo
+		c.givenTo = bare(a.X)
 		at := c.value(a.X, want)
+		c.givenTo = outer
 		if tup, ok := at.(*Tuple); ok { // f(g()) with several results
 			if !foreign && len(generic) == 0 || variadic && !foreign {
 				c.passesOn(x, a.X, tup, f, name, pos)
@@ -1196,6 +1202,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if c.keptElsewhere(a, pt, at, name, p) || !a.Mut && !p.Mut && !strings.HasPrefix(name, "C.") && (c.lambdaFor(a.X, pt, "argument") || c.noPointer(a.X, pt, at, "argument") || c.fnFromAddress(a.X, pt, at, "argument")) {
 		return
 	}
+	if !a.Mut && !p.Mut && !later && (c.twiceReferred(a.X, pt, "argument") || c.heldGiven(a.X, pt)) {
+		return
+	}
 	if c.overAddressed(a, pt, at, p, later) || c.unlikeElem(a.X, pt, at, name) || c.namedTwice(pt, at) {
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
@@ -1236,6 +1245,8 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		if (p.Mut || len(c.tparams) == 0) && !slices.Contains(c.locked, path(id)) { // `unsafe` does not help
 			c.immutable(id, "pass it as `mut`")
 		}
+	} else if sel, ok := a.X.(*syntax.Selector); a.Mut && ok && c.constantOfType(sel) != nil {
+		c.errorf(sel, "immutable", "cannot pass constant `"+c.text(sel)+"` as `mut`")
 	}
 }
 
@@ -1679,4 +1690,18 @@ func (c *checker) typeNamed(x syntax.Expr) Type {
 		return v.T
 	}
 	return t
+}
+
+// asType returns the type that x names, and false if it is no type.
+func (c *checker) asType(x syntax.Expr) (Type, bool) {
+	info, outer := c.info, c.env.c
+	c.info, c.env.c = nil, nil
+	c.mute++
+	v, ok := c.expr(x, nil).(*typeValue)
+	c.mute--
+	c.info, c.env.c = info, outer
+	if !ok {
+		return nil, false
+	}
+	return v.T, true
 }

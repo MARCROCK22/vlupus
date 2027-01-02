@@ -68,6 +68,20 @@ func (c *checker) isSeveral(x syntax.Expr) bool {
 	return c.isEach(x) || c.isAny(x) || len(c.eachOne(x)) > 1
 }
 
+// narrowsAgain reports whether x, which can have several types in a branch for them, has only one of them where an `is` tells which:
+// V does not see that for an element of a sum type, nor for the field that holds an interface.
+func (c *checker) narrowsAgain(x syntax.Expr) bool {
+	switch x := bare(x).(type) {
+	case *syntax.Ident:
+		return !c.isCopy(x)
+	case *syntax.Selector:
+		return c.isSum(c.whole(x))
+	case *syntax.Index:
+		return c.isInterface(c.whole(x))
+	}
+	return false
+}
+
 // takesOne reports x, which is asked for the one of its types that it has, if it can have several in a branch for them: what V
 // writes for that does not compile.
 func (c *checker) takesOne(x syntax.Expr) {

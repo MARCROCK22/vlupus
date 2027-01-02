@@ -141,3 +141,4 @@
 ^variable: Name for \[\]Name[^\t]*\tvlib/yaml/path\.v:	a variable that a loop gives other values: V keeps the smart cast that there was before it
 ^documentation: v doc has none\tvlib/sync/sync_darwin\.c\.v:	a comment of several lines before a declaration inside of a `$if`, which `v doc` does not give
 ^variable: (Name |_\w+ )?(Name|[iu][0-9]+|usize|isize|uint), in its place\t[^\t]*\t[A-Z_]\w* \S+, but alone [A-Z_]\w* int, as V says	a constant of C that no code declares: V takes it for the type that is expected where it is, and shows an int
+^(field|function): (fn|\[8\]u7\{packed: true\}) for (fn|\[8\]u7)(, by its uses)?\tvlib/v/tests/arbitrary_width_integer_test\.v:.*\[8\]u7\{packed: true\}	a fixed array that is packed: V shows it without `{packed: true}`, and it is not the same type

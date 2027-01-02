@@ -273,12 +273,13 @@ func (c *checker) bareFn(x *syntax.Ident, o *Object) {
 	if c.typeArgs != nil && c.typeArgs.X == syntax.Expr(x) || o.Kind != FnObj || o.Unsure || c.doubt || !c.ruled() {
 		return
 	}
-	c.bare = append(c.bare, bareFn{x, o})
+	c.bare = append(c.bare, bareFn{x: x, o: o})
 }
 
 type bareFn struct {
-	x *syntax.Ident
-	o *Object
+	x    *syntax.Ident
+	o    *Object
+	lost bool // it is given to something that does not say which types it takes
 }
 
 // bareMethod reports a method with type parameters of its own that is a value without them.
@@ -304,6 +305,28 @@ func (c *checker) noInstance(x syntax.Expr, sel *syntax.Selector) {
 	c.rule(x, Error, "type-parameter", "V only calls `"+c.text(sel)+"`, which has type parameters: it is no value")
 }
 
+// losesBare looks at those that are an argument of x, which calls f, declared by o if it is not a variable: V only writes one for
+// the types of a parameter that depends on those of the function that is called.
+func (c *checker) losesBare(x *syntax.Call, f *Fn, o *Object) {
+	for i := range c.bare {
+		b := &c.bare[i]
+		at := slices.IndexFunc(x.Args, func(a *syntax.Arg) bool { return a.X == syntax.Expr(b.x) })
+		if at < 0 || len(f.Params) == 0 {
+			continue
+		}
+		ret := c.w.Signature(b.o)
+		open := ret != nil && has(ret.Ret, isParam)
+		switch p := f.Params[min(at, len(f.Params)-1)].Type; {
+		case o != nil && o.Pkg == c.w.Builtin && o.Kind == MethodObj:
+			b.lost = open && o.Name == "map"
+		case has(p, isParam):
+			b.lost = len(c.tparams) > 0 || open && len(x.Args) == 1 && !isA[*syntax.Index](x.Fn)
+		default:
+			b.lost = isA[*Fn](c.under(p)) || isAddress(c.under(p))
+		}
+	}
+}
+
 // passed forgets those that are what a call is given.
 func (c *checker) passed(x *syntax.Call) {
 	if id, ok := x.Fn.(*syntax.Ident); ok && len(c.tparams) > 0 {
@@ -312,7 +335,7 @@ func (c *checker) passed(x *syntax.Call) {
 		}
 	}
 	c.bare = slices.DeleteFunc(c.bare, func(b bareFn) bool {
-		return slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool { return a.X == syntax.Expr(b.x) })
+		return !b.lost && slices.ContainsFunc(x.Args, func(a *syntax.Arg) bool { return a.X == syntax.Expr(b.x) })
 	})
 }
 
