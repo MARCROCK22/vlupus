@@ -1,0 +1,17 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@const level = 1⏎⏎const limit = (match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = (match level {⏎⇥1 { 'a' }⏎⇥else { 'b' }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = (match level {⏎⇥1 { 10 }⏎⇥else { none }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = (match level {⏎⇥1 { [1, 2] }⏎⇥else { [3] }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = unsafe { match level { 1 { 10 } else { 20 } } }⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎const level = 1⏎⏎__global limit = match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎fn twice(n int) int {⏎⇥return n * 2⏎}⏎⏎const level = 1⏎⏎__global limit = twice(match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎const level = 1⏎⏎__global limit = 5 + match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎const level = 1⏎⏎__global limit = -match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎const level = 1⏎⏎__global limit = if level == 1 { ?int(10) } else { none }⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎fn twice(n int) int {⏎⇥return n * 2⏎}⏎⏎const level = 1⏎⏎__global limit = twice(if level == 1 { 10 } else { 20 })⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@fn twice(n int) int {⏎⇥return n * 2⏎}⏎⏎const level = 1⏎⏎const limit = twice(match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥levels := [?int(5), if n == 1 { 5 } else { 6 }]⏎⇥println(levels)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥levels := [?int(5), n]⏎⇥println(levels)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥mut levels := []?int{}⏎⇥levels << if n == 1 { 5 } else { 6 }⏎⇥println(levels)⏎}⏎
