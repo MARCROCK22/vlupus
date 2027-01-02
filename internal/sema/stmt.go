@@ -1557,7 +1557,7 @@ func (c *checker) returned(x syntax.Expr, ret Type) {
 
 func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 	if want == Void {
-		if got != nil && known(got) || isA[*syntax.Lambda](bare(x)) && c.plain() {
+		if got != nil && Known(got, c.tparams...) || isA[*syntax.Lambda](bare(x)) && c.plain() {
 			c.errorf(x, "return", "`"+c.fn.name+"` does not return a value")
 		}
 		return
@@ -2061,7 +2061,7 @@ func (c *checker) inEach(s syntax.Stmt) {
 		c.stmt(s)
 		return
 	}
-	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) || c.given == nil && !dependsOn(s, e.name) {
+	if !hasWord(c.unit.File.Src[s.Pos():s.End()], e.name) || !dependsOn(s, e.name) {
 		mute, onlyNames := c.mute, c.onlyNames
 		c.mute, c.onlyNames = 0, 0
 		c.stmt(s)
@@ -2153,6 +2153,10 @@ func (c *checker) hasSome(t Type, of string) bool {
 		return o.Kind == EnumObj
 	case "variants":
 		return o.Kind == SumObj
+	case "methods":
+		some := false
+		o.Pkg.methodsOf(n.receiver(), func(*Object) { some = true })
+		return some
 	}
 	return false
 }
@@ -3092,7 +3096,7 @@ func (c *checker) isBool(x syntax.Expr, t Type, where string) {
 	if c.uncalled(x, t) {
 		return
 	}
-	if c.notBool(x, t) {
+	if c.notBool(x, t) || len(c.tparams) > 0 && c.given == nil && c.raw == nil && c.isMany(t) {
 		c.errorf(x, "condition", "the condition of `"+where+"` must be a `bool`, not `"+c.fmt(settle(t))+"`")
 	} else if _, wrapped := unwrap(t); wrapped {
 		c.mustUnwrap(x, t)
@@ -3138,11 +3142,15 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		}
 		return nil
 	}
+	var now *syntax.MatchBranch // the one that V takes of a `$match`
 	if x.Comptime {
 		if valued {
 			c.matchesNothing(x)
 		}
 		c.decidesNow(x)
+		if !c.silent() && c.given == nil && c.raw == nil && c.onlyNames == 0 {
+			now, _ = c.decided(x)
+		}
 		c.mute++
 		defer func(old bool) { c.dormant = old; c.mute-- }(c.dormant)
 	}
@@ -3331,6 +3339,11 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if values := enumValues(b.Conds); p != "" && len(values) > 0 {
 			c.matched = &matched{p, values, outer}
 		}
+		dormant := c.dormant
+		if b == now {
+			c.dormant = false
+			c.mute--
+		}
 		if valued {
 			t, ends := c.blockValue(b.Body, c.wanted(b.Body, want, result))
 			t = c.leaving(t, instance)
@@ -3348,7 +3361,7 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 					result = c.join(&values, earlier(result, want, t), t, want == nil)
 				}
 			}
-		} else if x.Comptime && !c.dormant {
+		} else if x.Comptime && !c.dormant && b != now {
 			c.mute--
 			done := c.severally()
 			c.block(b.Body)
@@ -3356,6 +3369,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 			c.mute++
 		} else {
 			c.block(b.Body)
+		}
+		if b == now {
+			c.dormant = dormant
+			c.mute++
 		}
 		c.asEach(x.Subject, b, each, told, valued, want)
 		c.matched, c.instance = outer, instance

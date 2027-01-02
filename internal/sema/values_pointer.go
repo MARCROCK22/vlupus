@@ -355,6 +355,12 @@ func (c *checker) noneInMatch(x syntax.Expr, want Type, set bool) bool {
 	case !c.isInterface(opt.Elem) || set:
 		return false
 	}
+	if !slices.ContainsFunc(blocksOf(bare(x)), func(b *syntax.Block) bool { // each is written as what it is for
+		e := endOf(b, nil)
+		return e.x != nil && !isNone(e.x) && !identical(c.typeQuietly(e.x), opt.Elem)
+	}) {
+		return false
+	}
 	for _, b := range blocksOf(bare(x)) {
 		if e := endOf(b, nil); e.x != nil && isNone(e.x) {
 			c.errorf(e.x, "mismatch", "V does not know here what this `none` is for: convert what each branch gives, as in `"+c.fmt(want)+"(none)`")

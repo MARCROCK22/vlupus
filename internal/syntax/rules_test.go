@@ -160,8 +160,11 @@ var (
 		"fn f[T «T»](a T) {}\n", "fn (mut «mut» a Aa) f() {}\n", "pub «pub» fn f() {}\n", "enum Aa as «{»\n\tb\n}\n",
 		"@[«[»flag]\nenum Aa {\n\tb\n}\n", "struct Aa {\n\tb int @[«:» 'y']\n}\n",
 		"module «@main»\n", "@[«$»if linux]\nfn f() {}\n", "@[deprecated(msg: 'a', «msg»: 'b')]\nfn f() {}\n",
+		"import a { «,» b }\n", "import a { b,«,» c }\n", "struct Aa {\n\tb string«[»c]\n}\n", "«main»() {\n}\n", "fn C.f(a C«.») int\n",
+		"«#include»\n", "«#include <b.h»\n", "«#include b.h»\n", "«#include <>»\n", "«#include \"b.h»\n", "«#insert \"b.h\" c»\n", "«#flag -lm -»\n", "«#flag -I»\n",
 	}
 	refusedCode = []string{
+		"a\nif«$» b {\n}", "a\nmatch«$» @OS {\n'b' { c() }\nelse {}\n}", "a«$»b()", "a\nmatch b {\n1 { c() }\n«$»else { d() }\n}", "a\nfor mut «mut» b in c {\n}",
 		"{'a' «1»}", "{a == b «c»}", "{'a': 1, 'b' «2»}",
 		"'a' «'b'»", "'a${b}' «\"c\"»", "'«\\400»'", "'\\377«\\777»'",
 		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
@@ -320,6 +323,7 @@ func TestTaken(t *testing.T) {
 		in("a := b\nc(d)\nfor {\nif a { break } else { continue }\n}\nfor b in c { match b { 1 { break } else {} } }\nd(shared shared)"),
 		in("a := B{1, 2}\nb := [B{c: 1}, B{}]\nd := B{...a, c: 1}\nfor e := 0; e < 2; e ++ {\n}\nf ++\ng--"),
 		"struct Aa {\n\tmut mut int\n}\nenum Bb as u8 {\n\tc\n}\n",
+		"import a { b c }\n\n#include <b.h> # c\n#include @VMODROOT/b.h\n#include linux <b.h>\n#include \"b.h\" // c\n#insert B_H\n#flag linux -lm\n#flag -I @VMODROOT/c\n",
 		in("a := {\nif b == 1 {\nc = b\n}if\n, d := e {\ne = d\n}\n}\nsql f {\ndynamic update g set a where h == 1\n}!"),
 	} {
 		parseOK(t, src)
@@ -327,10 +331,10 @@ func TestTaken(t *testing.T) {
 }
 
 func TestForgiven(t *testing.T) {
-	src := in("a(1 2)\nb()\nc := {'d': 3 'e': 4}")
+	src := in("a(1 2)\nb()\nc := shared shared\nd := {'e': 4 'f': 5}")
 	f := parseOK(t, src)
 	body := f.Decls[len(f.Decls)-1].(*FnDecl).Body
-	for i, want := range []string{"1 2", "", "3 'e'"} {
+	for i, want := range []string{"", "", ":= shared", ""} {
 		bad, forgiven := f.Damaged(body.Stmts[i])
 		got := ""
 		for _, s := range forgiven {
