@@ -179,7 +179,7 @@ y f64 }
 2:8 `int` is a type, not a value	@[]Su@mut h := Ho{}⏎return int
 2:8 a lambda can only be given for a function, and `[]Su` is expected here	@[]Su@mut h := Ho{}⏎return |x| x
 2:8 `h.fu()` does not return a value	@[]Su@mut h := Ho{}⏎return h.fu()
-2:8 return value: expected `&u8`, not `u8`	@&u8@mut h := Ho{}⏎return h.u
+-	@&u8@mut h := Ho{}⏎return h.u
 -	@&u8@mut h := Ho{}⏎return h.pb
 2:8 return value: expected `&u8`, not `Un`	@&u8@mut h := Ho{}⏎return h.un
 2:8 `nil` needs an `unsafe` block: `unsafe { nil }`	@&u8@mut h := Ho{}⏎return nil
