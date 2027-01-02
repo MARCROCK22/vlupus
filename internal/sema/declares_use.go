@@ -29,21 +29,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 				c.inferred(x, o)
 			}
 		}
-	case *syntax.Index:
-		n, ok := t.(*Named)
-		if !ok {
-			return
-		}
-		o := c.w.decl(c.pkg, n)
-		if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 { // only lifetimes
-			return
-		}
-		switch has := len(o.TypeParams()); {
-		case has == 0:
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
-		case has != len(typ.Args):
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
-		}
 	}
 }
 

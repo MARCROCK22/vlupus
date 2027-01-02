@@ -756,6 +756,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 				return s
 			}
 		}
+		if x != c.callee {
+			c.hasNoBody(x, o)
+		}
 		if f, ok := t.(*Fn); ok && len(o.TypeParams()) > 0 {
 			if x != c.callee {
 				c.bareFn(x, o)
@@ -815,11 +818,13 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		o.used, o.loose = true, true // one report is enough
 		return nil
 	}
-	if x == c.callee {
-		if o := c.lookupC("C", name); o != nil && o.Kind == FnObj {
-			c.useAs(x, o, nil) // V does not need the `C.`
+	if o := c.lookupC("C", name); o != nil && o.Kind == FnObj { // V does not need the `C.`
+		c.useAs(x, o, nil)
+		if x == c.callee && renamedInC(name) {
+			c.errorf(x, "undefined", "`"+name+"` is a function of C: write `C."+name+"`")
 			return nil
 		}
+		return c.w.typeOf(o, c.busy)
 	}
 	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) || x == c.refusal {
 		return nil // V takes `a, b := 0, a`
@@ -1033,7 +1038,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if name == "name" {
 				return String, nil
 			}
-			if !slices.Contains(typeParts, name) {
+			if comptimeKinds[name] != "" {
+				c.errorf(x, "comptime", "only a `$for` goes through `"+c.text(x)+"`, as in `$for a in "+c.text(x)+" { ... }`")
+			} else if !slices.Contains(typeParts, name) {
 				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			}
 		}
@@ -1096,6 +1103,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if !call && f == present && m.Method && !indexed {
 		c.methodOfSum(x, xt, name)
+		c.methodOfList(x, xt, &m)
+		c.hasNoBody(x.Sel, m.Obj)
 	}
 	switch f {
 	case present:
@@ -1665,6 +1674,12 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 	}
 	if o.Kind == ConstObj || o.Kind == FnObj && x != c.callee {
 		c.outdated(x.Sel, o)
+	}
+	if o.Kind == FnObj && x != c.callee {
+		c.hasNoBody(x.Sel, o)
+		if (c.typeArgs == nil || c.typeArgs.X != syntax.Expr(x)) && !o.Unsure && len(o.TypeParams()) > 0 && len(c.tparams) == 0 && !c.doubt && c.ruled() {
+			c.rule(x, Error, "type-parameter", "`"+o.Name+"` has type parameters: say which types it takes, as in `"+c.text(x)+"[int]`")
+		}
 	}
 	t := c.w.typeOf(o, c.busy)
 	if o.Kind.IsType() {
@@ -2372,6 +2387,7 @@ func (c *checker) madeType(x syntax.Expr) Type {
 		return nil
 	}
 	if ok {
+		c.fewArgs(g, v.T)
 		if _, o := c.declOf(v.T); o != nil && o.Kind == StructObj {
 			c.allowedType(g, v.T)
 		}
@@ -3771,11 +3787,16 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		if a, isList := x.Y.(*syntax.ArrayLit); isList {
 			// Elements may also be types, when the left side is a sum type.
-			for _, e := range a.Elems {
+			among := false // among addresses
+			for i, e := range a.Elems {
 				et := c.expr(e, lt)
 				if et == Void {
 					c.noValue(e)
 					continue
+				}
+				if among = among || i == 0 && isPointer(c.under(et)) && et != Nil; isPointer(c.under(lt)) && (et == IntLit || among && known(et) && et != Nil && !isAddress(c.under(et))) && c.plainlyOrUnsafe() {
+					c.errorf(e, "mismatch", "this is a list of addresses, and `"+c.text(e)+"` is a `"+c.fmt(settle(et))+"`")
+					break
 				}
 				if c.fnsIn(e, lt, et) {
 					if et == Nil {

@@ -216,8 +216,11 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return false
 	}
 	if n, ok := c.under(elem).(*Named); ok {
-		if o := c.w.decl(c.pkg, n); o == nil || o.Kind == InterfaceObj || o.Kind == SumObj {
+		switch o := c.w.decl(c.pkg, n); {
+		case o == nil || o.Kind == InterfaceObj:
 			return true
+		case o.Kind == SumObj:
+			return wrapped || !c.plainlyOrUnsafe() || what != "return value" && !strings.HasPrefix(what, "field")
 		}
 	}
 	if wrapped && (what == "assignment" || isPlace(x)) {

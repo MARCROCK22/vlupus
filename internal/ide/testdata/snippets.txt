@@ -2790,7 +2790,7 @@
 -	@@#flag -I/usr/include⏎fn main() {}
 -	@@#flga -I/usr/include⏎fn main() {}
 -	@@#inclde <a.h>⏎fn main() {}
--	@@#include⏎fn main() {}
+1:1 expected the file after `#include`, as in `#include <stdlib.h>`	@@#include⏎fn main() {}
 -	@@#⏎fn main() {}
 -	@@#include "nope.h"⏎fn main() {}
 -	@@#include <nope.h>⏎fn main() {}
@@ -2911,7 +2911,7 @@
 1:1 `mut` declares a variable, with `:=`: leave it out to change one that is there	@@mut x = 1
 -	@@return
 1:1 unexpected `strut`, expected a declaration	@@strut Foo {⏎	a int⏎}⏎fn main() {}
-2:4 `int` is a type, not a value	@@Foo {⏎	a int⏎}
+1:1 undefined name `Foo`	@@Foo {⏎	a int⏎}
 1:10 unexpected `:`, expected an expression	@@def foo():⏎	println(1)
 1:11 unexpected `println`, expected the end of the line: each `import` takes one module	@@import os println(1)
 2:6 expected module name	@@import os⏎import⏎
@@ -3254,7 +3254,7 @@
 1:31 `U` is not a type parameter of this interface	@@interface Ex[R] { accept[U](v U) R }⏎fn main() {}
 2:21 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { println(Pa('a')) }
 -	@@type Pa[T] = T | string⏎fn main() { println(Pa[int]('a')) }
--	@@type Pa[T] = T | string⏎fn f(p Pa) {}⏎fn main() {}
+2:8 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn f(p Pa) {}⏎fn main() {}
 3:9 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { x := 'a'⏎println(Pa(x)) }
 -	@@type Pa[T] = []T⏎fn main() { println(Pa([1])) }
 3:9 `Bo` needs its type parameters: `Bo[T]`, or types in their place	@@struct Bo[T] { a T }⏎fn main() { x := Bo[int]{1}⏎println(Bo(x)) }
@@ -5379,7 +5379,7 @@
 2:13 `a.delete` expects 1 argument, got 2	@@fn main() { mut a := [1, 2]⏎a.delete(0, 1) }
 2:1 `a` is immutable: declare it with `mut` to call `delete` on it	@@fn main() { a := [1, 2]⏎a.delete(0) }
 2:10 `a.delete` expects `int` for `i`, not `string`	@@fn main() { mut a := [1, 2]⏎a.delete('a') }
-2:1 the value of this is not used	@@fn main() { mut a := [1, 2]⏎a.delete }
+2:3 `delete` is a method of a list, which V only calls: write `()` after it	@@fn main() { mut a := [1, 2]⏎a.delete }
 2:14 `a.delete_many` expects 2 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.delete_many(0) }
 2:15 `a.delete_last` expects 0 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.delete_last(1) }
 2:9 `a.clear` expects 0 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.clear(1) }
