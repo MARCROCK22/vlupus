@@ -238,7 +238,7 @@ func (c *checker) noMap(x *syntax.MapLit, t Type) {
 		}
 		switch {
 		case o.Kind == SumObj:
-			if slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return isA[*Map](c.under(v)) }) {
+			if slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return isA[*Map](c.under(v)) }) || c.listsType(u, &Map{String, Int}, map[*Object]bool{}) {
 				return
 			}
 		case u.Name == inlineStruct:

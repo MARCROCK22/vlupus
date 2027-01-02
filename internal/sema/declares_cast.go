@@ -138,7 +138,7 @@ func (c *checker) badPointee(x syntax.Expr, to, elem, from Type) bool {
 	why := ""
 	if o.Kind == InterfaceObj {
 		why = c.notIface(n, o, n, from)
-	} else if !c.listsType(n, settle(from), map[*Object]bool{}) && !c.listsNumber(n, from) && !c.fromInterface(x) {
+	} else if (!c.listsType(n, settle(from), map[*Object]bool{}) || isA[*Fixed](f) && !c.isVariant(n, from, map[*Object]bool{})) && !c.listsNumber(n, from) && !c.fromInterface(x) {
 		why = "`" + c.fmt(settle(from)) + "` is not a variant of `" + c.fmt(elem) + "`"
 	}
 	if why == "" {
