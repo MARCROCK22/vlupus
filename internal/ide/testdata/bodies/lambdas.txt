@@ -13,7 +13,7 @@ fn tk(f fn (int) int) int { return f(1) }
 fn tv(x int) int { return x }
 fn ti(x Ii) {}
 fn tvar(x ...int) {}
-fn tm(mut x []int) {}
+fn tn(mut x []int) {}
 ===
 1:6 only a variable or a field that is `shared` can have a `lock`, not `1`	lock 1 { }
 1:6 only a variable or a field that is `shared` can have a `lock`, not `'a'`	lock 'a' { }
@@ -98,7 +98,7 @@ fn tm(mut x []int) {}
 1:4 a lambda can only be given for a function, and `Ii` is expected here	ti(|x| x)
 1:6 a lambda can only be given for a function, and `int` is expected here	tvar(|x| x)
 1:9 a lambda can only be given for a function, and `[]int` is expected here	tvar(...|x| x)
-1:8 a lambda can only be given for a function, and `[]int` is expected here	tm(mut |x| x)
+1:8 a lambda can only be given for a function, and `[]int` is expected here	tn(mut |x| x)
 -	println(|x| x)
 -	println('${|x| x}')
 1:9 a lambda can only be given for a function: write `fn (...) ... {}` for a function that is a value	y, z := |x| x⏎println(y)⏎println(z)

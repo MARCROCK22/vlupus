@@ -415,6 +415,9 @@ func (c *checker) asReference(x syntax.Expr, to, t Type) bool {
 			c.rule(x, Error, "mismatch", "a struct that is written in the call has no reference: write `&` before it")
 			return true
 		}
+		if p, ok := to.(*Pointer); ok && c.foreignSum(p.Elem) && !identical(p.Elem, t) { // V makes the sum type first, and then the reference
+			return false
+		}
 	}
 	u := c.under(to)
 	if !isAddress(u) || u == Voidptr || !c.plain() {
@@ -724,11 +727,23 @@ func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
 		pointer, value, of = x.Y, x.X, r
 		l, r = r, l
 	}
-	b, ok := r.(*Basic)
-	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && c.zeroCast(unwrapUnsafe(value)) {
-		return
+	b := r
+	switch u := r.(type) {
+	case *Basic:
+		if !isNumber(u) && u != String && u != Bool || isNumber(u) && c.zeroCast(unwrapUnsafe(value)) {
+			return
+		}
+	case *Array:
+	case *Fn:
+		if isA[*syntax.FnLit](bare(value)) || !isA[*Pointer](l) || c.fnAddress(pointer) {
+			return
+		}
+	default:
+		if p, far := l.(*Pointer); !far || !c.isSum(r) || !identical(c.under(p.Elem), r) {
+			return
+		}
 	}
-	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) {
+	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) || c.refersToSum(of, b) != nil && !identical(deref(of), b) {
 		return
 	}
 	if call, ok := pointer.(*syntax.Call); ok {
@@ -759,17 +774,20 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 	if from != IntLit && (!given || !isNumber(c.under(from))) || what == "argument" || null(inUnsafe(x)) == "0" || !c.plain() {
 		return false
 	}
+	elem, wrapped := unwrap(to)
 	if o := c.variable(x); o != nil && o.ref { // V has the reference
 		return false
 	}
-	elem, wrapped := unwrap(to)
+	if y := inUnsafe(x); what == "return value" && identical(deref(elem), from) && (isPlace(y) || follows(y)) && c.constantNamed(y) == nil { // V keeps the value
+		return false
+	}
 	switch u := c.under(elem); u {
 	case Voidptr, Byteptr, Charptr:
 		if !given {
 			return false
 		}
 	default:
-		if p, ok := u.(*Pointer); !ok || c.opaque(p) {
+		if p, ok := u.(*Pointer); !ok || c.opaque(p) || c.refersToSum(p, from) != nil && (wrapped || what != "return value") && !(what == "`or` value" && c.orOfMap) {
 			return false
 		}
 		if p := u.(*Pointer); wrapped && (what == "assignment" && (!isLiteral(x) || isNumber(c.under(p.Elem))) || given && !isLiteral(x)) { // V makes a reference to the value
@@ -814,15 +832,11 @@ func (c *checker) nilFn(x syntax.Expr, to Type, what string) bool {
 // where want is one.
 func (c *checker) constantReference(x syntax.Expr, want, got Type) bool {
 	p, ok := want.(*Pointer)
-	if !ok || !identical(p.Elem, settle(got)) {
+	if !ok || !identical(p.Elem, settle(got)) || c.isSum(p.Elem) {
 		return false
 	}
-	id, ok := x.(*syntax.Ident)
-	if !ok {
-		return false
-	}
-	o := c.pkg.Lookup(id.Name)
-	return o != nil && o.Kind == ConstObj
+	o := c.constantNamed(x)
+	return o != nil && c.pkg.SameModule(o.Pkg)
 }
 
 // withoutPlace reports a, an argument of type t for a voidptr, if it is a value that is in no variable. V makes a reference of

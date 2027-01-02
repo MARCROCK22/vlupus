@@ -20,19 +20,19 @@ def load(path):
 def call(args, cwd, seconds):
     try:
         r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=seconds, stdin=subprocess.DEVNULL)
-        return r.returncode, (r.stdout + r.stderr).replace(cwd + "/", "")
+        return r.returncode, (r.stdout + r.stderr).replace(cwd + "/", ""), r.stdout
     except subprocess.TimeoutExpired:
-        return 124, "it does not end"
+        return 124, "it does not end", ""
 
 
 def ask(at):
-    code, out = call([V, "-check", "-nocolor", "a.v"], at, 30)
+    code, out, _ = call([V, "-check", "-nocolor", "a.v"], at, 30)
     said = [f"{m[1]} {m[2]}" for m in re.finditer(r"a\.v:(\d+:\d+): error: (.*)", out)]
     soft = [f"{m[1]} {m[2]}" for m in re.finditer(r"a\.v:(\d+:\d+): (?:warning|notice): (.*)", out)]
     if code:
         return said or [out.strip()[:300]], soft, None
-    code, out = call([V, "-nocolor", "run", "a.v"], at, 60)
-    lines = [l for l in out.split("\n") if l.strip()]
+    code, out, printed = call([V, "-nocolor", "run", "a.v"], at, 60)
+    lines = [l for l in (out if code else printed).split("\n") if l.strip()]
     told = next((l for l in lines if re.search("error|panic", l)), "")
     return [], soft, [code, told[:200], "⏎".join(lines)[-200:]]
 

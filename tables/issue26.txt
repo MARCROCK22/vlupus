@@ -1,0 +1,32 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shapes := map[string]&Shape{}⏎⇥other := Shape(Square{5})⏎⇥shape := shapes['a'] or { other }⏎⇥println(shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shapes := map[string]&Shape{}⏎⇥other := Shape(Square{5})⏎⇥shape := shapes['a'] or { &other }⏎⇥println(shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥shapes := []&Shape{}⏎⇥other := Shape(Square{5})⏎⇥shape := shapes[0] or { other }⏎⇥println(shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn find() ?&Shape {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥other := Shape(Square{5})⏎⇥shape := find() or { other }⏎⇥println(shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥squares := map[string]&Square{}⏎⇥other := Square{5}⏎⇥square := squares['a'] or { other }⏎⇥println(square.area())⏎}⏎
+@@import toml⏎⏎fn main() {⏎⇥values := map[string]&toml.Any{}⏎⇥value := values['a'] or { toml.Any(5) }⏎⇥println(value.int())⏎}
+@@import toml⏎⏎fn main() {⏎⇥values := map[string]&toml.Any{}⏎⇥value := values['a'] or { 5 }⏎⇥println(value.int())⏎}
+@@import toml⏎⏎fn main() {⏎⇥values := []&toml.Any{}⏎⇥value := values[0] or { toml.Any(5) }⏎⇥println(value.int())⏎}
+@@struct Account {⏎mut:⏎⇥money int⏎}⏎⏎fn main() {⏎⇥mut accounts := []shared Account{}⏎⇥accounts << shared Account{5}⏎⇥println(accounts)⏎}⏎
+@@struct Account {⏎mut:⏎⇥money int⏎}⏎⏎struct Bank {⏎mut:⏎⇥accounts []shared Account⏎}⏎⏎fn main() {⏎⇥mut bank := Bank{}⏎⇥bank.accounts << shared Account{5}⏎⇥println(bank.accounts)⏎}⏎
+@@struct Account {⏎mut:⏎⇥money int⏎}⏎⏎fn main() {⏎⇥mut accounts := []shared Account{}⏎⇥accounts << shared Account{5}⏎⇥println("${accounts}")⏎}⏎
+@@struct Account {⏎mut:⏎⇥money int⏎}⏎⏎fn main() {⏎⇥mut accounts := []shared Account{}⏎⇥accounts << shared Account{5}⏎⇥shared account := accounts[0]⏎⇥rlock account {⏎⇥⇥println(account)⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ is int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥name string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ != int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags map[string]int⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == []string {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥tags []string⏎}⏎⏎fn show[T]() {⏎⇥$for field in T.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎⏎fn main() {⏎⇥show[User]()⏎}⏎
+@@struct User {⏎⇥id   int⏎⇥next &User = unsafe { nil }⏎⇥age ?int⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ == int {⏎⇥⇥⇥println(field.name)⏎⇥⇥}⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(if n == 1 { square } else { none })⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(if n == 2 {⏎⇥⇥none⏎⇥} else if n == 3 {⏎⇥⇥none⏎⇥} else {⏎⇥⇥square⏎⇥})⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(if n == 2 {⏎⇥⇥none⏎⇥} else {⏎⇥⇥square⏎⇥})⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(if n == 2 {⏎⇥⇥square⏎⇥} else if n == 1 {⏎⇥⇥square⏎⇥} else {⏎⇥⇥none⏎⇥})⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(if n == 2 {⏎⇥⇥*square⏎⇥} else if n == 1 {⏎⇥⇥*square⏎⇥} else {⏎⇥⇥none⏎⇥})⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square ?Square) {⏎⇥println(square or { return })⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥a := Square{5}⏎⇥square := &a⏎⇥show(match n {⏎⇥⇥2 { none }⏎⇥⇥3 { none }⏎⇥⇥else { square }⏎⇥})⏎}⏎
+@@fn split(n int) (int, ?int) {⏎⇥return n, n + 1⏎}⏎⏎fn both() (int, ?int) {⏎⇥return unsafe {⏎⇥⇥println("both")⏎⇥⇥split(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥a, b := both()⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, ?int) {⏎⇥return n, n + 1⏎}⏎⏎fn both() (int, ?int) {⏎⇥return unsafe { split(1) }⏎}⏎⏎fn main() {⏎⇥a, b := both()⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, ?int) {⏎⇥return n, n + 1⏎}⏎⏎fn both() (int, ?int) {⏎⇥unsafe {⏎⇥⇥println("both")⏎⇥⇥return split(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥a, b := both()⏎⇥println("${a} ${b}")⏎}⏎
+@@fn split(n int) (int, int) {⏎⇥return n, n + 1⏎}⏎⏎fn both() (int, int) {⏎⇥return unsafe {⏎⇥⇥println("both")⏎⇥⇥split(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥a, b := both()⏎⇥println("${a} ${b}")⏎}⏎
