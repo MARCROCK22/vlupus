@@ -322,6 +322,9 @@ const (
 // lock to change it.
 func (c *checker) changesUnlocked(x syntax.Expr, how change) {
 	if e := c.sharedElement(x); e != nil {
+		if o, _ := c.local(Plain(rootOf(e.X))); o != nil && !o.Mut && o.Kind == VarObj { // which has been said
+			return
+		}
 		c.rule(e, Error, "lock", "the elements of `"+c.text(e.X)+"` are `shared`: give this one a name, with `shared x := "+c.text(e)+"`, and lock that")
 		return
 	}
@@ -647,11 +650,35 @@ func (c *checker) loopedUnlocked(x syntax.Expr) {
 	}
 }
 
+// holdsPointers reports whether x is a list of references to what is no struct, as `[]shared &int`, whose addresses V shows.
+func (c *checker) holdsPointers(x syntax.Expr) bool {
+	list, ok := c.base(c.typeQuietly(x)).(*Array)
+	if !ok {
+		return true
+	}
+	p, ok := c.under(list.Elem).(*Pointer)
+	return ok && !c.isStruct(c.pointedLast(p))
+}
+
 // printed reports x, that is printed, if it is `shared` and not locked.
 func (c *checker) printed(x syntax.Expr) {
 	if e := c.sharedElement(x); e != nil {
 		c.rule(e, Error, "lock", "the elements of `"+c.text(e.X)+"` are `shared`: give this one a name, with `shared x := "+c.text(e)+"`, and read that in an `rlock`")
 		return
+	}
+	if (c.locksItself(x) || c.sharedElements(x)) && !c.holdsPointers(x) {
+		c.rule(x, Error, "lock", "the elements of `"+c.text(x)+"` are `shared`, and V cannot show them together: give each one a name, as in `shared x := "+c.text(x)+"[0]`, and show that in an `rlock`")
+		return
+	}
+	if n, ok := c.under(deref(c.typeQuietly(x))).(*Named); ok && c.isStruct(n) {
+		if o := c.w.decl(c.pkg, n); o != nil && o.Lang == "" {
+			for _, f := range c.w.info(o).fields {
+				if d, ok := f.Node.(*syntax.Field); ok && holdsShared(d.Type) && !c.hasOwnStr(n) {
+					c.rule(x, Error, "lock", "V shows addresses for what `"+f.Name+"` has, as its elements are `shared`: show the fields that can be read, one by one")
+					return
+				}
+			}
+		}
 	}
 	c.needsLock(x)
 }

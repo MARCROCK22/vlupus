@@ -28,10 +28,24 @@ func (c *checker) nullBranch(x syntax.Expr, y *tails, want Type, isMatch bool) b
 	if !known(inner) || isVoid(inner) || u == Nil || u == None || isParam(inner) {
 		return false
 	}
-	if !slices.ContainsFunc(y.list, func(e tail) bool { return !refersNowhere(e.x) }) { // nothing says another thing
+	field, isFn := c.filled == x, isA[*Fn](u)
+	first := y.list[0]
+	all := func(is func(x syntax.Expr) bool) bool {
+		return !slices.ContainsFunc(y.list, func(e tail) bool { return e.x == nil || !is(e.x) })
+	}
+	switch {
+	case isFn && wrapped && !fails && isMatch && c.handed != x && all(isNone):
+		c.errorf(first.n, "mismatch", "V does not know here what this `none` is for: convert what each branch gives, as in `"+c.fmt(want)+"(none)`")
+		return true
+	case isFn && wrapped && !fails && c.pushed != x && all(isNil):
+		c.mistake(first.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, and `"+c.text(first.x)+"` is none: use `none`")
+		return true
+	case isFn && !wrapped && isMatch && isA[*Named](inner) && c.putIn == x && all(isNil) && isA[*syntax.Lit](bare(first.x)):
+		c.errorf(first.n, "mismatch", "V does not know here what this `nil` is for: write `unsafe { nil }` in each branch, and not around the `match`")
+		return true
+	case all(refersNowhere): // nothing says another thing
 		return false
 	}
-	field := c.filled == x
 	refers := slices.ContainsFunc(y.list, func(e tail) bool { return isAddress(c.under(e.t)) })
 	for i, e := range y.list {
 		if !refersNowhere(e.x) {
@@ -48,7 +62,7 @@ func (c *checker) nullBranch(x syntax.Expr, y *tails, want Type, isMatch bool) b
 				continue
 			}
 		case *Fn:
-			if strict := wrapped || field && !isNil(e.x); isZero || !fails && (!strict && i == 0 || !isMatch && i > 0) {
+			if strict := wrapped || field && !isNil(e.x); isZero || !fails && (!strict && i == 0 || !isMatch && i > 0 && !(wrapped && isNone(first.x))) {
 				continue
 			}
 		case *Named:
