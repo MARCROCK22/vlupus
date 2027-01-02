@@ -732,11 +732,14 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		c.useAs(x, o, nil)
 		return &typeValue{named(o, nil)}
 	}
-	// `byte` is the old name of `u8`, the only one that other things can also have.
+	// Other things can also have the name `byte`, the old one of `u8`, and a constant can be a `usize`.
 	own := false
 	if name == "byte" {
 		o := c.lookupQuiet(name)
 		own = o != nil && o.Kind.isValue() || x == c.callee && c.pkg.Function(name) != nil
+	} else if name == "usize" && x != c.callee {
+		o := c.pkg.Lookup(name)
+		own = o != nil && o.Kind == ConstObj
 	}
 	b := basicType(name)
 	if b != nil && basics[name] == nil { // such as u1
@@ -974,6 +977,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if name == "" {
 		return nil, nil
 	}
+	if of, ok := x.X.(*syntax.Selector); ok && name == "unaliased_typ" && of.Sel.Name == "typ" {
+		if id, ok := of.X.(*syntax.Ident); ok && c.dataOf(id) != "" { // of what a `$for` goes through
+			c.useMember(x.Sel, &Member{})
+			return Int, nil
+		}
+	}
 	if id, ok := x.X.(*syntax.Ident); ok {
 		if _, isModule := xt.(*moduleRef); !isModule {
 			for _, im := range c.unit.Imports {
@@ -1029,7 +1038,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if _, near := x.X.(*syntax.Ident); near && call && m.ofValue() && (c.plain() || c.given != nil) { // V takes it with a module
 				c.errorf(x.Sel, "no-member", "`"+m.Name+"` is a method of the values of `"+c.fmt(t.T)+"`: call it on one of them")
 			}
-			if of, ok := x.X.(*syntax.Index); ok && m.Obj != nil && m.Obj.Kind != VariantObj && (c.plain() || c.given != nil) {
+			if of, ok := x.X.(*syntax.Index); ok && m.Obj != nil && m.Obj.Kind != VariantObj && m.Obj.Kind != ConstObj && (c.plain() || c.given != nil) {
 				if m.ofValue() {
 					c.errorf(x.Sel, "no-member", "`"+m.Name+"` is a method of the values of `"+c.fmt(t.T)+"`: call it on one of them")
 				} else {
@@ -1042,7 +1051,12 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if b, ok := t.T.(*Basic); ok && !call && b != String && m.Method && c.plain() {
 				c.errorf(x.Sel, "no-member", "a method of `"+c.fmt(b)+"` can only be called: write a function that does it")
 			}
-			if mod, ok := x.X.(*syntax.Selector); ok {
+			if m.Obj != nil && m.Obj.Kind == ConstObj {
+				if id, ok := x.X.(*syntax.Ident); !ok || c.given[id.Name] == nil { // the one of a type parameter can be private
+					c.checkPub(x.Sel, m.Obj)
+				}
+				c.outdated(x.Sel, m.Obj)
+			} else if mod, ok := x.X.(*syntax.Selector); ok {
 				if n, ok := t.T.(*Named); ok {
 					if o := c.w.decl(c.pkg, n); m.Obj != nil && m.Obj.Kind == FnObj {
 						c.checkPub(x.Sel, m.Obj) // whatever the type
@@ -1056,7 +1070,11 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		if f != present && c.ofValues(x, t.T, name) {
 			return nil, nil
 		}
-		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) {
+		if id, ok := x.X.(*syntax.Ident); ok && !call && f != present && c.given[id.Name] != nil && comptimeKinds[name] == "" && !slices.Contains(typeParts, name) {
+			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t.T)+"` has no constant `"+name+"`")
+			return nil, nil
+		}
+		if n, ok := t.T.(*Named); ok && f == absent && !c.memberElsewhere(n, name) && !c.constantElsewhere(n, name) {
 			o := c.w.decl(c.pkg, n)
 			switch {
 			case o.Kind == EnumObj:
@@ -1077,6 +1095,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			c.noMember(x, x.Sel, "no-member", "the type `"+c.fmt(b)+"` has no `"+name+"`")
 		}
 		if _, generic := t.T.(*TypeParam); generic && !call {
+			if comptimeKinds[name] == "" && !slices.Contains(typeParts, name) { // it is a constant of the type that it stands for
+				return nil, nil
+			}
 			c.useMember(x.Sel, &Member{})
 			if name == "name" {
 				return String, nil
@@ -1087,8 +1108,6 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			} else if comptimeKinds[name] != "" {
 				c.errorf(x, "comptime", "only a `$for` goes through `"+c.text(x)+"`, as in `$for a in "+c.text(x)+" { ... }`")
-			} else if !slices.Contains(typeParts, name) {
-				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			}
 		}
 		return nil, nil
@@ -1602,6 +1621,14 @@ func (c *checker) memberElsewhere(t Type, name string) bool {
 		return c.silent()
 	}
 	return c.silent() || c.anywhere(t, func(h *Package, recv string) bool { return h.declares(recv, name) })
+}
+
+// constantElsewhere is memberElsewhere for the constants of t.
+func (c *checker) constantElsewhere(t Type, name string) bool {
+	return c.anywhere(t, func(h *Package, recv string) bool {
+		o := h.statics[methodKey{recv, name}]
+		return o != nil && o.Kind == ConstObj
+	})
 }
 
 // otherMember is other for a method of t, or a member that t has with some flag.
@@ -3064,7 +3091,7 @@ func (c *checker) fieldValue(f *syntax.Arg, n *Named, infer *inferred, arg bool)
 			c.checkField(f.Name, n, m.Obj)
 			c.oldField(f.Name, n, m.Obj)
 		}
-		c.filled = f.X
+		c.filled, c.putIn = f.X, inUnsafe(f.X)
 		got := c.wantedValue(f.X, m.Type, m.Obj, infer)
 		if !arg {
 			c.keepsMethod(f.X, m.Type, got)
@@ -3145,7 +3172,11 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 			}
 		}
 		told := c.told()
-		t := c.value(e, elem)
+		want := elem
+		if s, ok := e.(*syntax.Unary); ok && s.Op == syntax.Ellipsis && elem != nil {
+			want = &Array{Elem: elem}
+		}
+		t := c.value(e, want)
 		failed := c.failed(told)
 		c.outlasts(e)
 		if _, ok := e.(*syntax.Range); ok { // V says nothing of `[a..b]`, nor what it is
@@ -3432,6 +3463,10 @@ func (c *checker) fnLit(x *syntax.FnLit) Type {
 			k, _ := c.findCast(o.Name)
 			casts = append(casts, cast{path: o.Name, t: t, opened: true, plain: k.plain})
 		}
+		if k, ok := c.findCast(o.Name); ok && k.each { // it can still be asked which of them it is
+			inner.Type = o.Type
+			casts = append(casts, cast{path: o.Name, t: t, each: true})
+		}
 		inner.Mut = v.Mut || v.Kind == syntax.KwShared || v.Kind == syntax.KwAtomic ||
 			slices.ContainsFunc(captures[:i], func(o *Object) bool { return o != nil && o.Name == inner.Name && o.Mut })
 		inner.ref = c.isReference(v.Name)
@@ -3570,6 +3605,8 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	f.Ret = c.valued(x.Body, ret)
 	if w != nil {
 		c.fitsLambda(x, w, f.Ret)
+	} else {
+		c.comparesUnknown(x)
 	}
 	c.fn = old
 	if w != nil && w.Ret == Void {
@@ -3637,6 +3674,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 		if x.Kind == syntax.KwDump && v != nil && c.under(v) == Char {
 			c.mistake(a, "argument", noChar("dump", c.text(a)))
+		}
+		if x.Kind == syntax.KwDump && v != nil {
+			c.dumpsPrivate(a, v)
 		}
 	}
 	switch x.Kind {
@@ -4086,7 +4126,7 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		return Void
 	}
 	compare := x.Op >= syntax.Eq && x.Op <= syntax.Ge
-	if compare {
+	if compare || c.casts > 0 && want != nil && c.holdsOthers(want) { // what is known of `a` counts in `Any(a + 1)`
 		want = nil
 	}
 	c.beside = x
