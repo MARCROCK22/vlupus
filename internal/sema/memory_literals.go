@@ -307,6 +307,15 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	}
 	p, far := first.(*Pointer)
 	q, farToo := t.(*Pointer)
+	if far && !farToo && identical(p.Elem, t) {
+		if c.interfaceOf(t) != nil && isPlace(bare(e)) {
+			return c.turnsInto(e, first, t, "element")
+		}
+		if v := c.variable(e); v != nil && v.Refers() && !v.captured && !c.isHeld(e) && !c.isHeld(one) { // V only takes those of a loop
+			c.errorf(e, "mismatch", "this array holds `"+c.fmt(first)+"`, not `"+c.fmt(t)+"`")
+			return true
+		}
+	}
 	a, b := c.under(first), c.under(t)
 	switch {
 	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), (first == Voidptr || first == Nil) && isValue(b):
@@ -319,6 +328,25 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(first))+"`, not `"+c.fmt(settle(t))+"`")
+	return true
+}
+
+// turning returns the variable of a `for mut` that x is, nil if it is none.
+func (c *checker) turning(x syntax.Expr) *Object {
+	if v := c.variable(x); v != nil && v.inner && v.ref {
+		return v
+	}
+	return nil
+}
+
+// turnsInto reports x, the variable of a `for mut` over interfaces, if a reference to one is expected: V gives the
+// value itself there, and it does not compile.
+func (c *checker) turnsInto(x syntax.Expr, to, from Type, what string) bool {
+	p, ok := c.under(to).(*Pointer)
+	if !ok || !known(from) || c.turning(x) == nil || c.interfaceOf(p.Elem) == nil || !identical(p.Elem, from) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`")
 	return true
 }
 
@@ -526,6 +554,43 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 }
 
+// noAddressByDefault reports x, the value of a field whose type t is a reference if none is given, when it is
+// a value that is in no variable. V looks at it in generic structs too, and asks it of interfaces, for which
+// it makes the reference everywhere else.
+func (c *checker) noAddressByDefault(x syntax.Expr, t, got Type) bool {
+	p, ok := c.under(t).(*Pointer)
+	if !ok || len(c.tparams) == 0 && c.interfaceOf(p.Elem) == nil || c.silent() || c.unit.File.Translated {
+		return false
+	}
+	if how := null(x); how != "" && len(c.tparams) > 0 {
+		if c.unsafe > 0 || c.inC() {
+			return false
+		}
+		c.noNull(x, how)
+		return true
+	}
+	switch y := bare(x).(type) {
+	case *syntax.StructLit, *syntax.Ident, *syntax.Selector:
+	case *syntax.Call:
+		if !c.isType(y.Fn) {
+			return false
+		}
+		if at, ok := y.Fn.(*syntax.PrefixType); ok && len(c.tparams) > 0 && at.Op == syntax.Amp && isA[*syntax.Index](at.X) && len(y.Args) == 1 {
+			if from := c.info.typeOf(y.Args[0].X); Known(from, c.tparams...) && !isAddress(c.under(from)) && !isNumber(c.under(from)) {
+				c.rule(x, Error, "address", "a cast to a generic struct has no address: write `&` before the value")
+				return true
+			}
+		}
+	default:
+		return false
+	}
+	if !Known(got, c.tparams...) || isAddress(c.under(got)) || isParam(got) || isFn(c.under(got)) || isA[*Option](got) || isA[*Result](got) {
+		return false
+	}
+	c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(settle(got))+"`")
+	return true
+}
+
 // noneByDefault reports x, a `none` that is the value of a field of type t if none is given, if that is no option.
 // V says nothing, and it does not compile.
 func (c *checker) noneByDefault(x syntax.Expr, t Type) {
@@ -588,6 +653,10 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 	if c.isSum(to) && c.lambdaFor(x.Args[0].X, to, "element") {
 		return
 	}
+	if p, ok := to.(*Pointer); ok && isA[*Map](p.Elem) && isA[*Map](c.under(pointed(c.under(from)))) && c.plainlyOrUnsafe() {
+		c.rule(x, Error, "cast", "V casts nothing to a reference of a map: `"+c.text(x.Args[0].X)+"` is one already")
+		return
+	}
 	if _, ok := c.under(from).(*Fixed); ok && isAddress(c.under(to)) && c.safely() {
 		if p, ok := c.under(to).(*Pointer); ok && (c.isSum(p.Elem) || c.interfaceOf(p.Elem) != nil) || c.isHeld(x.Args[0].X) {
 			return // it makes one that holds the array, or there is a reference already
@@ -620,7 +689,7 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 		if !c.plainlyOrUnsafe() {
 			return
 		}
-		if c.safely() && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
+		if c.safely() && known(from) && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
 			c.mistake(x, "cast", "this is a `"+c.fmt(from)+"` already: write `&` before it to have a reference")
 			return
 		}

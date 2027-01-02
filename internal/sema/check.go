@@ -960,7 +960,7 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 			}
 			if got == None {
 				c.noneByDefault(f.Default, t)
-			} else if !c.noFunction(nil, f.Default, t, got, "field default") {
+			} else if !c.noAddressByDefault(f.Default, t, got) && !c.noFunction(nil, f.Default, t, got, "field default") {
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
 				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {

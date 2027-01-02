@@ -13,7 +13,7 @@ import (
 )
 
 // readsFiles are the names of what takes something from the files around the code while it is compiled.
-var readsFiles = []string{"$embed_", "$tmpl", "$html", "$veb", "@VMOD_FILE", "@VMODHASH"}
+var readsFiles = []string{"$embed_", "$tmpl", "$html", "$veb", "@VMOD_FILE", "@VMODHASH", "#in", "#flag", "#pre", "#post"}
 
 // NotThere reports the files that f asks for while the code is compiled, and that do not exist.
 func NotThere(s *cache.Snapshot, f *cache.File) (out []sema.Diag) {
@@ -50,6 +50,10 @@ func NotThere(s *cache.Snapshot, f *cache.File) (out []sema.Diag) {
 				}
 			}
 			return false
+		case *syntax.HashStmt:
+			if at, path := e.forC(n, s.Config.Target.OS); path != "" && s.Config.Target.Builds([]string{filepath.Base(f.Path)}) {
+				out = append(out, sema.Diag{Span: at, Severity: sema.Error, Code: "no-file", Msg: "there is no file `" + path + "`"})
+			}
 		case *syntax.Ident:
 			if root == "" && (n.Name == "@VMOD_FILE" || n.Name == "@VMODHASH") {
 				tell(n, sema.Error, "`"+n.Name+"` is of the `v.mod` of a project, and there is none here")
@@ -162,6 +166,55 @@ func (e *embeds) place(path string) string {
 		return path
 	}
 	return filepath.Join(e.dir, path)
+}
+
+// forC returns the file that the line x, such as `#include "@DIR/a.h"`, asks for, and where its path is, if it does not exist. The
+// headers that C looks for in other places are not looked for.
+func (e *embeds) forC(x *syntax.HashStmt, system string) (at syntax.Span, path string) {
+	line := e.text[x.Pos():x.End()]
+	name, rest, _ := strings.Cut(strings.ReplaceAll(line, "\t", " "), " ")
+	if word, after, _ := strings.Cut(strings.TrimSpace(rest), " "); word != "" && !strings.ContainsAny(word[:1], `"<-@'/`) && strings.IndexByte(word, '.') < 0 {
+		if word != system { // #flag windows -lws2_32
+			return
+		}
+		rest = after
+	}
+	var asked []string
+	switch name {
+	case "#insert", "#include", "#preinclude", "#postinclude":
+		if p := strings.Split(rest, `"`); len(p) > 2 && strings.TrimSpace(p[0]) == "" {
+			asked = append(asked, p[1])
+		}
+	case "#flag":
+		rest, _, _ = strings.Cut(rest, " //")
+		for _, w := range strings.Fields(rest) {
+			w = strings.Trim(w, `"'`)
+			if i := strings.LastIndexByte(w, '.'); i >= 0 && w[0] != '-' && slices.Contains([]string{"o", "obj", "c", "cc", "cpp", "m", "mm", "a"}, w[i+1:]) {
+				asked = append(asked, w)
+			}
+		}
+	}
+	for _, p := range asked {
+		first, _, _ := strings.Cut(p, "/")
+		if first != "@DIR" && first != "@VMODROOT" && !filepath.IsAbs(p) && (name != "#insert" || strings.HasPrefix(p, "@") || strings.Contains(e.text, "-I")) {
+			continue
+		}
+		where, there := e.place(strings.TrimPrefix(p, "@DIR/")), false
+		ext := filepath.Ext(where)
+		tries := []string{ext}
+		if name == "#flag" && (ext == ".o" || ext == ".obj") { // V makes it of the code next to it
+			tries = append(tries, ".c", ".cpp", ".cc", ".m", ".mm", ".S", ".s")
+		}
+		for _, t := range tries {
+			_, err := os.Stat(strings.TrimSuffix(where, ext) + t)
+			there = there || err == nil
+		}
+		if i := strings.Index(line, p); !there && i >= 0 {
+			from := x.Pos() + i
+			return syntax.Span{P: int32(from), E: int32(from + len(p))}, p
+		}
+	}
+	return
 }
 
 // matchless tells that no file is like the pattern, if that is so.
