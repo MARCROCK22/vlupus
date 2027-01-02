@@ -121,7 +121,7 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		if c.plain() && !p.unseen {
 			told := c.told()
 			c.notType(x, t)
-			if !p.value && !c.failed(told) && isIdle(bare) { // V does not look at it
+			if !p.value && !c.failed(told) && isIdle(bare) && !mayAct(bare) { // V does not look at it
 				c.soft(func() { c.report(x, Warning, "no-effect", "the value of this is not used") })
 			}
 		}
@@ -132,6 +132,15 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		c.mustUse(y)
 	case *syntax.PrefixType, *syntax.FnType:
 		c.notType(x, t)
+	case *syntax.MutExpr:
+		if id, ok := y.X.(*syntax.Ident); ok && y.Kind == syntax.KwShared && c.plain() && !c.isType(id) {
+			c.soft(func() { c.errorf(x, "no-effect", "the value of `"+id.Name+"` is not used") })
+		}
+		return
+	case *syntax.Unsafe:
+		if isA[*syntax.Paren](x) && known(t) && t != Void && c.plain() { // without the parentheses V says nothing
+			c.soft(func() { c.errorf(x, "no-effect", "the value of this is not used") })
+		}
 	}
 	if b, ok := bare.(*syntax.Binary); ok && (b.Op == syntax.Shr || b.Op == syntax.UShr) && isNumber(c.under(t)) && c.plain() {
 		c.soft(func() { c.report(x, Warning, "no-effect", "the value of this is not used") })
@@ -155,6 +164,20 @@ func (c *checker) idle(x syntax.Expr, t Type) {
 		sev = Warning
 	}
 	c.soft(func() { c.report(x, sev, "no-effect", what) })
+}
+
+// mayAct reports whether something in x may do more than giving a value.
+func mayAct(x syntax.Expr) (yes bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.Call, *syntax.ComptimeCall, *syntax.Spawn:
+			yes = true
+		case *syntax.Unary:
+			yes = yes || n.Op == syntax.Arrow
+		}
+		return !yes
+	})
+	return yes
 }
 
 // startsLine reports whether there is nothing before a place in its line.

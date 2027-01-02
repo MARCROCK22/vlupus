@@ -87,6 +87,9 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 		c.unfilled(x, to, what)
+		if c.isInterface(to) {
+			c.callsNothing(x, from, to)
+		}
 		return
 	}
 	if c.byReference(x, to, from, what) || what == "assignment" && c.sumHoldsList(to, from) {
@@ -193,6 +196,7 @@ func (c *checker) readsAs(to, from *Pointer, any bool) bool {
 // byReference reports whether V takes the address of x by itself where a pointer
 // is expected.
 func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
+	_, result := c.under(to).(*Result)
 	to, wrapped := unwrap(c.under(to))
 	if wrapped {
 		from, _ = unwrap(from)
@@ -205,6 +209,11 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && c.isReference(u.X) && c.assignable(p.Elem, from) {
 		return true // that of a `mut` parameter is a pointer to a pointer
 	}
+	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && what == "argument" && isA[*Pointer](p.Elem) && isA[*syntax.Ident](u.X) && known(from) && len(c.tparams) == 0 {
+		if f, ok := from.(*Pointer); ok && !c.isPtr(f.Elem) && !c.isHeld(u.X) && c.plain() { // it is only one
+			return false
+		}
+	}
 	if f, both := c.under(from).(*Pointer); both && !c.isPtr(p.Elem) && !c.isPtr(f.Elem) && !c.refers(p, f) {
 		return c.readsAs(p, f, what == "assignment")
 	}
@@ -215,8 +224,33 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	if !c.assignable(elem, from) {
 		return false
 	}
+	turned := what == "return value" && c.turning(x) != nil && c.plainlyOrUnsafe()
+	looped := turned && !isA[*syntax.Unsafe](bare(x))
 	if n, ok := c.under(elem).(*Named); ok {
-		if o := c.w.decl(c.pkg, n); o == nil || o.Kind == InterfaceObj || o.Kind == SumObj {
+		switch o := c.w.decl(c.pkg, n); {
+		case o == nil:
+			return true
+		case turned && o.Kind == InterfaceObj: // V gives the value itself, and it does not compile
+			return false
+		case looped && o.Kind == SumObj:
+			return true
+		case looped && o.Kind == StructObj:
+			return wrapped || c.unsafe > 0
+		case o.Kind == InterfaceObj && (what != "return value" || wrapped && !result || isAddress(c.under(from)) || !c.plainlyOrUnsafe()):
+			return true
+		case o.Kind == InterfaceObj:
+			return c.isHeld(x) || c.isReference(x) && !isA[*syntax.Unsafe](bare(x)) && (!result || identical(elem, from))
+		case o.Kind == SumObj && wrapped && !result && what == "return value" && !isAddress(c.under(from)) && c.plainlyOrUnsafe():
+			return isPlace(bare(x)) || c.isReference(x) || c.isHeld(x) // V makes the reference to a variable only
+		case o.Kind == SumObj && strings.HasPrefix(what, "field `") && !isAddress(c.under(from)) && c.plainlyOrUnsafe() && (wrapped && !result && isMade(x) || !wrapped && isA[*syntax.Unsafe](bare(x)) && !c.isHeld(x) && !c.refersHere(x)):
+			return false
+		case o.Kind == SumObj && (wrapped && !result || !c.plainlyOrUnsafe() || what == "argument" || what == "element"):
+			return true
+		case o.Kind == SumObj:
+			return what != "return value" && (c.isReference(x) && !c.keepsValue(x, from) || c.isHeld(x))
+		case o.Kind == StructObj && !wrapped && (what == "assignment" || strings.HasPrefix(what, "field `")) && c.keepsValue(x, from):
+			return false
+		case o.Kind == StructObj && (what == "assignment" || strings.HasPrefix(what, "field `")) && placesIn(x):
 			return true
 		}
 	}
@@ -230,7 +264,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		switch y := bare(x).(type) {
 		case *syntax.StructLit:
 			return isListType(y.Type)
-		case *syntax.Call, *syntax.OrExpr:
+		case *syntax.Call, *syntax.OrExpr, *syntax.AsExpr, *syntax.If, *syntax.Match:
 			return false
 		}
 		return true
@@ -240,6 +274,32 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		}
 	}
 	return c.isReference(x) || c.isHeld(x)
+}
+
+// isMade reports whether x is a value that is in no variable.
+func isMade(x syntax.Expr) bool {
+	switch bare(x).(type) {
+	case *syntax.StructLit, *syntax.Call, *syntax.OrExpr:
+		return true
+	}
+	return false
+}
+
+// keepsValue reports whether x, of type from, is a value in an `unsafe` block, which makes no reference of it.
+func (c *checker) keepsValue(x syntax.Expr, from Type) bool {
+	return isA[*syntax.Unsafe](bare(x)) && !isAddress(c.under(from)) && !c.isHeld(x) && !c.refersHere(x) && c.plainlyOrUnsafe()
+}
+
+// placesIn reports whether every branch of x, an `if`, gives what is in a variable, which V takes the address of.
+func placesIn(x syntax.Expr) bool {
+	of, ok := bare(x).(*syntax.If)
+	return ok && !slices.ContainsFunc(of.Branches, func(b *syntax.IfBranch) bool {
+		if len(b.Body.Stmts) != 1 {
+			return true
+		}
+		s, ok := b.Body.Stmts[0].(*syntax.ExprStmt)
+		return !ok || !isPlace(bare(s.X))
+	})
 }
 
 // misread reports whether a value of type from, whose address V would give to a function that takes
@@ -999,6 +1059,8 @@ func (c *checker) operands(x syntax.Node, op syntax.Kind, a, b Type) {
 	}
 	bad := false
 	switch {
+	case op >= syntax.Assign && isFloat(ba) && c.tooWide(ba, bb):
+		bad = true
 	case bb == String && (ba == Rune || ba == Char) && op == syntax.Plus, ba == String && (bb == Rune || bb == Char) && op == syntax.PlusAssign:
 		// V joins `a` + 'b' and s += `b`, but not 'a' + `b`.
 	case ba == String || bb == String:

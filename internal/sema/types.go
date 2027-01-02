@@ -184,6 +184,31 @@ func (b *Basic) ofWidth() bool {
 	return b.num != notNumber && basics[b.Name] == nil && b != IntLit && b != FloatLit
 }
 
+// packed reports whether b is an integer that C does not have: V keeps it in bytes, and what it writes for an operation with a
+// decimal number does not compile.
+func packed(t Type) bool {
+	b, ok := t.(*Basic)
+	if !ok || !b.ofWidth() {
+		return false
+	}
+	switch (b.bits + 7) / 8 {
+	case 1, 2, 4, 8:
+		return false
+	}
+	return true
+}
+
+// tooWide reports whether a, which has more than 64 bits, is beside a b that is a decimal number, or the other way round: V converts
+// neither of them, and C cannot.
+func (e *env) tooWide(a, b Type) bool {
+	a, b = e.under(a), e.under(b)
+	if isFloat(a) {
+		a, b = b, a
+	}
+	n, ok := a.(*Basic)
+	return ok && n.ofWidth() && n.bits > 64 && isFloat(b)
+}
+
 // numeric classifies a basic number and gives its width in bits.
 func numeric(t Type) (numClass, int) {
 	if b, ok := t.(*Basic); ok {

@@ -36,6 +36,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			return c.arrayCall(x, sel, ft, m, elem, want)
 		}
 		c.throughTwo(sel, recv)
+		c.otherReceiver(sel, recv, m)
 		if list, ok := c.base(recv).(*Array); ok {
 			switch name := sel.Sel.Name; name {
 			case "sort", "sorted":
@@ -218,8 +219,9 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			if written {
 				c.converted = number.lit
 			}
-			if _, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
+			if m, ok := bare(a.X).(*syntax.MapLit); ok { // V does not look at what it has
 				w = nil
+				c.emptyAs(m, t.T)
 			}
 			if c.decidesAlone(a.X, w) {
 				w = nil
@@ -259,7 +261,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 				} else if c.told() == told {
 					c.cast(a.X, t.T, at)
 				}
-				if c.told() == told && (at != Nil || !strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&")) { // &[]int(nil)
+				if c.told() == told && (at != Nil && (c.unsafe == 0 || null(a.X) == "") || !strings.HasSuffix(c.unit.File.Src[:x.Pos()], "&")) { // &[]int(nil)
 					c.reshapes(a.X, t.T, t.T, at)
 				}
 				if c.told() == told {
@@ -396,7 +398,10 @@ func (c *checker) convert(x syntax.Expr, to, from Type) {
 		c.checkVariant(x, u, from)
 		if o := c.w.decl(c.pkg, u); !cast && !fits {
 			c.errorf(x, "cast", "`"+c.fmt(from)+"` does not implement `"+c.fmt(to)+"`")
-		} else if !cast && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
+		} else if o != nil && o.Kind == InterfaceObj {
+			c.callsNothing(x, from, to)
+		}
+		if o := c.w.decl(c.pkg, u); !cast && fits && variable && o != nil && o.Kind == InterfaceObj && !slices.Contains(c.locked, path(x)) &&
 			slices.ContainsFunc(c.w.Demands(c.pkg, o), func(m Member) bool { return !m.Method && m.Mut }) {
 			c.immutable(id, "convert it to `"+c.fmt(to)+"`") // which would have the variable itself
 		}
@@ -592,7 +597,7 @@ func (c *checker) mutableReceiver(x syntax.Expr, m *Member) {
 			}
 			x = t.X
 		case *syntax.Ident:
-			if !unsafe {
+			if !unsafe || m.Name == "move" && isA[*Map](c.base(c.info.typeOf(t))) {
 				c.immutable(t, "call `"+m.Name+"` on it")
 			}
 			return
@@ -709,7 +714,8 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 		}
 		return f.Ret
 	}
-	foreign := obj != nil && obj.Lang != "" || obj == nil && c.waits(x)
+	_, alone := x.Fn.(*syntax.Ident) // V looks at what is given to `sleep` as if it was not of C, and does not for `C.sleep`
+	foreign := obj != nil && obj.Lang != "" && !alone || obj == nil && c.waits(x)
 	counts := !foreign || obj != nil && obj.Lang == "C" && given(x) != len(f.Params) && c.decides(obj)
 
 	infer := map[string]Type{}
@@ -1169,6 +1175,10 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
 		return
 	}
+	if !later && !a.Mut && !p.Mut && c.givesTurned(a.X, pt, at) {
+		c.misfit(a.X, pt, at, name, p, pos)
+		return
+	}
 	if !later && c.unmixed(a.X, pt, at, "argument") {
 		return
 	}
@@ -1188,6 +1198,9 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 			c.misfit(a.X, pt, at, name, p, pos)
 		}
 		return
+	}
+	if c.isInterface(pt) {
+		c.callsNothing(a.X, at, pt)
 	}
 	if p.Mut && !a.Mut {
 		c.needsMut(a.X, at, name, p)
