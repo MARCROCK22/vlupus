@@ -213,6 +213,8 @@ fn of_any[T]() things.Opts {
 		{"fn f(c things.Color) {\n\t_ := if c == .red {\n\t\t[c]\n\t} else {\n\t\t[c, ¦]\n\t}\n}", ".green, .red, c"},
 		{"fn f(on bool) []things.Color {\n\treturn if on { [things.Color.red] } else { [¦] }\n}", ".green, .red"},
 		{"interface Maybe {\n\tarea() ?int\n}\n\nfn f(s Square) Maybe {\n\treturn ¦\n}", ""},
+		{"interface Maker[T] {\n\tmake_one() T\n}\n\nstruct Ints {}\n\nfn (i Ints) make_one() int {\n\treturn 1\n}\n\nstruct Texts {}\n\nfn (t Texts) make_one() string {\n\treturn 'a'\n}\n\nfn f() Maker[string] {\n\treturn ¦\n}", "Texts{}"},
+		{"interface Risky {\n\tread() int\n}\n\nstruct Raw {}\n\n@[unsafe]\nfn (r Raw) read() int {\n\treturn 1\n}\n\nfn f() Risky {\n\treturn ¦\n}", ""},
 		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) First {\n\treturn ¦\n}", "Leaf{}, l"},
 		{"interface First {\n\tcopy() First\n}\n\ninterface Second {\n\tcopy() Second\n}\n\nstruct Leaf {}\n\nfn (l Leaf) copy() First {\n\treturn l\n}\n\nfn f(l Leaf) Second {\n\treturn ¦\n}", ""},
 		{"fn f(o ?int, k int) {\n\tassert o != none\n\tif k == ¦ {}\n}", ""},

@@ -1003,6 +1003,14 @@ func (c *checker) cast(x syntax.Expr, to, from Type) {
 	if n, ok := to.(*Named); ok {
 		alias = c.isAlias(n)
 	}
+	if f, t := c.under(from), c.under(to); isFloat(f) && packed(t) || isFloat(t) && packed(f) {
+		_, of := numeric(f)
+		_, into := numeric(t)
+		if max(of, into) > 64 {
+			cannot(": V only does it with integers of 64 bits or less, and `i128` and `u128`")
+			return
+		}
+	}
 	a, b := c.natureOf(x, from), c.nature(to)
 	if c.plain() && known(from) && isAddress(c.under(to)) {
 		if isOption(from) && !(alias && isOption(pointed(c.under(to)))) { // the address of an option
