@@ -415,6 +415,9 @@ func (c *checker) asReference(x syntax.Expr, to, t Type) bool {
 			c.rule(x, Error, "mismatch", "a struct that is written in the call has no reference: write `&` before it")
 			return true
 		}
+		if p, ok := to.(*Pointer); ok && c.foreignSum(p.Elem) && !identical(p.Elem, t) { // V makes the sum type first, and then the reference
+			return false
+		}
 	}
 	u := c.under(to)
 	if !isAddress(u) || u == Voidptr || !c.plain() {
@@ -728,7 +731,7 @@ func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
 	if !ok || !isNumber(b) && b != String && b != Bool || isNumber(b) && c.zeroCast(unwrapUnsafe(value)) {
 		return
 	}
-	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) {
+	if o := c.variable(pointer); o != nil && o.ref || isC(value) || isC(pointer) || c.refersToSum(of, b) != nil {
 		return
 	}
 	if call, ok := pointer.(*syntax.Call); ok {
@@ -769,7 +772,7 @@ func (c *checker) notReference(x syntax.Expr, to, from Type, what string) bool {
 			return false
 		}
 	default:
-		if p, ok := u.(*Pointer); !ok || c.opaque(p) {
+		if p, ok := u.(*Pointer); !ok || c.opaque(p) || c.refersToSum(p, from) != nil && (wrapped || what != "return value") {
 			return false
 		}
 		if p := u.(*Pointer); wrapped && (what == "assignment" && (!isLiteral(x) || isNumber(c.under(p.Elem))) || given && !isLiteral(x)) { // V makes a reference to the value
@@ -817,12 +820,8 @@ func (c *checker) constantReference(x syntax.Expr, want, got Type) bool {
 	if !ok || !identical(p.Elem, settle(got)) {
 		return false
 	}
-	id, ok := x.(*syntax.Ident)
-	if !ok {
-		return false
-	}
-	o := c.pkg.Lookup(id.Name)
-	return o != nil && o.Kind == ConstObj
+	o := c.constantNamed(x)
+	return o != nil && c.pkg.SameModule(o.Pkg)
 }
 
 // withoutPlace reports a, an argument of type t for a voidptr, if it is a value that is in no variable. V makes a reference of

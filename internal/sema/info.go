@@ -706,7 +706,7 @@ func (in *Info) twice(again []*Info, f func(*Unit, Diag)) {
 		if old.Unit != o.Unit {
 			where = " in " + filepath.Base(old.Unit.Path)
 		}
-		msg := "`" + o.Name + "` is already declared" + where
+		msg := "`" + o.Full() + "` is already declared" + where
 		if o.Lang != "" {
 			msg = "`" + o.Lang + "." + o.Name + "` is already declared" + where + " with other fields"
 		}

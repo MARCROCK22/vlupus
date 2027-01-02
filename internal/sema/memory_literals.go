@@ -449,7 +449,7 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 	if elem == nil || !isAddress(c.under(elem)) || !known(t) || !c.plainlyOrUnsafe() {
 		return false
 	}
-	if c.referring(x) {
+	if c.referring(x) || c.refersToSum(elem, t) != nil {
 		return false
 	}
 	p, ok := c.under(elem).(*Pointer)

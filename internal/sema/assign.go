@@ -229,6 +229,9 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return false // what `dump` gives has no address
 	}
 	inOption := wrapped && !result && !isAddress(c.under(from)) && c.plainlyOrUnsafe()
+	if c.foreignSum(elem) && !isAddress(c.under(from)) && c.plainlyOrUnsafe() {
+		return c.givesSum(identical(elem, from), wrapped, what)
+	}
 	if y := c.taken(x); y != nil && c.plainlyOrUnsafe() {
 		if t := c.info.typeOf(y); t != nil {
 			return isAddress(c.under(t)) || c.byReference(y, asked, t, what)
@@ -309,6 +312,35 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		}
 	}
 	return c.isReference(x) || c.isHeld(x)
+}
+
+// foreignSum reports whether t is a sum type of a module other than `main` whose declaration is known.
+func (c *checker) foreignSum(t Type) bool { return c.isSum(t) && c.sumElsewhere(t) }
+
+// refersToSum returns the one of a and b that is a reference to a sum type of another module, if the other one is a value that V
+// takes for it. It is nil if they are something else.
+func (c *checker) refersToSum(a, b Type) Type {
+	for range 2 {
+		if p, ok := c.under(a).(*Pointer); ok && known(b) && !isAddress(c.under(b)) && c.foreignSum(p.Elem) && c.assignable(p.Elem, b) && c.plainlyOrUnsafe() {
+			return a
+		}
+		a, b = b, a
+	}
+	return nil
+}
+
+// givesSum reports whether V makes the reference to a sum type of another module of a value: one of that type itself if same is
+// true, and one of its variants if it is not. An option of the reference is wanted if wrapped is true.
+func (c *checker) givesSum(same, wrapped bool, what string) bool {
+	switch {
+	case what == "return value":
+		return wrapped
+	case what == "argument" && !same:
+		return wrapped
+	case what == "argument", what == "assignment", what == "element", what == "value", strings.HasPrefix(what, "field"):
+		return !same || !wrapped
+	}
+	return false
 }
 
 // isMade reports whether x is a value that is in no variable, or what `dump` gives.
@@ -1355,7 +1387,8 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 				return
 			}
 		case *syntax.Selector:
-			if _, ok := c.info.typeOf(t.X).(*moduleRef); ok {
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef, *typeValue:
 				c.constantOf(t, action)
 				return
 			}
