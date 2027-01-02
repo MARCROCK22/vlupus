@@ -206,7 +206,7 @@ func (c *checker) noGlobal(x syntax.Expr) {
 	if !c.ruled() || c.notMade(x, "global") {
 		return
 	}
-	if isA[*syntax.Match](inUnsafe(x)) {
+	if isA[*syntax.Match](inUnsafe(x)) || hasGuard(x) {
 		return
 	}
 	told := false
@@ -229,9 +229,23 @@ func (c *checker) noGlobal(x syntax.Expr) {
 	syntax.Walk(x, look)
 }
 
+// hasGuard reports whether x has an `if v := f() {`, outside of other functions. V keeps in a variable what such an `if` gives when
+// it is the value of a constant or of a global.
+func hasGuard(x syntax.Expr) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		found = found || isA[*syntax.Guard](n)
+		return !found && !isA[*syntax.FnLit](n)
+	})
+	return found
+}
+
 // notMade reports the first branch of x, which is the value of a constant or of a global as what says, that gives `none` or an
 // array of fixed size.
 func (c *checker) notMade(x syntax.Expr, what string) bool {
+	guard := hasGuard(x)
+	if guard && !(what == "global" && isA[*syntax.Unsafe](x)) {
+		return false
+	}
 	x = inUnsafe(x)
 	if f, ok := x.(*syntax.If); ok && f.Comptime {
 		return false
@@ -244,7 +258,7 @@ func (c *checker) notMade(x syntax.Expr, what string) bool {
 			continue
 		}
 		t := c.info.typeOf(s.X)
-		if t == None || isA[*Fixed](c.under(t)) {
+		if t == None || !guard && isA[*Fixed](c.under(t)) {
 			of := "`none`"
 			if t != None {
 				of = "an array of fixed size"

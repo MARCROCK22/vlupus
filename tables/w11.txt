@@ -1,0 +1,20 @@
+@@// c_m⏎const n = 1⏎⏎const k = match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_m⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_mp⏎const n = 1⏎⏎const k = (match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } })⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_mp⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = (match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } })⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_mu⏎const n = 1⏎⏎const k = unsafe { match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_mu⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = unsafe { match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_ms⏎const n = 1⏎⏎const k = match n { 1 { oi(true) or { 0 } } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_ms⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = match n { 1 { oi(true) or { 0 } } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_ml⏎const n = 1⏎⏎const k = [match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } }]⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_ml⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = [match n { 1 { if v := oi(true) { v } else { 0 } } else { 2 } }]⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_mc⏎const n = 1⏎⏎const k = match if v := oi(true) { v } else { 0 } { 4 { 1 } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_mc⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = match if v := oi(true) { v } else { 0 } { 4 { 1 } else { 2 } }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_l2⏎const n = 1⏎⏎const k = [if v := oi(true) { v } else { 0 }, match n { 1 { 5 } else { 2 } }]⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_l2⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = [if v := oi(true) { v } else { 0 }, match n { 1 { 5 } else { 2 } }]⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_fa⏎const n = 1⏎⏎const k = if n == 1 { if v := oi(true) { [v, 1]! } else { [0, 0]! } } else { [2, 2]! }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_fa⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = if n == 1 { if v := oi(true) { [v, 1]! } else { [0, 0]! } } else { [2, 2]! }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_no⏎const n = 1⏎⏎const k = if n == 1 { if v := oi(true) { ?int(v) } else { none } } else { none }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_no⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = if n == 1 { if v := oi(true) { ?int(v) } else { none } } else { none }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// c_fo⏎const n = 1⏎⏎const k = if n == 1 { [oi(true) or { 0 }, 1]! } else { [2, 2]! }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// g_fo⏎@[has_globals]⏎module main⏎⏎const n = 1⏎⏎__global k = if n == 1 { [oi(true) or { 0 }, 1]! } else { [2, 2]! }⏎⏎fn oi(ok bool) ?int {⏎⇥if ok {⏎⇥⇥return 4⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
