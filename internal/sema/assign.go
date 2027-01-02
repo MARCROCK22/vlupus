@@ -1355,7 +1355,8 @@ func (c *checker) mutable(x syntax.Expr, action string) {
 				return
 			}
 		case *syntax.Selector:
-			if _, ok := c.info.typeOf(t.X).(*moduleRef); ok {
+			switch c.info.typeOf(t.X).(type) {
+			case *moduleRef, *typeValue:
 				c.constantOf(t, action)
 				return
 			}
