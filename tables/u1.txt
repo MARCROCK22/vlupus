@@ -1,0 +1,85 @@
+@@// c_addr⏎fn main() {⏎⇥x := 5⏎⇥p := __addr(x)⏎⇥println(*p)⏎}
+@@// c_chan⏎fn main() {⏎⇥c := chan int(5)⏎⇥println(c)⏎}
+@@// c_chan2⏎fn main() {⏎⇥c := (chan int)(5)⏎⇥println(c)⏎}
+@@// c_thr⏎fn main() {⏎⇥t := thread(0)⏎⇥println(t)⏎}
+@@// c_thr2⏎fn main() {⏎⇥t := thread int(0)⏎⇥println(t)⏎}
+@@// c_opt⏎fn f() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := ?f(1)⏎⇥println(x)⏎}
+@@// c_opt2⏎fn main() {⏎⇥n := 1⏎⇥x := ?n(1)⏎⇥println(x)⏎}
+@@// m_all⏎struct C.Point {⏎⇥x int⏎}⏎⏎fn main() {⏎⇥x := 1⏎⇥match x {⏎⇥⇥C.EOF + 1 { println("a") }⏎⇥⇥else {}⏎⇥}⏎}
+@@// m_all2⏎import math⏎⏎fn main() {⏎⇥x := 1⏎⇥match x {⏎⇥⇥C.EOF + 1, 3 { println("a") }⏎⇥⇥else {}⏎⇥}⏎⇥println(math.pi)⏎}
+@@// m_lst⏎fn main() {⏎⇥x := 1⏎⇥match x {⏎⇥⇥[1, 2][0] { println("a") }⏎⇥⇥else {}⏎⇥}⏎}
+@@// m_enm⏎enum En {⏎⇥a⏎⇥int⏎}⏎⏎fn main() {⏎⇥x := En.a⏎⇥match x {⏎⇥⇥En.int { println("a") }⏎⇥⇥else { println("b") }⏎⇥}⏎}
+@@// m_enm2⏎enum En {⏎⇥a⏎⇥Be⏎}⏎⏎fn main() {⏎⇥x := En.a⏎⇥match x {⏎⇥⇥En.Be { println("a") }⏎⇥⇥else { println("b") }⏎⇥}⏎}
+@@// m_mod⏎import net.http⏎⏎fn main() {⏎⇥x := http.Status.ok⏎⇥match x {⏎⇥⇥http.Status.ok { println("a") }⏎⇥⇥else { println("b") }⏎⇥}⏎}
+@@// m_mod2⏎import net.http⏎⏎fn main() {⏎⇥x := http.Method.get⏎⇥match x {⏎⇥⇥http.Method.get, .post { println("a") }⏎⇥⇥else { println("b") }⏎⇥}⏎}
+@@// n_ifc⏎@[generated]⏎module main⏎⏎interface Sh {⏎⇥_typ int⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// n_dbl⏎@[generated]⏎module main⏎⏎struct A__b {}⏎⏎fn main() {⏎⇥println(A__b{})⏎}
+@@// n_end⏎@[generated]⏎module main⏎⏎struct Ab_ {}⏎⏎fn main() {⏎⇥println(Ab_{})⏎}
+@@// n_fnv⏎@[generated]⏎module main⏎⏎struct println {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// d_dfr⏎fn main() {⏎⇥defer(fn) {⏎⇥⇥println("b")⏎⇥}⏎⇥println("a")⏎}
+@@// ct_std⏎fn main() {⏎⇥$if c_standard {⏎⇥⇥println("a")⏎⇥}⏎}
+@@// ct_plt⏎fn main() {⏎⇥$if linux ? {⏎⇥⇥println("a")⏎⇥} $else {⏎⇥⇥println("b")⏎⇥}⏎}
+@@// ct_typ⏎struct Ab {⏎⇥l []int⏎⇥n int⏎}⏎⏎fn main() {⏎⇥$for f in Ab.fields {⏎⇥⇥$if f.typ == []int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@// ct_mat⏎const n = 5⏎⏎fn main() {⏎⇥$match n {⏎⇥⇥5 { println("a") }⏎⇥⇥"a" { println("b") }⏎⇥⇥$else { println("c") }⏎⇥}⏎}
+@@// co_mod⏎fn f(mut l []int)⏎⇥modifies 5⏎{⏎⇥l << 1⏎}⏎⏎fn main() {⏎⇥mut l := [1]⏎⇥f(mut l)⏎⇥println(l)⏎}
+@@// co_mod2⏎const k = 5⏎⏎fn f(mut l []int)⏎⇥modifies k⏎{⏎⇥l << 1⏎}⏎⏎fn main() {⏎⇥mut l := [1]⏎⇥f(mut l)⏎⇥println(l)⏎}
+@@// i_not⏎struct B {}⏎⏎struct A implements B {}⏎⏎fn main() {⏎⇥println(A{})⏎}
+@@// i_two⏎interface B {}⏎⏎struct A implements B, B {}⏎⏎fn main() {⏎⇥println(A{})⏎}
+@@// at_for⏎@[attribute: "thing"]⏎struct Nm {⏎⇥name string⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// at_for2⏎@[attribute: thing]⏎struct Nm {⏎⇥name string⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// cs_sum⏎type Su = int | string⏎⏎fn main() {⏎⇥n := 1⏎⇥x := ?Su(&n)⏎⇥println(x)⏎}
+@@// cs_nil⏎struct C.FILE {}⏎⏎fn main() {⏎⇥x := C.FILE(nil)⏎⇥_ = x⏎}
+@@// cs_nil2⏎#include <time.h>⏎⏎struct C.tm {⏎⇥tm_sec int⏎}⏎⏎fn main() {⏎⇥x := unsafe { C.tm(nil) }⏎⇥println(x.tm_sec)⏎}
+@@// im_own⏎module main⏎⏎import main⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// dp_soon⏎@[deprecated: "use g"]⏎@[deprecated_after: "2026-11-15"]⏎fn f() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(f())⏎}
+@@// q_alone⏎fn main() {⏎⇥x := ?⏎⇥println(x)⏎}
+@@// q_alone2⏎fn f(x ?int) {⏎⇥println(x)⏎}⏎⏎fn main() {⏎⇥f(?)⏎}
+@@// s_old⏎import time⏎⏎fn main() {⏎⇥c := chan int{}⏎⇥select {⏎⇥⇥x := <-c {⏎⇥⇥⇥println(x)⏎⇥⇥}⏎⇥⇥> 10 * time.millisecond {⏎⇥⇥⇥println("late")⏎⇥⇥}⏎⇥}⏎}
+@@// b_bits⏎fn main() {⏎⇥println(bitsof)⏎}
+@@// b_bits2⏎fn main() {⏎⇥x := bitsof⏎⇥println(x)⏎}
+@@// as_non⏎type Su = int | string⏎⏎fn main() {⏎⇥s := Su(1)⏎⇥x := s as⏎⇥println(x)⏎}
+@@// as_non2⏎type Su = int | string⏎⏎fn main() {⏎⇥s := Su(1)⏎⇥println(s as )⏎}
+@@// sq_opt⏎import db.sqlite⏎⏎struct Us {⏎⇥id int @[primary]⏎}⏎⏎fn g(db sqlite.DB) ?[]Us {⏎⇥return sql db {⏎⇥⇥select from Us⏎⇥}?⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// th_lit⏎fn main() {⏎⇥t := thread int{}⏎⇥println(t)⏎}
+@@// th_lit2⏎fn main() {⏎⇥t := thread{}⏎⇥println(t)⏎}
+@@// ty_of⏎fn main() {⏎⇥x := 1⏎⇥println(typeof(x))⏎}
+@@// in_enm⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎fn main() {⏎⇥x := En.a⏎⇥println(x in .a)⏎}
+@@// in_mut⏎interface Sh {⏎⇥ar() int⏎}⏎⏎struct Sq {⏎⇥a int⏎}⏎⏎fn (s Sq) ar() int {⏎⇥return s.a⏎}⏎⏎fn f(mut s Sh, l []Sq) bool {⏎⇥return s in l⏎}⏎⏎fn main() {⏎⇥mut s := Sh(Sq{1})⏎⇥println(f(mut s, [Sq{1}]))⏎}
+@@// ge_ptr⏎struct Bo[T] {⏎⇥a T⏎}⏎⏎fn main() {⏎⇥b := Bo[int]{5}⏎⇥p := voidptr(&b)⏎⇥x := &Bo[int](p)⏎⇥println(x.a)⏎}
+@@// ma_vp⏎fn main() {⏎⇥n := 5⏎⇥p := voidptr(&n)⏎⇥match p {⏎⇥⇥p { println("a") }⏎⇥⇥else { println("b") }⏎⇥}⏎}
+@@// ma_shr⏎struct St {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥shared s := St{1}⏎⇥rlock s {⏎⇥⇥match s {⏎⇥⇥⇥St{1} { println("a") }⏎⇥⇥⇥else { println("b") }⏎⇥⇥}⏎⇥}⏎}
+@@// fd_nil⏎struct Ho {⏎⇥f fn () = voidptr(0)⏎}⏎⏎fn main() {⏎⇥h := Ho{}⏎⇥println(h.f == unsafe { nil })⏎}
+@@// fd_nil2⏎struct Ho {⏎⇥f fn () = voidptr(unsafe { nil })⏎}⏎⏎fn main() {⏎⇥h := Ho{}⏎⇥println(1)⏎⇥_ = h⏎}
+@@// fd_opt⏎struct Ho {⏎⇥f ?&int = voidptr(0)⏎}⏎⏎fn main() {⏎⇥h := Ho{}⏎⇥println(h.f == none)⏎}
+@@// fd_opt2⏎struct Ho {⏎⇥f ?&int = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥h := Ho{}⏎⇥println(h.f == none)⏎}
+@@// no_fn⏎type Cb = fn (int) int⏎⏎fn main() {⏎⇥x := Cb(none)⏎⇥println(1)⏎⇥_ = x⏎}
+@@// pt_str⏎fn main() {⏎⇥n := u8(65)⏎⇥p := &n⏎⇥println(string(p))⏎}
+@@// vp_st⏎struct St {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥s := St{1}⏎⇥p := voidptr(&s)⏎⇥x := St(p)⏎⇥println(x.a)⏎}
+@@// rf_st⏎struct St {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥s := &St{1}⏎⇥x := St(s)⏎⇥println(x.a)⏎}
+@@// mu_fld⏎struct St {⏎mut:⏎⇥l []int⏎}⏎⏎fn g() St {⏎⇥return St{ l: [3, 1, 2] }⏎}⏎⏎fn main() {⏎⇥g().l.sort()⏎⇥println(1)⏎}
+@@// sh_prt⏎struct St {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥mut l := []shared St{}⏎⇥l << shared St{1}⏎⇥println(l[0])⏎}
+@@// sh_prt2⏎struct St {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥shared s := St{1}⏎⇥l := [s]⏎⇥println(l[0])⏎}
+@@// un_met⏎interface Sh {⏎⇥@[unsafe]⏎⇥ar() int⏎}⏎⏎struct Sq {⏎⇥a int⏎}⏎⏎fn (s Sq) ar() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥s := Sh(Sq{1})⏎⇥f := s.ar⏎⇥println(1)⏎⇥_ = f⏎}
+@@// al_mat⏎fn main() {⏎⇥x := 1⏎⇥match x {⏎⇥⇥x { println("a") }⏎⇥⇥2 { println("b") }⏎⇥⇥else { println("c") }⏎⇥}⏎}
+@@// in_giv⏎fn init() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@// co_own⏎const int.zero = 5⏎⏎fn main() {⏎⇥println(int.zero)⏎}
+@@// co_own2⏎const string.zero = 5⏎⏎fn main() {⏎⇥println(string.zero)⏎}
+@@// sq_db⏎import db.sqlite⏎⏎struct Us {⏎⇥id int @[primary]⏎}⏎⏎fn g() !sqlite.DB {⏎⇥return sqlite.connect(":memory:")!⏎}⏎⏎fn main() {⏎⇥x := sql g()! {⏎⇥⇥select from Us⏎⇥}!⏎⇥println(x)⏎}
+@@// sq_db2⏎import db.sqlite⏎⏎struct Us {⏎⇥id int @[primary]⏎}⏎⏎fn main() {⏎⇥x := sql sqlite.connect(":memory:")! {⏎⇥⇥select from Us⏎⇥}!⏎⇥println(x)⏎}
+@@// sq_wr⏎import db.sqlite⏎⏎struct Us {⏎⇥id int @[primary]⏎}⏎⏎struct Ho {⏎⇥db ?sqlite.DB⏎}⏎⏎fn main() {⏎⇥h := Ho{}⏎⇥x := sql h.db {⏎⇥⇥select from Us⏎⇥}!⏎⇥println(x)⏎}
+@@// sq_no⏎import db.sqlite⏎⏎struct Us {⏎⇥id int @[primary]⏎}⏎⏎fn main() {⏎⇥db := 5⏎⇥x := sql db {⏎⇥⇥select from Us⏎⇥}!⏎⇥println(x)⏎⇥_ = sqlite.connect(":memory:")!⏎}
+@@// st_map⏎fn f() {⏎⇥unsafe {⏎⇥⇥static m := map[string]int{}⏎⇥⇥println(m.len)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f()⏎}
+@@// st_map2⏎@[unsafe]⏎fn f() {⏎⇥mut static m := { "a": 1 }⏎⇥m["b"] = 2⏎⇥println(m.len)⏎}⏎⏎fn main() {⏎⇥unsafe { f() }⏎}
+@@// ma_uns⏎fn f() (int, ?int) {⏎⇥return 1, 2⏎}⏎⏎fn g() (int, ?int) {⏎⇥return unsafe { f() }⏎}⏎⏎fn main() {⏎⇥a, b := g()⏎⇥println("${a} ${b}")⏎}
+@@// ma_unc⏎fn f() (int, int) {⏎⇥return 1, 2⏎}⏎⏎fn g() (int, f64) {⏎⇥return unsafe { f() }⏎}⏎⏎fn main() {⏎⇥a, b := g()⏎⇥println("${a} ${b}")⏎}
+@@// fo_typ⏎fn main() {⏎⇥for x in []int {⏎⇥⇥println(x)⏎⇥}⏎}
+@@// fo_bol⏎fn main() {⏎⇥b := true⏎⇥for x in b {⏎⇥⇥println(x)⏎⇥}⏎}
+@@// br_unc⏎fn f() (int, int) {⏎⇥return 1, 2⏎}⏎⏎fn g(b bool) (int, f64) {⏎⇥return if b { f() } else { 1, 2.5 }⏎}⏎⏎fn main() {⏎⇥a, b := g(true)⏎⇥println("${a} ${b}")⏎}
+@@// br_unc2⏎fn f() (int, int) {⏎⇥return 1, 2⏎}⏎⏎fn g(b bool) (int, f64) {⏎⇥return if b { f() } else { f() }⏎}⏎⏎fn main() {⏎⇥a, b := g(true)⏎⇥println("${a} ${b}")⏎}
+@@// or_enm⏎fn f() ?int {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥x := f() or { .red }⏎⇥println(x)⏎}
+@@// ra_str⏎fn main() {⏎⇥println("a" in 0 .. 5)⏎}
+@@// ra_ptr⏎fn main() {⏎⇥n := 1⏎⇥p := &n⏎⇥println(p in 0 .. 5)⏎}
+@@// wi_num⏎fn main() {⏎⇥x := u128(340282366920938463463374607431768211456)⏎⇥println(x)⏎}
+@@// wi_num2⏎fn main() {⏎⇥x := i128(-170141183460469231731687303715884105729)⏎⇥println(x)⏎}
+@@// si_non⏎fn main() {⏎⇥x := -none⏎⇥println(x)⏎}
+@@// is_enm⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎fn main() {⏎⇥println(.a is En)⏎}
