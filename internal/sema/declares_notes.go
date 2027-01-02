@@ -28,7 +28,7 @@ func (c *checker) outdated(n syntax.Node, o *Object) {
 		attrs = constAttrs(o)
 	}
 	if len(attrs) > 0 && len(c.tparams) == 0 && c.ruled() {
-		c.deprecated(n, o.Name, attrs, o.Unit.File.Src)
+		c.deprecated(n, o.Full(), attrs, o.Unit.File.Src)
 	}
 }
 

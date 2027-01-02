@@ -216,7 +216,8 @@ func (w *World) OtherMembers(pkg *Package, unit *Unit, t Type, static bool, ther
 		if static {
 			h.Statics(recv, func(o *Object) {
 				if o = there(o); o != nil {
-					add(Member{Obj: o, Name: o.Name, Type: w.Signature(o)})
+					t := w.typeOf(o, nil)
+					add(Member{Obj: o, Name: o.Name, Method: o.Kind == FnObj, Type: t})
 				}
 			})
 			return false
@@ -482,7 +483,7 @@ func (w *World) redeclared(o *Object, same bool) []*Object {
 	}
 	d, _ := o.Node.(*syntax.FnDecl)
 	switch {
-	case d != nil && (d.Receiver != nil || d.Static != nil):
+	case d != nil && (d.Receiver != nil || d.Static != nil), o.Of() != "":
 		for _, recv := range append(all.alike(receiverOf(o)), receiverOf(o)) {
 			first := []*Object{all.methods[methodKey{recv, o.Name}], all.statics[methodKey{recv, o.Name}]}
 			for _, x := range slices.Concat(first, all.others) {
@@ -504,7 +505,7 @@ func (w *World) redeclared(o *Object, same bool) []*Object {
 // further lists the declarations of what o declares that p has besides the one that counts.
 func (p *Package) further(o *Object) (out []*Object) {
 	list, recv := p.again, ""
-	if d, ok := o.Node.(*syntax.FnDecl); ok && (d.Receiver != nil || d.Static != nil) {
+	if d, ok := o.Node.(*syntax.FnDecl); ok && (d.Receiver != nil || d.Static != nil) || o.Of() != "" {
 		list, recv = p.others, receiverOf(o)
 	}
 	for _, x := range list {
@@ -634,7 +635,7 @@ func (p *Package) Receivers(u *Unit, name string) (types []*Object) {
 	return types
 }
 
-// OwnerOf returns the type that a field, enum value or method belongs to.
+// OwnerOf returns the type that a field, an enum value, a method or a constant belongs to.
 func (w *World) OwnerOf(o *Object) Type {
 	if o.Owner != nil {
 		return named(o.Owner, nil)
@@ -649,7 +650,7 @@ func (w *World) OwnerOf(o *Object) Type {
 	return nil
 }
 
-// receiverOf names the type that a method or static function is declared on.
+// receiverOf names the type that a method, a static function or a constant is declared on.
 func receiverOf(o *Object) string {
 	if d, ok := o.Node.(*syntax.FnDecl); ok {
 		switch {
@@ -659,5 +660,5 @@ func receiverOf(o *Object) string {
 			return d.Static.Name
 		}
 	}
-	return ""
+	return o.Of()
 }
