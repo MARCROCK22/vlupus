@@ -371,7 +371,7 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 	word := isA[*Chan](f) || f == Bool || f == Nil || isA[*Fn](f) || c.isKind(from, EnumObj)
 	switch u := c.under(to).(type) {
 	case *Option:
-		if _, both := c.under(from).(*Option); !both {
+		if !isOption(f) && !isOption(c.under(u.Elem)) {
 			c.reshapes(x, whole, u.Elem, from)
 		}
 		return

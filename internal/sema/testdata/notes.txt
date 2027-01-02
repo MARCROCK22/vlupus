@@ -1087,3 +1087,52 @@ fn main() {
 	c, d := sf_numbers()
 	println('${a} ${b} ${c} ${d}')
 }
+-- an_or_in_a_constant.v --
+@[has_globals]
+module main
+
+const co_level = 1
+const co_sizes = [10, 20]
+const co_word = 'ab'
+const co_ages = {
+	'a': 1
+}
+const co_third = co_sizes[2] or { 30 } // WARNING V forgets this `or` in a constant, so the program panics if the element is not there: write a function that returns it, and call that here
+const co_letter = co_word[2] or { `c` } // WARNING V forgets this `or` in a constant, so the program panics if the element is not there: write a function that returns it, and call that here
+const co_branch = if co_level == 1 { co_sizes[2] or { 30 } } else { 0 } // WARNING V forgets this `or` in a constant, so the program panics if the element is not there: write a function that returns it, and call that here
+const co_age = co_ages['b'] or { 30 } // WARNING V forgets this `or` in a constant, so a key that is not there gives the zero value of `int`: write a function that returns it, and call that here
+const co_guard = if size := co_sizes[2] { size } else { 30 }
+const co_later = fn () int {
+	return co_sizes[2] or { 30 }
+}
+const co_match = (match co_level {
+	1 { co_read(2) or { 30 } } // ERROR V makes no constant of a `match` with an `or` at the end of a branch: put parentheses around it, as in `(co_read(2) or { ... })`
+	else { 0 }
+})
+const co_parens = (match co_level {
+	1 { (co_read(2) or { 30 }) }
+	else { 0 }
+})
+const co_if = if co_level == 1 { co_read(2) or { 30 } } else { 0 }
+
+__global co_global = co_sizes[2] or { 30 } // WARNING V forgets this `or` in a global, so the program panics if the element is not there: write a function that returns it, and call that here
+__global co_chosen = match co_level {
+	1 { co_sizes[2] or { 30 } }
+	else { 0 }
+}
+__global co_called = match co_level {
+	1 { co_read(2) or { 30 } } // ERROR V makes no global of a `match` with an `or` at the end of a branch: put parentheses around it, as in `(co_read(2) or { ... })`
+	else { 0 }
+}
+
+fn co_read(i int) ?int {
+	if i < co_sizes.len {
+		return co_sizes[i]
+	}
+	return none
+}
+
+fn main() {
+	println('${co_third} ${co_letter} ${co_branch} ${co_age} ${co_guard} ${co_match} ${co_parens} ${co_if}')
+	println('${co_global} ${co_chosen} ${co_called} ${co_later()}')
+}

@@ -90,7 +90,7 @@ func (w *World) Fits(pkg *Package, to, from Type) bool {
 			_, ref = w.Under(pkg, opt.Elem).(*Pointer)
 			return ref && w.Fits(pkg, opt.Elem, from)
 		}
-		return w.Fits(pkg, opt.Elem, from)
+		return !isOption(w.Under(pkg, opt.Elem)) && w.Fits(pkg, opt.Elem, from)
 	}
 	n, ok := tu.(*Named)
 	if !ok || !known(n) || !known(from) || fu == Void {

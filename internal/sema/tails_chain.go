@@ -2,6 +2,7 @@ package sema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
 )
@@ -194,11 +195,13 @@ func (c *checker) noConstant(x syntax.Expr) {
 			in = s.X
 		}
 	}
-	if y, ok := in.(*syntax.Match); ok && !y.Comptime {
+	if y, ok := in.(*syntax.Match); ok && !y.Comptime && !hasGuard(x) {
 		c.rule(syntax.Span{P: y.P, E: y.P + int32(len("match"))}, Error, "constant", "V makes no constant of a `match` alone: put parentheses around it, as in `(match "+c.text(y.Subject)+" { ... })`")
 		return
 	}
-	c.notMade(x, "constant")
+	if !c.notMade(x, "constant") {
+		c.losesOr(x, "constant")
+	}
 }
 
 // noGlobal is noConstant for a global. V leaves out what a `match` gives there, unless it is all of the value.
@@ -206,7 +209,8 @@ func (c *checker) noGlobal(x syntax.Expr) {
 	if !c.ruled() || c.notMade(x, "global") {
 		return
 	}
-	if isA[*syntax.Match](inUnsafe(x)) {
+	c.losesOr(x, "global")
+	if isA[*syntax.Match](inUnsafe(x)) || hasGuard(x) {
 		return
 	}
 	told := false
@@ -229,9 +233,68 @@ func (c *checker) noGlobal(x syntax.Expr) {
 	syntax.Walk(x, look)
 }
 
+// hasGuard reports whether x has an `if v := f() {`, outside of other functions. V keeps in a variable what such an `if` gives when
+// it is the value of a constant or of a global.
+func hasGuard(x syntax.Expr) (found bool) {
+	syntax.Walk(x, func(n syntax.Node) bool {
+		found = found || isA[*syntax.Guard](n)
+		return !found && !isA[*syntax.FnLit](n)
+	})
+	return found
+}
+
+// losesOr warns of an `or` after the element of a list, of a map or of a text in x, the value of a constant or of a global as what
+// says: V forgets it.
+func (c *checker) losesOr(x syntax.Expr, what string) {
+	if hasGuard(x) {
+		return
+	}
+	var ors []*syntax.OrExpr
+	inMatch := false
+	syntax.Walk(x, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit:
+			return false
+		case *syntax.Match:
+			inMatch = inMatch || !n.Comptime
+		case *syntax.OrExpr:
+			ors = append(ors, n)
+		}
+		return true
+	})
+	if inMatch && what == "global" {
+		return
+	}
+	for _, or := range ors {
+		ix, ok := bare(or.X).(*syntax.Index)
+		if !ok || len(ix.Args) != 1 || isA[*syntax.Range](ix.Args[0]) {
+			continue
+		}
+		then := "the program panics if the element is not there"
+		switch t := c.base(c.info.typeOf(ix.X)).(type) {
+		case *Map:
+			then = "a key that is not there gives the zero value of `" + c.fmt(t.Val) + "`"
+		case *Array, *Fixed:
+		default:
+			if t != String {
+				continue
+			}
+		}
+		from, to := int32(or.X.End()), int32(or.Body.P)
+		if at := strings.Index(c.unit.File.Src[from:to], "or"); at >= 0 {
+			from, to = from+int32(at), from+int32(at+len("or"))
+		}
+		c.rule(syntax.Span{P: from, E: to}, Warning, "constant", "V forgets this `or` in a "+what+", so "+then+": write a function that returns it, and call that here")
+	}
+}
+
 // notMade reports the first branch of x, which is the value of a constant or of a global as what says, that gives `none` or an
 // array of fixed size.
 func (c *checker) notMade(x syntax.Expr, what string) bool {
+	guard := hasGuard(x)
+	if guard && !(what == "global" && isA[*syntax.Unsafe](x)) {
+		return false
+	}
 	x = inUnsafe(x)
 	if f, ok := x.(*syntax.If); ok && f.Comptime {
 		return false
@@ -243,8 +306,12 @@ func (c *checker) notMade(x syntax.Expr, what string) bool {
 		if !ok {
 			continue
 		}
+		if or, ok := s.X.(*syntax.OrExpr); ok && !guard && isA[*syntax.Match](x) && !isA[*syntax.Index](bare(or.X)) {
+			c.rule(or, Error, "constant", "V makes no "+what+" of a `match` with an `or` at the end of a branch: put parentheses around it, as in `("+c.text(or.X)+" or { ... })`")
+			return true
+		}
 		t := c.info.typeOf(s.X)
-		if t == None || isA[*Fixed](c.under(t)) {
+		if t == None || !guard && isA[*Fixed](c.under(t)) {
 			of := "`none`"
 			if t != None {
 				of = "an array of fixed size"

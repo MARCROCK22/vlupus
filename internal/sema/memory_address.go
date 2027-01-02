@@ -532,7 +532,10 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 		what = "a `" + c.fmt(in) + "`"
 	} else if _, ok := in.(*Array); ok && (lent || isAddress(c.under(t))) {
 		a, b := in, has
-		for elemOf(a) != nil && elemOf(b) != nil {
+		for range maxLevels {
+			if elemOf(a) == nil || elemOf(b) == nil {
+				break
+			}
 			a, b = c.under(elemOf(a)), c.under(elemOf(b))
 		}
 		if a == in || !c.isSum(a) && !c.isInterface(a) || identical(a, b) || c.isInterface(b) {
@@ -541,12 +544,12 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 		what = "`" + c.fmt(in) + "`"
 	} else if a, ok := in.(*Option); ok && lent {
 		b, ok := has.(*Option)
-		if !ok || c.storedAlike(deref(a.Elem), deref(b.Elem)) {
+		if !ok || c.storedAlike(deref(a.Elem), deref(b.Elem), 0) {
 			return false
 		}
 		what = "a `" + c.fmt(in) + "`"
 	} else if _, ok := in.(*Map); ok && lent && isA[*Map](has) {
-		if c.storedAlike(in, has) {
+		if c.storedAlike(in, has, 0) {
 			return false
 		}
 		what = "`" + c.fmt(in) + "`"
@@ -563,18 +566,18 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 
 // storedAlike reports whether V can read a value of type b where it is, as one of type a. It says that it
 // can if something is not known.
-func (c *checker) storedAlike(a, b Type) bool {
+func (c *checker) storedAlike(a, b Type, depth int) bool {
 	a, b = c.under(a), c.under(b)
-	if !known(a) || !known(b) {
+	if !known(a) || !known(b) || depth > maxLevels/2 {
 		return true
 	}
 	if x, ok := a.(*Map); ok {
 		y, ok := b.(*Map)
-		return ok && c.storedAlike(x.Key, y.Key) && c.storedAlike(x.Val, y.Val)
+		return ok && c.storedAlike(x.Key, y.Key, depth+1) && c.storedAlike(x.Val, y.Val, depth+1)
 	}
 	if x, ok := a.(*Array); ok {
 		if y, ok := b.(*Array); ok {
-			return c.storedAlike(x.Elem, y.Elem)
+			return c.storedAlike(x.Elem, y.Elem, depth+1)
 		}
 	}
 	return identical(a, b)

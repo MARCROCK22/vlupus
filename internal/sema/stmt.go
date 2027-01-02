@@ -506,7 +506,7 @@ func nested(x *syntax.ArrayLit) int {
 // copies reports x, the value of a new variable, if V does not let it have the same data as
 // something else without a word: it is a map, or a list that the variable can change.
 func (c *checker) copies(x syntax.Expr, t Type, mut bool) {
-	if c.unchecked() {
+	if c.unchecked() || c.given != nil { // V does not look at it in the instances of a function
 		return
 	}
 	if _, ok := t.(*Array); ok && mut {
@@ -1394,7 +1394,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 					c.toElement(o, r, rt)
 				}
 				if from, ok := r.(*syntax.Ident); ok {
-					if _, list := lt.(*Array); list && rt != nil && identical(lt, rt) && !c.unchecked() {
+					if _, list := lt.(*Array); list && rt != nil && identical(lt, rt) && !c.unchecked() && c.given == nil {
 						c.errorf(r, "copy", "`"+id.Name+"` would share its elements with `"+from.Name+"`: use `"+from.Name+".clone()`")
 					}
 					c.copies(r, rt, false)
@@ -3123,11 +3123,10 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	if k, ok := c.findCast(path(g.X)); ok && k.plain && len(c.tparams) == 0 {
 		c.rule(g.X, Error, "guard", "an `if` tells before that `"+c.text(bare(g.X))+"` is not `none`, so it cannot be tested with `:=`")
 	}
-	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
-		casts := c.casts
-		c.casts = 0
+	if _, wrapped := unwrap(c.option(t)); !wrapped && c.isCast(g.X) { // tested against none before
+		c.ignored = path(g.X) // but what is known of `m` counts in `m[key]`
 		t = c.typeQuietly(g.X)
-		c.casts = casts
+		c.ignored = ""
 		c.retype(g.X, t)
 	}
 	if c.optionBehind(t) == nil {

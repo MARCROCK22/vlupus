@@ -106,7 +106,7 @@ func leftmost(x syntax.Expr) syntax.Expr {
 
 // dumpsPrivate reports x, of type t, which `dump` is given, if that is a private struct of another module: V only writes it if it has its own `str`.
 func (c *checker) dumpsPrivate(x syntax.Expr, t Type) {
-	for {
+	for range maxLevels {
 		inner, wrapped := unwrap(c.option(t))
 		if p, ok := c.under(inner).(*Pointer); ok {
 			inner, wrapped = p.Elem, true

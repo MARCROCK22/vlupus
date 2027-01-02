@@ -2882,7 +2882,15 @@ func (c *checker) suits(t, got Type) bool {
 		}
 		return true
 	case basic != nil && isPtr:
-		return c.suits(t, from.(*Pointer).Elem) // V takes what it refers to
+		of := from.(*Pointer).Elem // V takes what it refers to
+		for range maxLevels {
+			p, more := c.under(of).(*Pointer)
+			if !more {
+				return c.suits(t, of)
+			}
+			of = p.Elem
+		}
+		return true
 	case isNumber(to):
 		if _, o := c.declOf(from); o != nil && o.Kind == EnumObj {
 			return false

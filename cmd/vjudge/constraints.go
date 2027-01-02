@@ -170,6 +170,15 @@ func (j *constraintJudge) closed(dir string, list []piece, v []ruled, l []remark
 	return out
 }
 
+// text returns the code of a piece in one line.
+func (p piece) text() string {
+	var out []string
+	for _, l := range p.lines {
+		out = append(out, strings.TrimSpace(l.text))
+	}
+	return strings.Join(out, " ⏎ ")
+}
+
 // onlyIn returns the lines that the first says something about and the other does not.
 func onlyIn(a, b remarks) (out []int) {
 	for n := range a {
@@ -218,7 +227,7 @@ func (j *constraintJudge) compare(at string, p piece, v ruled, l remarks, again 
 		case len(v.vague) > 0:
 			r.skip("reports in pieces where V says something without its place", 1, place+": "+line+": "+l[n][0]+". V: "+strings.Join(v.vague, " + "))
 		case len(v.remarks) == 0:
-			r.bad("false: "+general(l[n][0]), place, "%s: %s: %s. V takes all the piece", p.kind, line, l[n][0])
+			r.bad("false: "+general(l[n][0]), place, "%s: %s: %s. V takes all the piece: %s", p.kind, line, l[n][0], p.text())
 		case again == nil:
 			r.skip("reports in pieces with something else that V refuses, which other lines need", 1)
 		case again.silent != "" || again.stops:

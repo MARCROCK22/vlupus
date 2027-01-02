@@ -403,7 +403,11 @@ func (c *checker) holdsNone(u Type) bool {
 // alien reports whether V does not take x, of type t, into a list whose first element is of the
 // type first, which nothing else tells. It answers no when it cannot tell.
 func (c *checker) alien(x syntax.Expr, first, t Type) bool {
-	if first == nil || t == nil || identical(first, t) {
+	return c.alienDepth(x, first, t, 0)
+}
+
+func (c *checker) alienDepth(x syntax.Expr, first, t Type, depth int) bool {
+	if first == nil || t == nil || identical(first, t) || depth > maxLevels {
 		return false
 	}
 	a, b := c.nature(first), c.natureOf(x, t)
@@ -430,7 +434,7 @@ func (c *checker) alien(x syntax.Expr, first, t Type) bool {
 				return true
 			}
 		}
-		return c.alienInside(x, elemOf(c.under(first)), elemOf(c.under(t)))
+		return c.alienInside(x, elemOf(c.under(first)), elemOf(c.under(t)), depth+1)
 	case a == aMap && b == aMap:
 		m, n := c.under(first).(*Map), c.under(t).(*Map)
 		return !isWrittenList(x) && known(m) && known(n) && !identical(c.w.unaliased(c.pkg, m), c.w.unaliased(c.pkg, n))
@@ -452,12 +456,12 @@ func (c *checker) lone(t, u Type) bool {
 
 // alienInside is alien for what the lists hold: only one that is written there may hold other
 // numbers.
-func (c *checker) alienInside(x syntax.Expr, first, t Type) bool {
+func (c *checker) alienInside(x syntax.Expr, first, t Type, depth int) bool {
 	first = settle(first)
 	if a, b := c.nature(first), c.nature(t); (a == aNumber || a == aFlag) && (b == aNumber || b == aFlag) && !isWrittenList(x) {
 		return c.under(first) != c.under(t)
 	}
-	return c.alien(x, first, t)
+	return c.alienDepth(x, first, t, depth)
 }
 
 func isNone(x syntax.Expr) bool {

@@ -477,8 +477,12 @@ func (c *checker) isNatural(x syntax.Expr, t Type) bool {
 
 // differ reports whether x and y, of the types t and u, can never be equal for V.
 func (c *checker) differ(x, y syntax.Expr, t, u Type) bool {
+	return c.differDepth(x, y, t, u, 0)
+}
+
+func (c *checker) differDepth(x, y syntax.Expr, t, u Type, depth int) bool {
 	a, b := c.nature(t), c.nature(u)
-	if a == unclear || b == unclear || identical(t, u) {
+	if a == unclear || b == unclear || identical(t, u) || depth > maxLevels/2 { // a map has two to look at each time
 		return false
 	}
 	if a > b {
@@ -510,10 +514,10 @@ func (c *checker) differ(x, y syntax.Expr, t, u Type) bool {
 	case aList:
 		f, fixed := c.under(t).(*Fixed)
 		g, both := c.under(u).(*Fixed)
-		return c.elemsDiffer(x, y, elemOf(c.under(t)), elemOf(c.under(u))) || fixed && both && f.Len >= 0 && g.Len >= 0 && f.Len != g.Len
+		return c.elemsDifferDepth(x, y, elemOf(c.under(t)), elemOf(c.under(u)), depth) || fixed && both && f.Len >= 0 && g.Len >= 0 && f.Len != g.Len
 	case aMap:
 		t, u := c.under(t).(*Map), c.under(u).(*Map)
-		return c.elemsDiffer(x, y, t.Key, u.Key) || c.elemsDiffer(x, y, t.Val, u.Val)
+		return c.elemsDifferDepth(x, y, t.Key, u.Key, depth) || c.elemsDifferDepth(x, y, t.Val, u.Val, depth)
 	}
 	return false
 }
@@ -521,6 +525,10 @@ func (c *checker) differ(x, y syntax.Expr, t, u Type) bool {
 // elemsDiffer reports whether V does not compare a list, or a map, of elements of type t with one
 // of u. The numbers of one that is written there are of any type.
 func (c *checker) elemsDiffer(x, y syntax.Expr, t, u Type) bool {
+	return c.elemsDifferDepth(x, y, t, u, 0)
+}
+
+func (c *checker) elemsDifferDepth(x, y syntax.Expr, t, u Type, depth int) bool {
 	if t == nil || u == nil || identical(t, u) {
 		return false
 	}
@@ -540,7 +548,7 @@ func (c *checker) elemsDiffer(x, y syntax.Expr, t, u Type) bool {
 	case a == aNumber && b == aFlag, a == aFlag && b == aNumber:
 		return !isWrittenList(x) && !isWrittenList(y)
 	}
-	return c.differ(x, y, t, u)
+	return c.differDepth(x, y, t, u, depth+1)
 }
 
 func isWrittenList(x syntax.Expr) bool {
@@ -1137,12 +1145,17 @@ func (c *checker) turnsFixed(to, from Type) bool {
 		}
 		return elemOf(c.under(t))
 	}
-	for a, b := inside(to), inside(from); a != nil && b != nil; a, b = inside(a), inside(b) {
+	a, b := inside(to), inside(from)
+	for range maxLevels { // type Tree = []Tree
+		if a == nil || b == nil {
+			break
+		}
 		_, fixed := c.under(a).(*Fixed)
 		_, too := c.under(b).(*Fixed)
 		if fixed != too && c.nature(a) == aList && c.nature(b) == aList {
 			return true
 		}
+		a, b = inside(a), inside(b)
 	}
 	return false
 }

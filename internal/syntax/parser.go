@@ -2019,7 +2019,7 @@ func (p *parser) fnDecl(start int32, attrs []*Attr, pub bool) *FnDecl {
 		for _, q := range d.Params {
 			switch {
 			case d.Lang != "":
-			case q.Name == nil && q.typed():
+			case q.Name == nil && q.typed() && !q.takesAny():
 				p.errorAt(q.P, q.E, needsNames)
 			case q.Name != nil && int(q.P) < q.Type.Pos() && p.src[q.Type.Pos():q.Type.End()] == "...":
 				p.errorAt(int32(q.Type.Pos()), int32(q.Type.End()), "expected a type after `...`")
@@ -2046,6 +2046,12 @@ func (q *Param) typed() bool {
 		return x.Op != Ellipsis || x.X != nil
 	}
 	return true
+}
+
+// takesAny reports whether the type is `...T` or `?T`: V takes a parameter without a name then.
+func (q *Param) takesAny() bool {
+	x, ok := q.Type.(*PrefixType)
+	return ok && (x.Op == Ellipsis || x.Op == Question)
 }
 
 const needsNames = "a function with a body needs the names of its parameters"
