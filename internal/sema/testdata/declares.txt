@@ -1395,7 +1395,7 @@ fn main() {
 	mut e := one[int]
 	e = one // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
 	f, g := one, 1 // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
-	takes(gives)
+	takes(gives) // ERROR `gives` has type parameters: say which types it takes, as in `gives[int]`
 	takes(gives[int])
 	h := voidptr(one) // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
 	i := Holds{one} // ERROR `one` has type parameters: say which types it takes, as in `one[int]`
@@ -7389,7 +7389,7 @@ interface Shower {
 fn name_of[T]() string {
 	println(T.idx)
 	println(T.indirections)
-	println(T.size) // ERROR a type has no `size`: it has `name`, `idx`, `typ` and `indirections`
+	println(T.size) // ERROR `int` has no constant `size`, when `T` is `int`
 	return T.name
 }
 
