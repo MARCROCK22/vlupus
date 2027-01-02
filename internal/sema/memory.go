@@ -817,12 +817,8 @@ func (c *checker) constantReference(x syntax.Expr, want, got Type) bool {
 	if !ok || !identical(p.Elem, settle(got)) {
 		return false
 	}
-	id, ok := x.(*syntax.Ident)
-	if !ok {
-		return false
-	}
-	o := c.pkg.Lookup(id.Name)
-	return o != nil && o.Kind == ConstObj
+	o := c.constantNamed(x)
+	return o != nil && c.pkg.SameModule(o.Pkg)
 }
 
 // withoutPlace reports a, an argument of type t for a voidptr, if it is a value that is in no variable. V makes a reference of

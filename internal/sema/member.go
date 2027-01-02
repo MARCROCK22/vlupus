@@ -1063,6 +1063,9 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 	}
 	if p := e.at(n.Pkg); p != nil && n.local == nil {
 		if s := e.within(p, n.Name, func(p *Package) *Object { return p.static(n.Name, name) }); s != nil {
+			if s.Kind == ConstObj {
+				return Member{Obj: s, Name: name, Type: e.w.typeOf(s, e.busy)}, present
+			}
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
 				sig = f

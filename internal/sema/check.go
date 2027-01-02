@@ -634,7 +634,11 @@ func (c *checker) topLevel(stmts []syntax.Stmt) {
 			for _, spec := range d.Specs {
 				c.guarded(spec, func() {
 					c.attributes(spec.Attrs)
-					c.defTop(spec.Name)
+					if spec.Static != nil {
+						c.ofType(spec)
+					} else {
+						c.defTop(spec.Name)
+					}
 					c.constRules(spec)
 					if spec.Type != nil {
 						c.typ(spec.Type)

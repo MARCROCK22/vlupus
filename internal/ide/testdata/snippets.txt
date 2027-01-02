@@ -4686,8 +4686,8 @@
 2:11 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎type Ar = [Co]int⏎fn main() {⏎x := Ar{}⏎println(x[.b])⏎}
 2:11 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎type Ar = [Co]int⏎fn main() {⏎x := Ar{}⏎println(x[1])⏎}
 2:9 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎fn f() ?[Co]int {⏎return none⏎}⏎fn main() {⏎x := f() or { return }⏎println(x[.b])⏎}
-2:11 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn f[T]() {⏎println(T.foo)⏎}⏎fn main() {⏎f[int]()⏎}
-5:11 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@struct St {⏎a int⏎}⏎fn f[T]() {⏎println(T.a)⏎}⏎fn main() {⏎f[St]()⏎}
+2:11 `int` has no constant `foo`, when `T` is `int`	@@fn f[T]() {⏎println(T.foo)⏎}⏎fn main() {⏎f[int]()⏎}
+5:11 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St {⏎a int⏎}⏎fn f[T]() {⏎println(T.a)⏎}⏎fn main() {⏎f[St]()⏎}
 5:12 the type `St` has no `fields`	@@struct St {⏎a int⏎}⏎fn main() {⏎println(St.fields)⏎}
 5:12 the type `St` has no `name`	@@struct St {⏎a int⏎}⏎fn main() {⏎println(St.name)⏎}
 2:13 a method of `int` can only be called: write a function that does it	@@fn main() {⏎println(int.str)⏎}
@@ -4697,7 +4697,7 @@
 2:13 the type `string` has no `trim_spac`	@@fn main() {⏎x := string.trim_spac⏎println(x(' a '))⏎}
 11:9 `f` is a method of the values of `St`, not of the type: write it after one of them	@@struct Sb {⏎a int⏎}⏎fn (s Sb) f() int {⏎return 1⏎}⏎struct St {⏎Sb⏎}⏎fn main() {⏎x := St.f⏎println(x(St{}))⏎}
 3:12 the type `Su` has no `name`	@@type Su = int | string⏎fn main() {⏎println(Su.name)⏎}
-2:11 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn f[T](x T) {⏎println(T.foo)⏎}⏎fn main() {⏎f(1)⏎}
+2:11 `int` has no constant `foo`, when `T` is `int`	@@fn f[T](x T) {⏎println(T.foo)⏎}⏎fn main() {⏎f(1)⏎}
 2:9 a method of `u8` can only be called: write a function that does it	@@fn main() {⏎x := u8.is_digit⏎println(x(`1`))⏎}
 2:10 a method of `f64` can only be called: write a function that does it	@@fn main() {⏎x := f64.str⏎println(x(1))⏎}
 2:11 a method of `rune` can only be called: write a function that does it	@@fn main() {⏎x := rune.str⏎println(x(`a`))⏎}
@@ -4715,7 +4715,7 @@
 1:18 unexpected `println`, expected the end of the line	@@fn g[T](t T) { T println(t) }⏎fn main() { g(1) }
 1:16 the value of `T` is not used	@@fn g[T](t T) { T⏎println(t) }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { int { println(t) } string {} else {} } }⏎fn main() { g(1) }
-1:18 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn g[T](t T) { T.foo = t⏎println(t) }⏎fn main() { g(1) }
+1:18 `int` has no constant `foo`, when `T` is `int`	@@fn g[T](t T) { T.foo = t⏎println(t) }⏎fn main() { g(1) }
 1:25 the value of `T` is not used	@@fn g[T](t T) { unsafe { T }⏎println(t) }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { int { println(t) } else {} } }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { T { println(t) } else {} } }⏎fn main() { g(1) }

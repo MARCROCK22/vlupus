@@ -199,7 +199,7 @@ func (c *checker) sharesChange(x syntax.Expr, direct bool) {
 		var t Type
 		if o := c.fixedLocal(y); o != nil {
 			t = o.Type
-		} else if g := c.lookupQuiet(Plain(y.Name)); g != nil && g.Kind == ConstObj {
+		} else if c.constantNamed(y) != nil {
 			t = c.info.typeOf(y)
 		} else {
 			return
