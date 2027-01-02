@@ -381,6 +381,9 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 		if c.interfaceOf(from) != nil && (isA[*Pointer](c.under(u.Elem)) || c.assignable(from, u.Elem)) {
 			return // the one that it holds
 		}
+		if l, ok := c.under(u.Elem).(*Array); ok && isA[*Named](u.Elem) && isA[*Array](f) && identical(l, f) {
+			return // V takes the address of the list for an alias of its type
+		}
 		bad = wide && known(u.Elem) && !c.isSum(u.Elem) && c.interfaceOf(u.Elem) == nil && !(f == String && u.Elem != String && c.under(u.Elem) == String)
 	case *Fn:
 		bad = wide
@@ -397,7 +400,7 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 	case *Named:
 		bad = wide && c.isKind(u, EnumObj) || c.isUntyped(u) && isA[*Array](f)
 	}
-	if bad && (!wide || sized || c.isItself(x, from)) {
+	if bad && (!wide || sized || c.isItself(x, from)) && !(c.isInterface(from) && c.isSeveral(x)) { // there V takes the one that it has
 		why := "`" + c.fmt(settle(from)) + "` cannot be cast to `" + c.fmt(whole) + "`"
 		if u := c.under(to); f == String && isA[*Fn](u) {
 			why = "a string is no function"

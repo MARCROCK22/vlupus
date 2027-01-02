@@ -77,6 +77,24 @@ func (c *checker) mixedNumbers(x *syntax.Binary, a, b Type) bool {
 	return true
 }
 
+// packedWithDecimal reports an operation x between an integer such as u24 and a decimal number.
+func (c *checker) packedWithDecimal(x *syntax.Binary, a, b Type) bool {
+	side, t, other := x.X, a, b
+	if !packed(c.under(t)) {
+		side, t, other = x.Y, b, a
+	}
+	n, ok := c.under(t).(*Basic)
+	if !ok || !packed(n) || !isFloat(c.under(other)) {
+		return false
+	}
+	msg := "`" + x.Op.String() + "` does not take a `" + c.fmt(t) + "` with a decimal number"
+	if n.bits <= 64 {
+		msg += ": write `f64(" + c.text(bare(side)) + ")`"
+	}
+	c.errorf(x, "mismatch", msg)
+	return true
+}
+
 // bounds returns the first and the last number of t, if it has only some of them.
 func (e *env) bounds(t Type) (low, high int64, ok bool) {
 	d := e.aliasDecl(t)

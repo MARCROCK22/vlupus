@@ -15,6 +15,7 @@ func (c *checker) shown(x syntax.Expr, t Type) {
 		c.mistake(x, "format", "a `char` cannot go in a string: convert it, as in `u8("+c.source(x)+").ascii_str()`")
 		return
 	}
+	c.callsNothing(x, t, nil)
 	src, at := c.unit.File.Src, x.End()
 	for at < len(src) && (src[at] == ' ' || src[at] == '\t') {
 		at++
