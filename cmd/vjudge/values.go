@@ -494,7 +494,7 @@ func (w *tryout) ask(why string, list []*rewrite, none bool) (out []*fault) {
 		out = append(out, f)
 	}
 	if err != nil && len(out) == 0 { // it does not say that all is right
-		w.r.bad("V fails without an error", w.c.rel(w.p.input[0]), "%s: %v: %.300s", why, err, text)
+		w.r.bad("V fails without an error", w.c.rel(w.p.input[0]), "%s: %v: %.300s (%s)", why, err, text, strings.Join(flags, " "))
 	}
 	return out
 }

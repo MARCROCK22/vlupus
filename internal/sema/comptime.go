@@ -169,10 +169,13 @@ func (c *checker) compiledCall(x *syntax.ComptimeCall, types []Type) {
 			bad(x, name+" needs the expression to compute while the code is compiled")
 		case len(x.Args) > 1:
 			bad(x.Args[1], name+" takes one expression")
+		case strings.HasPrefix(strings.TrimSpace(c.unit.File.Src[x.Args[0].End():x.End()]), ","):
+			bad(x, name+" takes one expression, without a comma after it")
 		default:
 			c.precomputes = true
-			c.typeless(x.Args[0])
-			c.atCompileTime(x.Args[0])
+			if c.typeless(x.Args[0]); !c.unrun[x] {
+				c.atCompileTime(x.Args[0])
+			}
 		}
 	case "compile_error", "compile_notice", "compile_warn":
 		c.says(x)
@@ -264,7 +267,7 @@ func (c *checker) givenEarly(x *syntax.Call) {
 		case *syntax.Selector:
 			fn = f.X
 		case *syntax.ComptimeCall:
-			if f.Runs() {
+			if f.Runs() && !c.unrun[f] {
 				for _, a := range x.Args {
 					c.atCompileTime(a.X)
 				}
@@ -327,6 +330,93 @@ func (c *checker) atCompileTime(x syntax.Node) {
 			c.rule(e.at, Error, "comptime", what+e.does+", and this is computed while the code is compiled")
 		}
 	}
+}
+
+// startsEarly reports whether something in x, the value of a constant, is for when the code is compiled: then V computes all of x. It
+// keeps in c.unrun what V does not come to.
+func (c *checker) startsEarly(x syntax.Expr) (starts bool) {
+	if c.silent() {
+		return false
+	}
+	e := c.early()
+	dead := 0
+	var look func(n syntax.Node) bool
+	apart := func(n syntax.Node, runs bool) {
+		if !runs {
+			dead++
+			defer func() { dead-- }()
+		}
+		syntax.Walk(n, look)
+	}
+	found := func(n syntax.Node) {
+		if starts = true; dead > 0 {
+			if c.unrun == nil {
+				c.unrun = map[syntax.Node]bool{}
+			}
+			c.unrun[n] = true
+		}
+	}
+	look = func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.FnLit, *syntax.Lambda:
+			return false
+		case *syntax.Call:
+			if !isA[*syntax.ComptimeCall](n.Fn) && c.whileCompiling(n.Fn) {
+				found(n)
+			}
+		case *syntax.ComptimeCall:
+			if n.Runs() || n.Name.Name == "comptime" {
+				found(n)
+			}
+		case *syntax.Unsafe:
+			starts = starts || n.Comptime
+		case *syntax.If:
+			if n.Comptime {
+				return true
+			}
+			runs := true
+			for _, b := range n.Branches {
+				var is any
+				if b.Cond != nil {
+					apart(b.Cond, runs)
+					is = e.value(b.Cond)
+				}
+				apart(b.Body, runs && is != false)
+				runs = runs && is != true
+			}
+			return false
+		case *syntax.Binary:
+			if n.Op == syntax.AndAnd || n.Op == syntax.OrOr {
+				apart(n.X, true)
+				apart(n.Y, e.value(n.X) != (n.Op == syntax.OrOr))
+				return false
+			}
+		}
+		return true
+	}
+	syntax.Walk(x, look)
+	return starts
+}
+
+// allEarly reports what V cannot do while it compiles of x, the value of a constant that it computes then, of type t.
+func (c *checker) allEarly(x syntax.Expr, t Type) {
+	if !c.ruled() {
+		return
+	}
+	if r, fails := t.(*Result); fails {
+		c.rule(x, Error, "comptime", "this gives `"+c.fmt(r)+"`: unwrap it where it is computed, as in `"+c.unwrapped(x)+"`")
+		return
+	}
+	e := c.early()
+	e.whole = true
+	if syntax.Walk(x, e.look); e.does == "" || e.at == nil {
+		return
+	}
+	what := "`" + c.unit.File.Src[e.at.Pos():e.at.End()] + "` "
+	if strings.Contains(what, "\n") {
+		what = "this "
+	}
+	c.rule(e.at, Error, "comptime", what+e.does+", and all of this is computed while the code is compiled")
 }
 
 // leavesCompile reports what is computed in n while the code is compiled and cannot be in the program then: V writes
@@ -655,8 +745,8 @@ func (c *checker) hasType(x syntax.Expr) {
 	switch y := x.(type) {
 	case *syntax.Lit, *syntax.StringLit, *syntax.Index:
 		c.rule(x, Error, "comptime", "a `$if` asks for the type of a type parameter or a variable: keep this in one first")
-	case *syntax.Ident:
-		if o := c.lookupQuiet(Plain(y.Name)); o != nil && o.Kind == ConstObj && c.variable(y) == nil {
+	case *syntax.Ident, *syntax.Selector:
+		if c.constantNamed(y) != nil {
 			c.rule(y, Error, "comptime", "a `$if` asks for the type of a type parameter or a variable, not of a constant")
 		}
 	case *syntax.Call:
@@ -741,6 +831,19 @@ func (c *checker) decided(x *syntax.Match) (b *syntax.MatchBranch, known bool) {
 	return nil, true
 }
 
+// hasNone reports whether neither the type t nor its values have something called name, for sure.
+func (c *checker) hasNone(t Type, name string) bool {
+	for _, call := range []bool{false, true} {
+		if _, f := c.static(t, name, call); f != absent {
+			return false
+		}
+		if _, f := c.find(t, Plain(name), call); f != absent {
+			return false
+		}
+	}
+	return !c.memberElsewhere(t, Plain(name))
+}
+
 // goesThrough reports what a `$for` cannot go through. t is the type that x names, or that of x.
 func (c *checker) goesThrough(s *syntax.ForIn) {
 	bad := func(msg string) { c.rule(s.X, Error, "comptime", msg) }
@@ -760,6 +863,15 @@ func (c *checker) goesThrough(s *syntax.ForIn) {
 			bad("write before the dot of what the `$for` goes through `" + x.Name.Name + "`, as in `Foo.fields`")
 		}
 	case *syntax.Selector:
+		if of, ok := x.X.(*syntax.Selector); ok && of.Sel.Name != "" && !c.silent() {
+			if t, ok := c.asType(of.X); ok && known(t) && c.hasNone(t, of.Sel.Name) {
+				c.errorf(of.Sel, "no-member", "`"+c.fmt(t)+"` has no `"+of.Sel.Name+"`")
+				return
+			}
+		}
+		if id, ok := x.X.(*syntax.Ident); ok && id.Name != "" && !isCapital(id.Name[0]) && !c.silent() && c.given == nil && c.raw == nil {
+			c.anew(func() { c.expr(id, nil) })
+		}
 		if id, ok := x.X.(*syntax.Ident); ok && isCapital(id.Name[0]) && (!looksGeneric(id.Name) || len(c.tparams) == 0) && !c.silent() && c.given == nil && c.raw == nil {
 			c.anew(func() { c.typ(id) })
 		}
@@ -855,6 +967,9 @@ func (c *checker) asksType(x syntax.Expr) {
 		id, ok = sel.X.(*syntax.Ident)
 	}
 	if ok && slices.Contains(c.tparams, id.Name) {
+		if c.info != nil && !slices.ContainsFunc(c.info.uses[max(0, len(c.info.uses)-8):], func(u Use) bool { return u.Span == id.Span }) {
+			c.useParam(id)
+		}
 		if sel, isSel := named.(*syntax.Selector); isSel && sel.Sel.Name != "" && !capitalized(sel.Sel.Name) && (sel.Sel.Name == "name" || !slices.Contains(typeParts, sel.Sel.Name)) {
 			c.rule(sel.Sel, Error, "unknown-type", "`"+c.text(sel)+"` is not a type: of `"+id.Name+"` there are `"+id.Name+".unaliased_typ`, `"+id.Name+".element_type`, `"+id.Name+".pointee_type` and the like")
 		}
@@ -891,6 +1006,9 @@ func (c *checker) fixedNow(x syntax.Expr) {
 		c.fixedNow(y.X)
 		c.fixedNow(y.Y)
 	case syntax.Eq, syntax.Ne, syntax.Lt, syntax.Gt, syntax.Le, syntax.Ge:
+		if c.asksPart(y.X) || c.asksPart(y.Y) || isA[*syntax.Ident](y.X) && c.dataOf(y.X.(*syntax.Ident)) != "" && c.namesType(y.Y) {
+			return // it is that of a field, which comparesOdd looks at
+		}
 		if !c.unfixed(y.X, anIf) && !c.unfixed(y.Y, anIf) && !c.neverAlike(y.X, y.Y) {
 			c.sameDigits(y, y.X, y.Y)
 		}
@@ -907,6 +1025,16 @@ func (c *checker) fixedNow(x syntax.Expr) {
 			c.rule(y.Y, Error, "comptime", "V only looks for a value while it compiles in a list that is written here, or in a text")
 		}
 	}
+}
+
+// asksPart reports whether x is the type of a field, of what a method returns or the like, in a `$for` that goes through them.
+func (c *checker) asksPart(x syntax.Expr) bool {
+	sel, ok := x.(*syntax.Selector)
+	if !ok || sel.Sel.Name != "typ" && sel.Sel.Name != "unaliased_typ" && sel.Sel.Name != "return_type" {
+		return false
+	}
+	id, ok := beginning(x).(*syntax.Ident)
+	return ok && c.dataOf(id) != ""
 }
 
 // neverAlike reports y, which is compared with x, if they are values of different types. V compares how they are written.
@@ -1024,6 +1152,9 @@ func (c *checker) unfixed(x syntax.Expr, in string) bool {
 			return no(y, "V does not call `"+c.text(id)+"` while it compiles: "+instead)
 		}
 	case *syntax.Selector:
+		if o := c.constantOfType(y); o != nil {
+			return !c.isFixed(y) && no(y, "the value of `"+c.text(y)+"` is not known while the program is compiled: "+instead)
+		}
 		if id, ok := y.X.(*syntax.Ident); ok && c.variable(id) == nil {
 			if m, _ := c.env.module(Plain(id.Name)); m != nil && c.at(m.Key) != nil && y.Sel.Name != "" {
 				switch o := c.constantIn(y); {
@@ -1123,8 +1254,30 @@ func (c *checker) numbersType(x syntax.Expr) bool {
 	return computes(x) && one
 }
 
-// constantIn returns the constant of another module that x names, if it is one.
+// constantNamed returns the constant of this module that x names, by itself or after its type.
+func (c *checker) constantNamed(x syntax.Expr) *Object {
+	var o *Object
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if c.variable(x) == nil {
+			o = c.lookupQuiet(Plain(x.Name))
+		}
+	case *syntax.Selector:
+		if o = c.constantOfType(x); o != nil && !c.pkg.SameModule(o.Pkg) {
+			return nil
+		}
+	}
+	if o == nil || o.Kind != ConstObj {
+		return nil
+	}
+	return o
+}
+
+// constantIn returns the constant of another module, or of a type, that x names, if it is one.
 func (c *checker) constantIn(x *syntax.Selector) *Object {
+	if o := c.constantOfType(x); o != nil {
+		return o
+	}
 	id, ok := x.X.(*syntax.Ident)
 	if !ok || c.variable(id) != nil {
 		return nil
@@ -1218,8 +1371,25 @@ func (c *checker) decidable(x syntax.Expr) bool {
 			c.noCondition(x, c.text(x))
 			return false
 		}
+		if y.Sel.Name != "" && (ok && slices.Contains(c.tparams, of.Name) || c.lacksOfType(y)) {
+			c.noCondition(x, "")
+			return false
+		}
+		if o := c.constantOfType(y); o != nil && c.typeQuietly(y) == Bool {
+			return c.knownNow(x, false, "", nil)
+		}
 	}
 	return true
+}
+
+// lacksOfType reports whether x names something after a type that does not have it.
+func (c *checker) lacksOfType(x *syntax.Selector) bool {
+	o := c.typeAt(x.X)
+	if o == nil {
+		return false
+	}
+	_, f := c.static(named(o, nil), x.Sel.Name, false)
+	return f == absent
 }
 
 // noCondition reports x, the whole condition of a `$if`, which is no `bool`. how is what can be asked for a type, if there is that.
@@ -1249,6 +1419,18 @@ func (c *checker) knownNow(x syntax.Expr, in bool, is string, y syntax.Expr) boo
 		}
 		return ""
 	}
+	worked := false // the number of a value of an enum is for something else than a comparison
+	syntax.Walk(x, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.Selector); ok && n != syntax.Node(x) && s.Sel.Name == "value" {
+			if id, ok := s.X.(*syntax.Ident); ok && c.dataOf(id) == "EnumData" {
+				worked = true
+			}
+		}
+		return !worked
+	})
+	if worked {
+		return no("")
+	}
 	switch z := x.(type) {
 	case *syntax.Builtin:
 		if z.Kind == syntax.KwSizeOf && len(z.Args) == 1 {
@@ -1273,6 +1455,12 @@ func (c *checker) knownNow(x syntax.Expr, in bool, is string, y syntax.Expr) boo
 	sel, ok := firstOf(x)
 	if !ok {
 		return true
+	}
+	if !slices.Contains(typeParts, sel.Sel.Name) && sel.Sel.Name != "" {
+		of, named := sel.X.(*syntax.Ident)
+		if _, ok := c.asType(sel.X); ok && !(named && slices.Contains(c.tparams, of.Name)) { // V takes it, and never finds what it is
+			return no("")
+		}
 	}
 	switch of := sel.X.(type) {
 	case *syntax.Builtin:
@@ -1799,7 +1987,7 @@ func (c *checker) inFields(s *syntax.ForIn, t Type) {
 		return
 	}
 	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != StructObj || o.Unsure {
+	if o == nil || o.Kind != StructObj && (o.Kind != SumObj || sel.Sel.Name != "variants") || o.Unsure {
 		return
 	}
 	defer func(old oneField, names int) { c.field, c.onlyNames = old, names }(c.field, c.onlyNames)
@@ -1816,7 +2004,36 @@ func (c *checker) inFields(s *syntax.ForIn, t Type) {
 			c.field = oneField{s.Vars[0].Name.Name, m, nil, nil}
 			c.inField(s.Body, n, told)
 		})
+	case "variants":
+		for _, v := range c.w.info(o).variants {
+			c.field = oneField{s.Vars[0].Name.Name, o, subst(v, args), nil}
+			c.inVariant(s.Body, told)
+		}
 	}
+}
+
+// inVariant does it for c.field, one of the types of a sum type: it looks at what the body asks of it.
+func (c *checker) inVariant(body *syntax.Block, told map[syntax.Node]Type) {
+	syntax.Walk(body, func(n syntax.Node) bool {
+		x, ok := n.(*syntax.If)
+		if !ok || !x.Comptime {
+			return true
+		}
+		for _, b := range x.Branches {
+			if b.Cond == nil || c.comparesOdd(b.Cond, func(n, at syntax.Node, code, msg string) {
+				if _, again := told[n]; !again {
+					told[n] = nil
+					c.errorf(at, code, msg)
+				}
+			}) {
+				break
+			}
+			if truth := c.holdsFor(b.Cond); truth != project.No {
+				break
+			}
+		}
+		return false
+	})
 }
 
 // inField does it for c.field, of the struct in. told has the type
@@ -1867,6 +2084,9 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 				return true
 			}
 			for _, b := range n.Branches {
+				if n.Comptime && b.Cond != nil && c.comparesOdd(b.Cond, bad) {
+					break
+				}
 				truth := c.holdsFor(b.Cond)
 				if truth == project.Yes {
 					c.inField(b.Body, in, told)
@@ -1908,7 +2128,17 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 					continue
 				}
 				told[x] = to
-				if again && c.always(x) && !identical(before, to) {
+				if c.given != nil && t == IntLit {
+					so := c.told()
+					if c.inRange(x, to, toConvert); c.failed(so) {
+						told[x] = nil
+						continue
+					}
+				}
+				if n.Op != syntax.Assign && isOption(c.under(to)) {
+					told[x] = nil
+					c.errorf(x, "field-type", "the field `"+c.field.of.Name+"` is a `"+c.fmt(to)+"`, and `"+n.Op.String()+"` does not take an option: ask for its type before, as in `$if "+c.field.name+".typ is int`")
+				} else if again && c.always(x) && !identical(before, to) && !(c.given != nil && c.numeric(before) && c.numeric(to)) {
 					told[x] = nil
 					msg := "this is for fields of several types, as `" + c.fmt(before) + "` and `" + c.fmt(to) + "`, and V takes it only for one: ask first, as in `$if " + c.field.name + ".typ is " + c.fmt(to) + "`"
 					if c.given != nil {
@@ -1936,6 +2166,13 @@ func (c *checker) inField(body *syntax.Block, in *Named, told map[syntax.Node]Ty
 	})
 }
 
+// numeric reports whether t is a number for C, or an option of one: V gives the same number to fields of all such types in the
+// functions that it makes from generic ones.
+func (c *checker) numeric(t Type) bool {
+	t, _ = unwrap(c.under(t))
+	return isNumber(c.under(t)) || c.enumOf(t) != nil
+}
+
 // withField looks at what n does with a value of c.field, which hasIt tells. bad reports it once. called has what is called.
 func (c *checker) withField(n syntax.Node, hasIt func(syntax.Expr) bool, bad func(n, at syntax.Node, code, msg string), called *[]syntax.Expr) {
 	t, name := c.field.t, c.field.of.Name
@@ -1961,6 +2198,8 @@ func (c *checker) withField(n syntax.Node, hasIt func(syntax.Expr) bool, bad fun
 		}
 	case *syntax.Binary:
 		switch x, y := hasIt(n.X), hasIt(n.Y); {
+		case x != y && isOption(u) && slices.Contains([]syntax.Kind{syntax.Plus, syntax.Minus, syntax.Star, syntax.Slash, syntax.Percent}, n.Op):
+			bad(n, n, "field-type", is+", and `"+n.Op.String()+"` does not take an option: say first what there is without a value, as in `("+c.text(n.X)+" or { 0 })`")
 		case x && whole && (n.Op == syntax.KwIs || n.Op == syntax.NotIs):
 			bad(n, n, "comptime", is+", and not one of several types"+ask+c.text(n.Y)+"`")
 		case x != y && n.Op != syntax.KwIn && n.Op != syntax.NotIn && n.Op != syntax.AndAnd && n.Op != syntax.OrOr:
@@ -2138,6 +2377,76 @@ func (c *checker) holdsFor(x syntax.Expr) project.Truth {
 		return project.No
 	}
 	return c.holds(x)
+}
+
+// comparesOdd reports what the condition x asks of the type of c.field with `==` or `!=`, if V cannot tell while it compiles, or
+// says that no field has that type: it compares how the types are written, and reads none that has a `[` or a `(`.
+func (c *checker) comparesOdd(x syntax.Expr, bad func(n, at syntax.Node, code, msg string)) bool {
+	if u, ok := bare(x).(*syntax.Unary); ok {
+		return u.Op == syntax.Not && c.comparesOdd(u.X, bad)
+	}
+	y, ok := bare(x).(*syntax.Binary)
+	if !ok {
+		return false
+	}
+	is, never := " is ", "true"
+	switch y.Op {
+	case syntax.AndAnd, syntax.OrOr:
+		ends := project.No
+		if y.Op == syntax.OrOr {
+			ends = project.Yes
+		}
+		return c.comparesOdd(y.X, bad) || c.holdsFor(y.X) != ends && c.comparesOdd(y.Y, bad)
+	case syntax.Ne:
+		is, never = " !is ", "false"
+	case syntax.Eq:
+	default:
+		return false
+	}
+	part, with := y.X, y.Y
+	swapped := c.asksPart(with) && !c.asksPart(part)
+	if swapped {
+		part, with = with, part
+	}
+	if isA[*syntax.Lit](with) { // the number of a type
+		return false
+	}
+	id, named := beginning(part).(*syntax.Ident)
+	if !named || id.Name != c.field.name || !c.asksPart(part) && (part != syntax.Expr(id) || !c.namesType(with)) {
+		return false
+	}
+	t, what := c.field.t, "the field `"+c.field.of.Name+"` is a"
+	switch c.field.of.Kind {
+	case MethodObj:
+		t, what = c.w.Signature(c.field.of).Ret, "`"+c.field.of.Name+"` returns a"
+	case SumObj:
+		what = "one of the types is"
+	}
+	if !known(t) {
+		return false
+	}
+	sel, _ := part.(*syntax.Selector)
+	if sel != nil && sel.Sel.Name == "unaliased_typ" && isA[*syntax.Ident](sel.X) {
+		t = c.under(t)
+	}
+	how := ": ask for the type, as in `$if " + c.text(part) + is + c.text(with) + "`"
+	other := c.text(with)
+	if strings.ContainsAny(other, "[(?") {
+		if (swapped || len(c.tparams) > 0 || c.given != nil) && strings.HasSuffix(other, ").idx") { // a number, once the types are known
+			return false
+		}
+		bad(y, y, "comptime", "V does not compare types written like `"+other+"`"+how)
+		return true
+	}
+	if strings.ContainsAny(c.fmt(t), "[(") {
+		bad(y, y, "comptime", "V does not know this while it compiles, as "+what+" `"+c.fmt(t)+"`"+how)
+		return true
+	}
+	if c.field.of.Kind != MethodObj && c.field.of.Kind != SumObj && sel != nil && strings.Contains(c.text(part), ".typ") && c.namesType(with) {
+		bad(y, y, "comptime", "this is never "+never+", as V does not compare `"+c.text(part)+"` with the name of a type"+how)
+		return true
+	}
+	return false
 }
 
 // reflected checks the name in `x.$(name)`, which says what field it is. called tells that it is
