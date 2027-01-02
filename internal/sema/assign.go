@@ -193,6 +193,7 @@ func (c *checker) readsAs(to, from *Pointer, any bool) bool {
 // byReference reports whether V takes the address of x by itself where a pointer
 // is expected.
 func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
+	_, result := c.under(to).(*Result)
 	to, wrapped := unwrap(c.under(to))
 	if wrapped {
 		from, _ = unwrap(from)
@@ -216,8 +217,15 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return false
 	}
 	if n, ok := c.under(elem).(*Named); ok {
-		if o := c.w.decl(c.pkg, n); o == nil || o.Kind == InterfaceObj || o.Kind == SumObj {
+		switch o := c.w.decl(c.pkg, n); {
+		case o == nil:
 			return true
+		case o.Kind == InterfaceObj:
+			return wrapped || what != "return value" || !isPlace(x) || c.isReference(x) || c.isHeld(x) || !c.plainlyOrUnsafe()
+		case o.Kind == SumObj && (wrapped && !result || !c.plainlyOrUnsafe() || what == "argument" || what == "element"):
+			return true
+		case o.Kind == SumObj:
+			return what != "return value" && (c.isReference(x) || c.isHeld(x))
 		}
 	}
 	if wrapped && (what == "assignment" || isPlace(x)) {
@@ -230,7 +238,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		switch y := bare(x).(type) {
 		case *syntax.StructLit:
 			return isListType(y.Type)
-		case *syntax.Call, *syntax.OrExpr:
+		case *syntax.Call, *syntax.OrExpr, *syntax.AsExpr:
 			return false
 		}
 		return true

@@ -253,7 +253,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if result == present {
 			return promoted, present
 		}
-		if _, whole := o.Node.(*syntax.StructLit); o.Lang != "" || o.inline() && !whole {
+		if o.Lang != "" || o.inForeign() {
 			result = unsure // C structs, and what is in them, are declared as far as needed
 		}
 	case SumObj:

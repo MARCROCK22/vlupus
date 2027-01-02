@@ -1,0 +1,152 @@
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]T]) get() T {⏎⇥return e.value[0]⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[map[string]T]) get() T {⏎⇥return e.value['a']⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[map[string]int]{ value: {'a': 1} }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[?T]) get() int {⏎⇥return e.value or { return 1 }⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[?int]{ value: 1 }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[&T]) get() T {⏎⇥return *e.value⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[&int]{ value: &w }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]T]) get() T {⏎⇥return e.value[0]⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[int]{ value: 1 }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[map[string]T]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[int]{ value: 1 }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[][]T]) get() T {⏎⇥return e.value[0][0]⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[][]int]{ value: [[1]] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[][]T]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[2]T]) get() T {⏎⇥return e.value[0]⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[2]int]{ value: [1, 2]! }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[chan T]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[chan int]{ value: chan int{} }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[int]) get() int {⏎⇥return e.value⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[int]{ value: 1 }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[int]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[string]{ value: "a" }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]int]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]T]) get() T {⏎⇥return e.nope⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]T]) get() T {⏎⇥return nope⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]T]) get() int {⏎⇥return 'a'⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[[]]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[[]int]{ value: [1] }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[map[K]V]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[map[string]int]{ value: {'a': 1} }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[map[K]]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[map[string]int]{ value: {'a': 1} }.get())⏎}
+@@struct Ex[T] {⏎⇥value T⏎}⏎⏎fn (e Ex[T, U]) get() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥w := 1⏎⇥_ = w⏎⇥println(Ex[int]{ value: 1 }.get())⏎}
+@@struct It[K] {⏎mut:⏎⇥n int⏎⇥k K⏎}⏎⏎fn (mut i It[K]) next() ?K {⏎⇥if i.n > 1 {⏎⇥⇥return none⏎⇥}⏎⇥i.n++⏎⇥return i.k⏎}⏎⏎fn main() {⏎⇥for x in It[string]{ k: "a" } {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It[K] {⏎mut:⏎⇥n int⏎⇥k K⏎}⏎⏎fn (mut i It[K]) next() ?K {⏎⇥if i.n > 1 {⏎⇥⇥return none⏎⇥}⏎⇥i.n++⏎⇥return i.k⏎}⏎⏎fn main() {⏎⇥for x in It[string]{ k: "a" } {⏎⇥⇥println(x + 1)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next[K]() ?K {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for x in It{} {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next[K]() ?K {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥mut i := It{}⏎⇥for x in i.next[int]() {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥for x in It{} {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next(a int) ?int {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for x in It{} {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next() !int {⏎⇥return error("a")⏎}⏎⏎fn main() {⏎⇥for x in It{} {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next() ?int {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for k, x in It{} {⏎⇥⇥println(x + k)⏎⇥}⏎}
+@@struct It {⏎mut:⏎⇥n int⏎}⏎⏎fn (mut i It) next() ?int {⏎⇥return none⏎}⏎⏎fn g[T](a T) {⏎⇥for x in a {⏎⇥⇥println(x)⏎⇥}⏎}⏎⏎fn main() {⏎⇥g(It{})⏎⇥g([1])⏎}
+@@struct It {}⏎⏎fn g[T](a T) {⏎⇥for x in a {⏎⇥⇥println(x)⏎⇥}⏎}⏎⏎fn main() {⏎⇥g(It{})⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is string {⏎⇥⇥return .aa⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is En {⏎⇥⇥return .aa⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g(En.bb))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is En {⏎⇥⇥return .nope⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g(En.bb))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is int {⏎⇥⇥return .aa⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g(1))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is int {⏎⇥⇥return .aa⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is int {⏎⇥⇥return 'a'⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g(1))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is int {⏎⇥⇥return 'a'⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is int {⏎⇥⇥return 5⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g(1))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is string {⏎⇥⇥if a == .aa {⏎⇥⇥⇥return a⏎⇥⇥}⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is string {⏎⇥⇥x := .aa⏎⇥}⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥$if T is En {⏎⇥⇥return a⏎⇥} $else {⏎⇥⇥return .aa⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥return .aa⏎}⏎⏎fn main() {⏎⇥println(g('a'))⏎}
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn g[T](a T) T {⏎⇥return .aa⏎}⏎⏎fn main() {⏎⇥println(g(En.bb))⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T⏎]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[⏎T]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa⏎[T]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a⏎Aa[T]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (⏎mut a Aa[T]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T]⏎) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T])⏎up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn⏎(mut a Aa[T]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T] up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[T,]) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct Aa[T] {⏎mut:⏎⇥v T⏎}⏎⏎fn (mut a Aa[) up() {⏎⇥a.v = a.v⏎}⏎⏎fn main() {⏎⇥mut a := Aa[int]{1}⏎⇥a.up()⏎⇥println(a.v)⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(St{}.pp())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥println(s.pp())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥println(s.pp())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥r := &s⏎⇥println(r.pp())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(St{}.p())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥r := &s⏎⇥println(r.p())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥r := &s⏎⇥println(r.v())⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(f2(St{}))⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥println(f2(&s))⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥println(f2(&s))⏎}
+@@struct St {⏎mut:⏎⇥n int⏎}⏎⏎fn (s &&St) pp() int {⏎⇥return 1⏎}⏎⏎fn (s &St) p() int {⏎⇥return 1⏎}⏎⏎fn (s St) v() int {⏎⇥return 1⏎}⏎⏎fn f2(s &&St) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥println(f2(&&s))⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &[]int(nil) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := &[]int(nil)⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &[]int(nil) }⏎⇥println(a.len)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &[]int(0) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &map[string]int(nil) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := &C.div_t(0)⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &C.div_t(0) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := &C.div_t(nil)⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &C.div_t(nil) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := &C.div_t(voidptr(0))⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := u8(1)⏎⇥b := &a⏎⇥c := &b⏎⇥println(**c)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥mut a := &&u8(unsafe { nil })⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &&u8(nil) }⏎⇥println(a == unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := u8(1)⏎⇥b := &&a⏎⇥println(**b)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := &&u8(1)⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &&u8(1) }⏎⇥println(1)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &u8(16) }⏎⇥println(*a)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &int(16) }⏎⇥println(*a)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &u8(16) }⏎⇥println(a != unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥n := 16⏎⇥a := unsafe { &u8(n) }⏎⇥println(*a)⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥n := u64(16)⏎⇥a := unsafe { &u8(n) }⏎⇥println(a != unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥n := usize(16)⏎⇥a := unsafe { &u8(n) }⏎⇥println(a != unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥a := unsafe { &u8(voidptr(16)) }⏎⇥println(a != unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥n := u8(16)⏎⇥a := unsafe { &u8(n) }⏎⇥println(a != unsafe { nil })⏎}
+@@struct C.Foo {⏎⇥a int⏎}⏎⏎@[typedef]⏎struct C.div_t {⏎⇥quot int⏎⇥rem  int⏎}⏎⏎#include <stdlib.h>⏎⏎fn main() {⏎⇥n := u8(16)⏎⇥a := unsafe { &u8(n) }⏎⇥println(*a)⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥f := if true { unsafe { nil } } else { unsafe { nil } }⏎⇥println(h(f))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(if true { unsafe { nil } } else { unsafe { nil } }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(match 1 { 1 { unsafe { nil } } else { unsafe { nil } } }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(none))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(if true { none } else { none }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(unsafe { nil }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(if true { cb } else { unsafe { nil } }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(h(if true { cb } else { none }))⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(Hf{ f: if true { unsafe { nil } } else { unsafe { nil } } }.f == none)⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥println(Hf{ f: unsafe { nil } }.f == none)⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥mut f := ?fn () (cb)⏎⇥f = if true { unsafe { nil } } else { unsafe { nil } }⏎⇥println(f == none)⏎}
+@@fn cb() {}⏎⏎struct Hf {⏎⇥f ?fn ()⏎}⏎⏎fn h(f ?fn ()) bool {⏎⇥return f == none⏎}⏎⏎fn main() {⏎⇥mut f := ?fn () (none)⏎⇥f = unsafe { nil }⏎⇥println(f == none)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥mut r := &x⏎⇥unsafe { *r = {'b': 2} }⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = {'b': 2}⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥y := {'b': 2}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = y⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥y := {'b': 2}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = y.clone()⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥y := {'b': 2}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = y.move()⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := [1]⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = [2]⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := [1]⏎⇥y := [2]⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = y⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := 'a'⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = 'b'⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥mut r := &x⏎⇥*r = {'b': 2}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = {}⏎⇥}⏎⇥println(x)⏎}
+@@fn main() {⏎⇥mut x := {'a': 1}⏎⇥mut r := &x⏎⇥unsafe {⏎⇥⇥*r = {'b': 'c'}⏎⇥}⏎⇥println(x)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| x == nil)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| x == unsafe { nil })⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| x == none)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| x == mo(true))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| x)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| 1)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|| 1)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|| nope)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(|x| nope)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|| true))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|| nope()))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|a, b| true))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|a, b| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|a| a > 0))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(ap(|a| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(an(|a| 1))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(an(|a| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(an(|| 1))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println(an(|| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥av(|| println(1))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥av(|| nope())⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥av(|a| println(a))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].map(|| 1))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].map(|| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].map(|a, b| a))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].map(|a| nope))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].filter(|| true))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥mut l := [1]⏎⇥l.sort(|| true)⏎⇥println(l)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥mut l := [1]⏎⇥l.sort(|a, b| nope)⏎⇥println(l)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥mut l := [1]⏎⇥l.sort(|a| true)⏎⇥println(l)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥f := |x| x⏎⇥println(1)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥f := || 1⏎⇥println(1)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥f := || nope⏎⇥println(1)⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥spawn |x| x⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].any(|x| x == nil))⏎}
+@@fn mo(c bool) ?int {⏎⇥return none⏎}⏎⏎fn ap(f fn (int) bool) bool {⏎⇥return f(1)⏎}⏎⏎fn an(f fn () int) int {⏎⇥return f()⏎}⏎⏎fn av(f fn ()) {⏎⇥f()⏎}⏎⏎fn main() {⏎⇥println([1].any(|x| x == none))⏎}

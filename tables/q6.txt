@@ -1,0 +1,164 @@
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$return⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$return 1⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$println('a')⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$main()⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$hi()⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $hi()⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $hi⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$Ss⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$Ss{}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $Ss⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $Ss{}⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $En.aa⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $int⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $5⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $'a'⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥for {⏎⇥⇥$break⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$assert true⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥a := 1⏎⇥println($a)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$nope()⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥x := $nope()⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$defer {⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$unsafe {⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$spawn hi()⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$mut a := 1⏎⇥println(a)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println($.a)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$⏎}
+@@fn g() int {⏎⇥$return 1⏎}⏎⏎fn main() {⏎⇥println(g())⏎}
+@@fn g() int {⏎⇥$if linux {⏎⇥⇥return 1⏎⇥} $else {⏎⇥⇥return 2⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(g())⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value string = 'd'⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value string = 5⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value int = 'a'⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value int⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value string⏎⇥other int⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value ?string⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value ?string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value []string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value Nope⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value int = hi()⏎}⏎⏎@[Aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥other string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value En⏎}⏎⏎@[Aa: aa]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value En⏎}⏎⏎@[Aa: nope]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value bool⏎}⏎⏎@[Aa: true]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[attribute]⏎struct Aa {⏎⇥value bool⏎}⏎⏎@[Aa: 5]⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.path)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.name)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.arg)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.kind)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.has_arg)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.module)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.value)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥println(a.full_name)⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥$if a is Aa {⏎⇥⇥⇥println(1)⏎⇥⇥}⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥$if a is Nope {⏎⇥⇥⇥println(1)⏎⇥⇥}⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥$if a is Aa {⏎⇥⇥⇥println(a.value)⏎⇥⇥}⏎⇥}⏎}
+@@@[attribute]⏎struct Aa {⏎⇥value string⏎}⏎⏎@[Aa: 'x']⏎struct Hh {}⏎⏎fn main() {⏎⇥$for a in Hh.attributes {⏎⇥⇥$if a is Aa {⏎⇥⇥⇥println(a.nope)⏎⇥⇥}⏎⇥}⏎}
+@@#insert "nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#insert "@DIR/nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#insert "@VMODROOT/nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#insert "/nope/nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#include "nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#include "@DIR/nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#include <nope_nope.h>⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#preinclude "nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#postinclude "nope.h"⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#flag -I @DIR/nope⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#flag @DIR/nope.o⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#flag @DIR/nope.c⏎⏎fn main() {⏎⇥println(1)⏎}
+@@#pkgconfig nope-nope⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn main() {⏎⇥x := $embed_file('nope.txt')⏎⇥println(x.len)⏎}
+@@@[callconv: 'stdcall']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'stdcall']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'stdcall']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 'fastcall']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'fastcall']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'fastcall']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: cdecl]⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: cdecl]⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: cdecl]⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 'nope']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'nope']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'nope']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv]⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv]⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv]⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 5]⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 5]⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 5]⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: '']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: '']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: '']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 'StdCall']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'StdCall']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'StdCall']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 'thiscall']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'thiscall']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'thiscall']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@@[callconv: 'vectorcall']⏎fn f(a int) int {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[callconv: 'vectorcall']⏎type Fa = fn () int⏎⏎fn main() {⏎⇥f := Fa(hi)⏎⇥println(f())⏎}
+@@@[callconv: 'vectorcall']⏎struct Zz {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~En.aa)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥e := En.aa⏎⇥println(~e)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~Fl.fa)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~int(En.aa))⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥mut e := En.aa⏎⇥e = ~e⏎⇥println(e)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~'a')⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~true)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~1.5)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~`a`)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(-En.aa)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(!En.aa)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(-Ss{})⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~Ss{})⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥a := 1⏎⇥println(~&a)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn hi() int {⏎⇥return 1⏎}⏎⏎@[flag]⏎enum Fl {⏎⇥fa⏎⇥fb⏎}⏎⏎fn main() {⏎⇥println(~[1])⏎}
+@@enum Ee {⏎⇥$if nope ? {⏎⇥⇥aa⏎⇥}⏎⇥aa⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa⏎⇥$if nope ? {⏎⇥⇥bb⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥$if nope ? {⏎⇥⇥aa⏎⇥} $else {⏎⇥⇥aa⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa⏎⇥$if linux {⏎⇥⇥aa⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa = 1⏎⇥$if nope ? {⏎⇥⇥bb = 1⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa⏎⇥$if linux {⏎⇥⇥bb⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa = $if nope ? { 1 } $else { 2 }⏎⇥bb = 2⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@enum Ee {⏎⇥aa = $if nope ? { 1 } $else { 2 }⏎⇥bb = 1⏎}⏎⏎fn main() {⏎⇥println(Ee.aa)⏎}
+@@fn JS.op(a int) int⏎⏎fn main() {⏎⇥println(JS.op(1))⏎}
+@@fn JS.op(a int) int⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn main() {⏎⇥println(JS.op(1))⏎}
+@@fn main() {⏎⇥println(JS.Infinity)⏎}
+@@fn main() {⏎⇥x := JS.Number(1)⏎⇥println(x)⏎}
+@@struct JS.Aa {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@interface JS.Aa {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@type Zz = JS.Number⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn g(a JS.Number) {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn main() {⏎⇥println(js'a')⏎}
+@@#const a = 1⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn WASM.op(a int) int⏎⏎fn main() {⏎⇥println(WASM.op(1))⏎}
+@@fn (s JS.String) up() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := mo(true) or { Ss{2} }⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := ms(true) or { Ss{2} }⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared b := Ss{3}⏎⇥shared a := ms(false) or { b }⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := ms(true) or { panic('a') }⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := ms(true)?⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥a := ms(true) or { Ss{2} }⏎⇥println(a.n)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for shared i := 0; i < 2; i++ {⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for shared i := 0; true; {⏎⇥⇥lock i {⏎⇥⇥⇥i++⏎⇥⇥}⏎⇥⇥break⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for mut i := 0; i < 2; i++ {⏎⇥⇥println(i)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥for shared x in [1, 2] {⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥defer {⏎⇥⇥shared Ss⏎⇥}⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥defer {⏎⇥⇥shared a := Ss{}⏎⇥⇥lock a {⏎⇥⇥⇥a.n++⏎⇥⇥}⏎⇥}⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared Ss⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥x := shared Ss{}⏎⇥println(x)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := if true { Ss{1} } else { Ss{2} }⏎⇥rlock a {⏎⇥⇥println(a.n)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a := 5⏎⇥rlock a {⏎⇥⇥println(a)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a Ss⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a :=⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥atomic a := 1⏎⇥println(a)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared a, b := 1, 2⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥mut shared a := Ss{}⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥shared mut a := Ss{}⏎⇥println(1)⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥if shared v := mo(true) {⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Ss {⏎mut:⏎⇥n int⏎}⏎⏎fn mo(c bool) ?Ss {⏎⇥if c {⏎⇥⇥return Ss{1}⏎⇥}⏎⇥return none⏎}⏎⏎fn ms(c bool) ?shared Ss {⏎⇥if c {⏎⇥⇥shared s := Ss{1}⏎⇥⇥return s⏎⇥}⏎⇥return none⏎}⏎⏎fn main() {⏎⇥if mut v := mo(true) {⏎⇥⇥v.n = 2⏎⇥⇥println(v.n)⏎⇥}⏎}

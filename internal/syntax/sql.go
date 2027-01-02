@@ -25,6 +25,10 @@ func (p *parser) sql() Expr {
 			} else {
 				p.errorAt(t.Pos, t.End, "in `sql` the conditions are joined with `&&`")
 			}
+		case AndAnd, OrOr:
+			if b := in[max(i-1, 0)]; i > 0 && (b.Kind == AndAnd || b.Kind == OrOr || b.Kind == LParen || p.text(b) == "where") {
+				p.errorAt(t.Pos, t.End, "unexpected `"+t.Kind.String()+"`, expected a condition")
+			}
 		case Tilde:
 			s.Unread = append(s.Unread, Span{t.Pos, t.End})
 		case Not: // the other ones, as in f()!, touch what is before them
