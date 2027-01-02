@@ -248,6 +248,8 @@ func (c *checker) size(x syntax.Expr, least int64) {
 	case *syntax.Selector:
 		if c.nature(c.typeQuietly(y)) == anEnum {
 			why = "convert it, as in `int(" + c.source(y) + ")`"
+		} else {
+			why = c.noSizeOf(y)
 		}
 	}
 	if why == "" {
@@ -292,24 +294,22 @@ func (c *checker) varies(x syntax.Expr) (why string) {
 		if y.Name.Name == "env" {
 			return "only `$d()` can give it while the program is compiled"
 		}
-	case *syntax.Ident:
-		if o := c.lookup(Plain(y.Name)); o != nil && o.Kind == ConstObj {
+	case *syntax.Ident, *syntax.Selector:
+		if o := c.constantNamed(y); o != nil {
 			spec, _ := o.Node.(*syntax.ConstSpec)
 			if spec == nil {
 				return ""
 			}
 			if call, ok := spec.Value.(*syntax.Call); ok && !isCast(call) {
 				if f, ok := call.Fn.(*syntax.Ident); ok && !IsBasic(f.Name) && c.lookup(f.Name) != nil && c.lookup(f.Name).Kind == FnObj {
-					return "a function gives `" + y.Name + "`"
+					return "a function gives `" + o.Full() + "`"
 				}
 			}
 		}
 	}
 	if sel, ok := x.(*syntax.Selector); ok && sel.Sel.Name == "len" {
-		if id, ok := sel.X.(*syntax.Ident); ok {
-			if o := c.lookup(Plain(id.Name)); o != nil && o.Kind == ConstObj && isList(c.base(c.typeQuietly(id))) {
-				return "V does not count the elements of `" + id.Name + "` for this"
-			}
+		if o := c.constantNamed(sel.X); o != nil && isList(c.base(c.typeQuietly(sel.X))) {
+			return "V does not count the elements of `" + o.Full() + "` for this"
 		}
 	}
 	unsure := false

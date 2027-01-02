@@ -1,0 +1,16 @@
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.cc[0])⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.cc[0])⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.cc)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.cc)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(&re.cc[0])⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(&re.cc[0])⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.cc[0] or { panic(1) })⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.cc[0] or { panic(1) })⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.cc[0].cc_type)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.cc[0].cc_type)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.flag)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.flag)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(v)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(v)⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥dump(re.prog[0])⏎}⏎
+@@import regex⏎⏎fn main() {⏎⇥mut re := regex.regex_opt('[a-c]x')!⏎⇥v := re.cc[0]⏎⇥_ = v⏎⇥println(re.prog[0])⏎}⏎
