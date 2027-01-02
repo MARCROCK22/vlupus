@@ -321,6 +321,12 @@ fn test_shapes() {
 	}
 	c := made
 	println('${b} ${c}')
+	j := Tree(map[string]Tree{})
+	if j is map[string]Tree {
+		if v := j['a'] {
+			println(v)
+		}
+	}
 }
 `
 	dir := vtest.Write(t, `-- v.mod --
@@ -344,6 +350,8 @@ pub struct Box[T] {
 }
 
 const made = lists.make('')
+
+pub type Tree = int | map[string]Tree
 -- lists/lists.v --
 module lists
 

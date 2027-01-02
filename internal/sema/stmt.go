@@ -3123,11 +3123,10 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	if k, ok := c.findCast(path(g.X)); ok && k.plain && len(c.tparams) == 0 {
 		c.rule(g.X, Error, "guard", "an `if` tells before that `"+c.text(bare(g.X))+"` is not `none`, so it cannot be tested with `:=`")
 	}
-	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
-		casts := c.casts
-		c.casts = 0
+	if _, wrapped := unwrap(c.option(t)); !wrapped && c.isCast(g.X) { // tested against none before
+		c.ignored = path(g.X) // but what is known of `m` counts in `m[key]`
 		t = c.typeQuietly(g.X)
-		c.casts = casts
+		c.ignored = ""
 		c.retype(g.X, t)
 	}
 	if c.optionBehind(t) == nil {
