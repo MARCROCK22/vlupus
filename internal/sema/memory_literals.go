@@ -449,7 +449,7 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 	if elem == nil || !isAddress(c.under(elem)) || !known(t) || !c.plainlyOrUnsafe() {
 		return false
 	}
-	if c.referring(x) {
+	if c.referring(x) || c.refersToSum(elem, t) != nil {
 		return false
 	}
 	p, ok := c.under(elem).(*Pointer)
@@ -473,6 +473,10 @@ func (c *checker) notFar(x syntax.Expr, elem, t Type, list *Array) bool {
 		}
 	case *Map, *Chan, *Array, *Fixed:
 		if !ok || !identical(p.Elem, given) {
+			return false
+		}
+	case *Fn:
+		if !ok || !isA[*Fn](c.under(p.Elem)) || isA[*syntax.FnLit](bare(x)) {
 			return false
 		}
 	default:
@@ -531,8 +535,12 @@ func (c *checker) isHeld(x syntax.Expr) bool {
 			}
 		case *syntax.If, *syntax.Match:
 			return c.casts > 0
+		case *syntax.Unary:
+			if y.Op == syntax.Star {
+				return false
+			}
 		}
-		return c.fromInterface(x)
+		return c.heldStruct(x)
 	}
 }
 

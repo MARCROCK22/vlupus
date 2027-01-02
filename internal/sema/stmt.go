@@ -390,6 +390,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 			want = arr
 		}
 	}
+	c.pushed = bare(x.Y)
 	rt := c.value(x.Y, alone(x.Y, want))
 	c.outlasts(x.Y)
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
@@ -815,20 +816,18 @@ func (c *checker) lends(x syntax.Expr, mut bool) {
 	if !ok || u.Op != syntax.Amp || len(c.tparams) > 0 {
 		return
 	}
-	id, ok := bare(u.X).(*syntax.Ident)
-	if !ok {
-		return
-	}
-	name := Plain(id.Name)
-	if o, _ := c.local(name); o != nil {
+	of := bare(u.X)
+	if id, ok := of.(*syntax.Ident); ok && c.variable(id) != nil {
 		if mut {
 			c.mutable(id, "have a `mut` reference to it")
 		}
-	} else if o := c.lookupQuiet(name); o != nil && o.Kind == FnObj && mut {
-		c.noChangeToFn(id)
-	} else if o != nil && o.Kind == ConstObj {
-		if t := c.under(c.typeQuietly(id)); known(t) && elemOf(t) == nil {
-			c.errorf(id, "immutable", "a constant such as `"+name+"` cannot have a reference that is kept")
+	} else if o := c.constantNamed(of); o != nil {
+		if t := c.under(c.typeQuietly(of)); known(t) && elemOf(t) == nil {
+			c.errorf(of, "immutable", "a constant such as `"+o.Full()+"` cannot have a reference that is kept")
+		}
+	} else if ok && mut {
+		if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == FnObj {
+			c.noChangeToFn(id)
 		}
 	}
 }
@@ -1266,6 +1265,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 				c.left = r
 			}
 		}
+		c.putIn = inUnsafe(r)
 		rt := c.valued(r, lt)
 		if _, isType := rt.(*typeValue); isType {
 			rt = nil
@@ -1603,7 +1603,7 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		c.errorf(x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(got)+"`: give the function without the `&`")
 		return
 	}
-	if c.fnFromAddress(x, want, got, "return value") {
+	if c.fnFromAddress(x, want, got, "return value") || c.heldReturned(x, want) {
 		return
 	}
 	if !c.nullResult(x, want) && !c.constantReference(x, want, got) && !c.handsOnOthers(x, want, got) {
@@ -2062,7 +2062,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		case "fields", "methods", "values", "variants":
 			c.membersOf(s.Vars[0].Name.Name, t, s.Body, from)
 		case "attributes":
-			c.attrMembers(s.Vars[0].Name.Name, s.Body)
+			c.attrMembers(s.Vars[0].Name.Name, s.X, s.Body)
 		}
 	}
 	if known && of != nil {
