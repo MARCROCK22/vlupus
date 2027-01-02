@@ -160,7 +160,7 @@ func (w *World) asksForNone(pkg *Package, want Type) Type {
 	if byteLike(base) {
 		return nil
 	}
-	for {
+	for range maxLevels {
 		p, ok := base.(*Pointer)
 		if !ok {
 			break

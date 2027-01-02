@@ -3,6 +3,7 @@ package sema_test
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -216,6 +217,147 @@ fn use(mut a Aa, b Bb) {
 		w.Implements(in.Pkg, in.Pkg.Lookup("Ss"), in.Pkg.Lookup("Ii"))
 		w.Fits(in.Pkg, a, b)
 		w.Members(in.Pkg, in.Unit, a)
+	}
+}
+
+// TestTypesOfThemselves uses such types in all the ways that there are: none can go on for ever.
+func TestTypesOfThemselves(t *testing.T) {
+	uses := strings.Split(strings.TrimSpace(`
+x := Aa(b); println(x)
+x := Bb(a); println(x)
+x := []Aa(b); println(x)
+x := [Aa(b), a]; println(x)
+x := {'a': a, 'b': b}; println(x)
+x := &a; println(*x == a)
+x := &Aa(b); println(x)
+x := &Aa(&b); println(x)
+x := unsafe { &Aa(voidptr(&b)) }; println(x)
+x := ?Aa(a); println(x or { b })
+x := ?Aa(b); if y := x { println(y) }
+x := a as Bb; println(x)
+x := (a); println(x == b)
+x := a == b; println(x)
+x := a[0]; println(x)
+x := a[0][0][0]; println(x)
+x := a['a']; println(x)
+x := a[0..1]; println(x)
+x := a or { b }; println(x)
+x := a + b; println(x)
+x := *a; println(x)
+x := **a; println(x)
+x := <-a; println(x)
+x := a(b); println(x)
+x := a()()(); println(x)
+x := a?; println(x)
+x := a in b; println(x)
+x := [a] in [b]; println(x)
+x := if n > 1 { a } else { b }; println(x)
+x := match n { 1 { a } else { b } }; println(x)
+x := if n > 1 { &a } else { &b }; println(x)
+x := if n > 1 { a } else { none }; println(x)
+x := fn [a] () Aa { return a }; println(x())
+x := [1, 2].map(a); println(x)
+x := [1, 2].map(fn [b] (i int) Aa { return b }); println(x)
+x := a.map(it); println(x)
+x := a.filter(it == b); println(x)
+x := a.clone(); println(x)
+x := a.len; println(x)
+x := []Aa{len: 2, init: b}; println(x)
+x := [2]Aa{init: b}; println(x)
+x := map[string]Aa{}; println(x['a'] == b)
+x := chan Aa{cap: 1}; x <- b
+x := Ss{a}; println(x.a == b)
+x := Ss{a: b}; println(x)
+x := Gg[Aa]{b}; println(x)
+x := Gg{b}; println(x.item == a)
+x := Su(a); println(x is Aa)
+x := Su(b); match x { Aa { println(x) } else {} }
+x := Ii(a); println(x)
+x := Ii(Ss{b}); println(x)
+x := gg(a); println(x == b)
+x := gg[Aa](b); println(x)
+x := dump(a); println(x == b)
+x := '${a} ${b}'; println(x)
+x := typeof(a).name; println(x)
+x := sizeof(a) + sizeof(Aa); println(x)
+x, y := a, b; println(x == y)
+x := [a, b]!; println(x)
+shared x := a; lock x { println(x) }
+mut x := a; x = b; println(x)
+mut x := [a]; x << b; println(x)
+mut x := [a]; x << [b]; println(x)
+mut x := [[a]]; x << [b]; println(x)
+mut x := Su(a); x = b; println(x)
+mut x := Ss{a}; x.a = b; println(x)
+a = b
+a = [b]
+a = &b
+a = {'a': b}
+a = none
+a << b
+a << [b]
+a[0] = b
+a['a'] = b
+a <- b
+a++
+for x in a { println(x) }
+for i, x in a { println(x == b) }
+for mut x in a { x = b }
+for x in a { for y in x { for z in y { println(z) } } }
+if a is Bb { println(a) }
+if a != none { println(a) }
+if x := a { println(x == b) }
+match a { b { println(1) } else { println(2) } }
+assert a == b
+defer { println(a) }
+spawn println(a)
+take(a)
+take(b)
+take(&a)
+take([a])
+change(mut a)
+several(a, b)
+several(...a)
+dump(b)
+_ = give(a)
+_ = give(b) or { a }
+println(a)
+println([a])
+println(a.x)
+println(a.str())
+println(a.hex())
+println(b.a.b)
+$for f in Aa.fields { println(f.name) }
+$if Aa is $array { println(1) }
+unsafe { free(a) }
+sql a { select from Aa }!
+return`), "\n")
+	for _, of := range []string{"&%s", "[]%s", "[2]%s", "map[string]%s", "?%s", "chan %s", "fn () %s", "fn (%s)", "[]?%s", "?[]%s", "&[]%s", "[]&%s", "[][2]%s",
+		"map[string][]%s", "map[string]?%s", "[]%s | int", "?%s | int", "&%s | int", "thread %s"} {
+		for _, to := range []string{of, "[]%s", "map[string]%s", "?%s", "&%s", "[2]%s"} {
+			b := &strings.Builder{}
+			fmt.Fprintf(b, "module main\n\ntype Aa = "+of+"\ntype Bb = "+to+"\ntype Su = Aa | Bb | int\n", "Aa", "Bb")
+			b.WriteString("\ninterface Ii {\n\ta Aa\n}\n\nstruct Ss {\nmut:\n\ta Aa\n}\n\nstruct Gg[T] {\n\titem T\n}\n\nfn gg[T](x T) T {\n\tmut y := x\n\ty = T(x)\n\tprintln('${y} ${x}')\n\treturn y\n}\n" +
+				"\nfn take(a Aa) {}\n\nfn change(mut a Aa) {}\n\nfn several(a ...Aa) {}\n\nfn give(a Aa) !Aa {\n\treturn a\n}\n\nconst ca = Aa(cb)\nconst cb = Bb(ca)\n")
+			for i, use := range uses {
+				fmt.Fprintf(b, "\nfn use%d(mut a Aa, b Bb, n int) {\n\t%s\n}\n", i, strings.ReplaceAll(use, "; ", "\n\t"))
+			}
+			path, done := filepath.Join(vtest.Write(t, "-- main.v --\n"+b.String()), "main.v"), make(chan bool)
+			go func() {
+				in := cache.New(vtest.Config()).Check(path)
+				in.Diags()
+				for _, e := range in.Unit.File.Errors() { // nothing is looked at then
+					t.Errorf("%s for %s and %s", e.Msg, of, to)
+				}
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(20 * time.Second):
+				stacks := make([]byte, 1<<20)
+				t.Fatalf("it does not end for\n%s\n%s", b, stacks[:runtime.Stack(stacks, true)])
+			}
+		}
 	}
 }
 

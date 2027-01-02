@@ -532,7 +532,10 @@ func (c *checker) keptElsewhere(a *syntax.Arg, to, t Type, name string, p *Param
 		what = "a `" + c.fmt(in) + "`"
 	} else if _, ok := in.(*Array); ok && (lent || isAddress(c.under(t))) {
 		a, b := in, has
-		for elemOf(a) != nil && elemOf(b) != nil {
+		for range maxLevels {
+			if elemOf(a) == nil || elemOf(b) == nil {
+				break
+			}
 			a, b = c.under(elemOf(a)), c.under(elemOf(b))
 		}
 		if a == in || !c.isSum(a) && !c.isInterface(a) || identical(a, b) || c.isInterface(b) {

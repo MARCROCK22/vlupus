@@ -1137,12 +1137,17 @@ func (c *checker) turnsFixed(to, from Type) bool {
 		}
 		return elemOf(c.under(t))
 	}
-	for a, b := inside(to), inside(from); a != nil && b != nil; a, b = inside(a), inside(b) {
+	a, b := inside(to), inside(from)
+	for range maxLevels { // type Tree = []Tree
+		if a == nil || b == nil {
+			break
+		}
 		_, fixed := c.under(a).(*Fixed)
 		_, too := c.under(b).(*Fixed)
 		if fixed != too && c.nature(a) == aList && c.nature(b) == aList {
 			return true
 		}
+		a, b = inside(a), inside(b)
 	}
 	return false
 }
