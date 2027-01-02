@@ -160,8 +160,11 @@ var (
 		"fn f[T «T»](a T) {}\n", "fn (mut «mut» a Aa) f() {}\n", "pub «pub» fn f() {}\n", "enum Aa as «{»\n\tb\n}\n",
 		"@[«[»flag]\nenum Aa {\n\tb\n}\n", "struct Aa {\n\tb int @[«:» 'y']\n}\n",
 		"module «@main»\n", "@[«$»if linux]\nfn f() {}\n", "@[deprecated(msg: 'a', «msg»: 'b')]\nfn f() {}\n",
+		"import a { «,» b }\n", "import a { b,«,» c }\n", "struct Aa {\n\tb string«[»c]\n}\n", "«main»() {\n}\n", "fn C.f(a C«.») int\n",
+		"«#include»\n", "«#include <b.h»\n", "«#include b.h»\n", "«#include <>»\n", "«#include \"b.h»\n", "«#insert \"b.h\" c»\n", "«#flag -lm -»\n", "«#flag -I»\n",
 	}
 	refusedCode = []string{
+		"a\nif«$» b {\n}", "a\nmatch«$» @OS {\n'b' { c() }\nelse {}\n}", "a«$»b()", "a\nmatch b {\n1 { c() }\n«$»else { d() }\n}", "a\nfor mut «mut» b in c {\n}",
 		"{'a' «1»}", "{a == b «c»}", "{'a': 1, 'b' «2»}",
 		"'a' «'b'»", "'a${b}' «\"c\"»", "'«\\400»'", "'\\377«\\777»'",
 		"0b11«2»", "0o11«8»", "0x1«g»2", "«0x»", "1«_»_000", "1_000«_»", "0x«_»1", "«3a»", "«1e»", "1e2«.»5", "1.2«.»3",
@@ -238,6 +241,7 @@ var (
 		"a\nb «c»", "a\nb «1»", "a\nb() «c»\nd", "a\nb := 1 «2»", "a\nvar «a» = 1", "a\nreturn 1, 2 «3»", "a\nb == 1 «c»()", "a\nmut b «int»",
 		"a\n$dbg«()»", "[1]!«!»", "a\n$for b, «c» in Foo.fields {\n}", "$embed_file('a', «1»)", "a\ndefer {\nb($res«)»\n}", "a\nb($compile_warn«)»",
 		"sql b {\n\tselect from Foo where c == «&»d\n}", "sql b {\n\tselect from Foo where c == 1 «&» d == 2\n}",
+		"sql b {\n\tselect from Foo where c == 1 && «&&» d == 2\n}", "sql b {\n\tselect from Foo where «||» c == 1\n}", "sql b {\n\tselect from Foo where (c == 1 || «||» d == 2)\n}",
 		"'b' a«s»", "b as «1»", "b is «!»", "b i«n»", "b !i«n»",
 		"Foo{1\n«,» 2}", "[]int{len: 4\n«,» init: 1}", "int\n\t«(»a)", "fn [a\n«]» (b int) {}", "fn [a]\n«(»b int) {}", "f(|a\n«|» a)",
 		"a\nfor b\n«,» c in d {\n}", "a\nfor b\n«in» c {\n}", "a\nshared\n«b» := c", "a\nif b\n«:=» c() {\n}", "a\n$for b in C.fields\n«{»\n}", "a\nselect {\nb := <-c\n«{»\n}\n}",
@@ -278,6 +282,7 @@ func TestTaken(t *testing.T) {
 		"type Da = distinct int\ntype Ra = int in 0..100\ntype Rb = int in -5..5\ntype Po = $pair[int, string]()\ntype Distinct = int\n",
 		"comptime fn pair[T, U]() type {\n\treturn struct {\n\t\ta T\n\t\tb U\n\t}\n}\n",
 		"module a\n\npub const C.X int\n__global C.y int\n",
+		"fn f() {\n\tdump(u8(1,),)\n\ta := 1 b := 2\n\tc[0] ^= a c[1] ^= b\n}\n",
 		"@[translated]\nmodule a\n\nconst b int\n",
 		"@[inline]\n@[foo: 'a'; a.b; a.c]\nfn f() {}\n",
 		"enum Foo {\n\ta @[b]\n\tc [d: e]\n\t[f]\n\tg = 1 @[h]\n}\n",
@@ -320,6 +325,7 @@ func TestTaken(t *testing.T) {
 		in("a := b\nc(d)\nfor {\nif a { break } else { continue }\n}\nfor b in c { match b { 1 { break } else {} } }\nd(shared shared)"),
 		in("a := B{1, 2}\nb := [B{c: 1}, B{}]\nd := B{...a, c: 1}\nfor e := 0; e < 2; e ++ {\n}\nf ++\ng--"),
 		"struct Aa {\n\tmut mut int\n}\nenum Bb as u8 {\n\tc\n}\n",
+		"import a { b c }\n\n#include <b.h> # c\n#include @VMODROOT/b.h\n#include linux <b.h>\n#include \"b.h\" // c\n#insert B_H\n#flag linux -lm\n#flag -I @VMODROOT/c\n",
 		in("a := {\nif b == 1 {\nc = b\n}if\n, d := e {\ne = d\n}\n}\nsql f {\ndynamic update g set a where h == 1\n}!"),
 	} {
 		parseOK(t, src)
@@ -327,10 +333,10 @@ func TestTaken(t *testing.T) {
 }
 
 func TestForgiven(t *testing.T) {
-	src := in("a(1 2)\nb()\nc := {'d': 3 'e': 4}")
+	src := in("a(1 2)\nb()\nc := shared shared\nd := {'e': 4 'f': 5}")
 	f := parseOK(t, src)
 	body := f.Decls[len(f.Decls)-1].(*FnDecl).Body
-	for i, want := range []string{"1 2", "", "3 'e'"} {
+	for i, want := range []string{"", "", ":= shared", ""} {
 		bad, forgiven := f.Damaged(body.Stmts[i])
 		got := ""
 		for _, s := range forgiven {

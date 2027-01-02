@@ -383,6 +383,8 @@ func (c *checker) flag(cond syntax.Expr) {
 	case *syntax.Postfix:
 		if id, ok := x.X.(*syntax.Ident); ok && x.Op == syntax.Question && slices.Contains(platforms, id.Name) {
 			c.rule(x, Warning, "condition", "with a `?` this is a flag given with `-d "+id.Name+"`: leave it out to ask what V compiles for")
+		} else if x.Op == syntax.Not {
+			other(x)
 		}
 	}
 }
@@ -434,43 +436,48 @@ func (c *checker) matchesNothing(x *syntax.Match) {
 	if c.silent() || len(c.tparams) > 0 {
 		return
 	}
+	b, known := c.decided(x)
+	if b != nil {
+		c.emptyBranch(b.Body)
+	} else if known {
+		c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Subject.End())}, Error, "comptime", "this `$match` gives no value here: add an `$else`")
+	}
+}
+
+// decided returns the branch of x, a `$match`, that V takes here, if there is one. known is false if only V can tell.
+func (c *checker) decided(x *syntax.Match) (b *syntax.MatchBranch, known bool) {
 	var subject string
 	switch s := x.Subject.(type) {
 	case *syntax.Ident:
-		if s.Name != "@OS" && s.Name != "@BACKEND" {
-			return
+		switch s.Name {
+		case "@OS":
+			subject = c.w.Target.OS
+		case "@BACKEND":
+			subject = cmp.Or(c.w.Target.Backend, "c")
+		default:
+			return nil, false
 		}
 	case *syntax.Lit, *syntax.StringLit:
 		subject = strings.Trim(c.text(s), "'\"")
 	default:
-		return
+		return nil, false
 	}
 	for _, b := range x.Branches {
 		if b.Else {
-			c.emptyBranch(b.Body)
-			return
+			return b, true
 		}
 		for _, cond := range b.Conds {
 			switch cond.(type) {
 			case *syntax.Lit, *syntax.StringLit:
 			default:
-				return
+				return nil, false
 			}
-			value := strings.Trim(c.text(cond), "'\"")
-			same := value == subject
-			switch c.text(x.Subject) {
-			case "@OS":
-				same = value == c.w.Target.OS
-			case "@BACKEND":
-				same = value == cmp.Or(c.w.Target.Backend, "c")
-			}
-			if same {
-				c.emptyBranch(b.Body)
-				return
+			if strings.Trim(c.text(cond), "'\"") == subject {
+				return b, true
 			}
 		}
 	}
-	c.rule(syntax.Span{P: int32(x.Pos()), E: int32(x.Subject.End())}, Error, "comptime", "this `$match` gives no value here: add an `$else`")
+	return nil, true
 }
 
 // goesThrough reports what a `$for` cannot go through. t is the type that x names, or that of x.
@@ -1392,12 +1399,21 @@ func (c *checker) inFor(s *syntax.ForIn) {
 	if v.Mut {
 		c.rule(v, Error, "comptime", "the variable of a `$for` cannot change: leave the `mut` out")
 	}
+	defined := []string{v.Name.Name}
+	var fields []string // the variables that are each of them
 	for _, in := range s.Body.Stmts {
 		if d, ok := in.(*syntax.DefineStmt); ok {
+			if len(d.Vars) == 1 && len(d.Rhs) == 1 && isA[*syntax.ComptimeSelector](d.Rhs[0]) && d.Vars[0].Name != nil && len(c.tparams) == 0 && c.unlikeFields(s.X) {
+				fields = append(fields, d.Vars[0].Name.Name)
+			}
 			for _, b := range d.Vars {
-				if b.Name != nil && b.Name.Name == v.Name.Name && b.Name.Name != "_" {
+				if b.Name == nil || b.Name.Name == "_" {
+					continue
+				}
+				if b.Name.Name == v.Name.Name || len(c.tparams) > 0 && slices.Contains(defined, b.Name.Name) {
 					c.rule(b.Name, Error, "redefined", "`"+b.Name.Name+"` is already defined")
 				}
+				defined = append(defined, b.Name.Name)
 			}
 		}
 	}
@@ -1409,15 +1425,43 @@ func (c *checker) inFor(s *syntax.ForIn) {
 		id, ok := sel.X.(*syntax.Ident)
 		return ok && id.Name == v.Name.Name
 	}
+	isType := func(x syntax.Expr) bool { // what V only knows while it compiles
+		sel, _ := x.(*syntax.Selector)
+		return ofIt(x) && (sel.Sel.Name == "typ" || sel.Sel.Name == "return_type" || sel.Sel.Name == "unaliased_typ") ||
+			len(c.tparams) > 0 && isA[*syntax.Ident](x) && path(x) == v.Name.Name
+	}
+	var conds []syntax.Expr // those of the `$if`
+	var chosen []*syntax.If
 	syntax.Walk(s.Body, func(n syntax.Node) bool {
 		switch n := n.(type) {
+		case *syntax.Binary:
+			asks := n.Op == syntax.KwIs || n.Op == syntax.NotIs
+			if list, ok := n.Y.(*syntax.ArrayLit); ok && (n.Op == syntax.KwIn || n.Op == syntax.NotIn) {
+				asks = slices.ContainsFunc(list.Elems, c.namesType)
+			}
+			switch in := func(x syntax.Node) bool { return x.Pos() <= n.Pos() && n.End() <= x.End() }; {
+			case !asks || slices.ContainsFunc(conds, func(x syntax.Expr) bool { return in(x) }):
+			case isType(n.X):
+				c.rule(n, Error, "comptime", "only a `$if` asks which type `"+c.text(n.X)+"` is, as in `$if "+c.text(n)+" { ... }`")
+			case isA[*syntax.Ident](n.X) && slices.Contains(fields, path(n.X)) && !slices.ContainsFunc(chosen, func(x *syntax.If) bool { return in(x) }):
+				c.rule(n, Error, "comptime", "`"+path(n.X)+"` is of the type of each field: ask for it in a `$if`, as in `$if "+v.Name.Name+".typ "+n.Op.String()+" "+c.text(n.Y)+" { ... }`")
+			}
 		case *syntax.If:
+			if n.Comptime {
+				chosen = append(chosen, n)
+			}
 			for _, b := range n.Branches {
+				if n.Comptime && b.Cond != nil {
+					conds = append(conds, b.Cond)
+				}
 				if y, ok := b.Cond.(*syntax.Binary); ok && n.Comptime && (y.Op == syntax.KwIs || y.Op == syntax.NotIs) && ofIt(y.X) {
 					c.asksWhole(y.Y)
 				}
 			}
 		case *syntax.Match:
+			if !n.Comptime && isType(n.Subject) && !(ofIt(n.Subject) && n.Subject.(*syntax.Selector).Sel.Name == "typ") && slices.ContainsFunc(n.Branches, func(b *syntax.MatchBranch) bool { return slices.ContainsFunc(b.Conds, c.namesType) }) {
+				c.rule(n.Subject, Error, "comptime", "only a `$match` asks which type `"+c.text(n.Subject)+"` is")
+			}
 			if n.Comptime && ofIt(n.Subject) {
 				for _, b := range n.Branches {
 					for _, e := range b.Conds {
@@ -1441,6 +1485,34 @@ func (c *checker) inFor(s *syntax.ForIn) {
 		}
 		return true
 	})
+}
+
+// unlikeFields reports whether x is the fields of a struct and the type of one of them is surely not the kind that holds another.
+func (c *checker) unlikeFields(x syntax.Expr) bool {
+	sel, ok := x.(*syntax.Selector)
+	if !ok || sel.Sel.Name != "fields" {
+		return false
+	}
+	id, ok := sel.X.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	o := c.lookupQuiet(Plain(id.Name))
+	return o != nil && o.Kind == StructObj && !o.Unsure && slices.ContainsFunc(c.w.info(o).fields, func(f *Object) bool {
+		return isA[*Basic](c.under(f.Type))
+	})
+}
+
+// namesType reports whether x is a type.
+func (c *checker) namesType(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+		o := c.lookupQuiet(Plain(x.Name))
+		return basicType(x.Name) != nil || o != nil && o.Kind.IsType()
+	case *syntax.ArrayType, *syntax.MapType, *syntax.ChanType, *syntax.FnType, *syntax.PrefixType:
+		return true
+	}
+	return false
 }
 
 // oneField is one of the fields or the methods that a `$for` goes through, whose variable is called name.
@@ -1945,11 +2017,17 @@ func (c *checker) makes(x syntax.Expr, has map[string]made, wrong func(syntax.Ex
 // look for the others.
 func (c *checker) hollowTypes(d *syntax.FnDecl) {
 	var look func(x syntax.Expr)
+	why := ": what a function of C takes has its type after the name, as in `a int`"
 	look = func(x syntax.Expr) {
 		switch x := x.(type) {
 		case *syntax.Ident:
-			if ofNothing(x) {
+			switch {
+			case ofNothing(x):
 				c.typ(x)
+			case foreign(x.Name):
+				c.rule(x, Error, "unknown-type", "write which type of `"+x.Name+"` this is, as in `"+x.Name+".name_t`")
+			case x.Name != "" && !isCapital(x.Name[0]) && x.Name[0] != '@' && basicType(x.Name) == nil && !slices.Contains([]string{"any", "void", "thread", "chan", "type"}, x.Name) && c.pkg.Lookup(Plain(x.Name)) == nil && !c.imported(x.Name):
+				c.rule(x, Error, "unknown-type", "unknown type `"+x.Name+"`"+why)
 			}
 		case *syntax.ChanType:
 			if x.Elem == nil && !x.Thread {
@@ -1964,6 +2042,7 @@ func (c *checker) hollowTypes(d *syntax.FnDecl) {
 	for _, p := range d.Params {
 		look(p.Type)
 	}
+	why = ""
 	look(d.Ret)
 }
 
