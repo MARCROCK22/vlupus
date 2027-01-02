@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -99,6 +100,26 @@ func leftmost(x syntax.Expr) syntax.Expr {
 	}
 }
 
+// dumpsPrivate reports x, of type t, which `dump` is given, if that is a private struct of another module: V only writes it if it has its own `str`.
+func (c *checker) dumpsPrivate(x syntax.Expr, t Type) {
+	for {
+		inner, wrapped := unwrap(c.option(t))
+		if p, ok := c.under(inner).(*Pointer); ok {
+			inner, wrapped = p.Elem, true
+		}
+		if t = inner; !wrapped {
+			break
+		}
+	}
+	n, ok := c.under(t).(*Named)
+	if !ok || !known(t) || !c.ruled() {
+		return
+	}
+	if o := c.w.decl(c.pkg, n); o != nil && o.Kind == StructObj && o.Lang == "" && !o.inline() && !c.sees(o) && o.Pkg.method(o.Name, "str") == nil {
+		c.rule(x, Error, "private", "`dump` does not write a `"+c.fmt(n)+"`, which is private and has no method `str`")
+	}
+}
+
 // strayLambda reports the lambda x where something of type want goes, if that is no function.
 func (c *checker) strayLambda(x *syntax.Lambda, want Type) {
 	if !c.plain() || !known(want) || want == Void {
@@ -109,6 +130,23 @@ func (c *checker) strayLambda(x *syntax.Lambda, want Type) {
 		return
 	}
 	c.rule(x, Error, "mismatch", "a lambda can only be given for a function, and `"+c.fmt(want)+"` is expected here")
+}
+
+// comparesUnknown reports the comparison that x, a lambda that nothing says the types of, makes of what it takes with `nil` or with an option.
+func (c *checker) comparesUnknown(x *syntax.Lambda) {
+	b, ok := bare(x.Body).(*syntax.Binary)
+	if !ok || b.Op != syntax.Eq && b.Op != syntax.Ne || c.info == nil || !c.ruled() {
+		return
+	}
+	id, ok := b.X.(*syntax.Ident)
+	if !ok || !slices.ContainsFunc(x.Params, func(p *syntax.Binding) bool { return p.Name.Name == id.Name }) {
+		return
+	}
+	if null(inUnsafe(b.Y)) == "nil" {
+		c.rule(b, Error, "mismatch", "nothing tells what `"+id.Name+"` is, and V does not compare it with `nil`")
+	} else if t := c.info.typeOf(b.Y); t != None && isOption(t) {
+		c.rule(b, Error, "mismatch", "nothing tells what `"+id.Name+"` is, and V does not compare it with an option: unwrap it first")
+	}
 }
 
 // mayHoldFn reports whether t is a function, or a sum type with one.

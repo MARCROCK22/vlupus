@@ -217,6 +217,10 @@ func (b *outliner) collect(decls []syntax.Stmt) {
 			b.add(sema.AliasObj, d.Name, in(d.Lang)...)
 		case *syntax.ConstDecl:
 			for _, sp := range d.Specs {
+				if sp.Static != nil {
+					b.add(sema.ConstObj, sp.Name, sp.Static.Name, ".")
+					continue
+				}
 				b.add(sema.ConstObj, sp.Name, in(sp.Lang)...)
 			}
 		case *syntax.GlobalDecl:
