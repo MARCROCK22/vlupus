@@ -1462,6 +1462,13 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 	return true
 }
 
+// staleOption reports whether x is an option that is known to have a value, and that is given another one somewhere in the function:
+// V only takes it for that value in `list.map(x)` if nothing can have changed it by then.
+func (c *checker) staleOption(x syntax.Expr) bool {
+	id, ok := bare(x).(*syntax.Ident)
+	return ok && c.fn != nil && c.wasOption(id) && slices.ContainsFunc(c.fn.body, func(s syntax.Stmt) bool { return sets(s, Plain(id.Name)) })
+}
+
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
 	fixed, _ := c.base(c.recv).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
@@ -1554,7 +1561,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 				b.lost = ret != nil && has(ret.Ret, isParam)
 			}
 		}
-		if at == Void {
+		if at == Void || c.staleOption(arg) {
 			at = nil
 		}
 		if _, list := c.base(want).(*Array); fixed != nil && !list {

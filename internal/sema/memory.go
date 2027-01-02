@@ -739,7 +739,7 @@ func (c *checker) numbered(x *syntax.Binary, lt, rt Type) {
 			return
 		}
 	default:
-		if p, far := l.(*Pointer); !far || !c.isSum(r) || !identical(c.under(p.Elem), r) {
+		if p, far := l.(*Pointer); !far || !c.isSum(r) || c.foreignSum(r) || !identical(c.under(p.Elem), r) {
 			return
 		}
 	}

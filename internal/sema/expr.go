@@ -1658,6 +1658,12 @@ func (c *checker) constantElsewhere(t Type, name string) bool {
 	})
 }
 
+// hasConstant reports whether x spells a type that has the constant name, as `Limits.max`.
+func (c *checker) hasConstant(x syntax.Expr, name string) bool {
+	t := c.typeNamed(x)
+	return t != nil && c.constantElsewhere(t, name)
+}
+
 // otherMember is other for a method of t, or a member that t has with some flag.
 func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
 	if !c.dormant {
@@ -3822,6 +3828,10 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			t = c.exprValued(q, want)
 		} else {
 			if call, ok := x.X.(*syntax.Call); ok { // &C.stat(p) is a cast
+				if id, ok := call.Fn.(*syntax.Ident); ok && id.Name == "map" && len(call.Args) == 1 && !c.silent() { // the map of the runtime
+					c.value(call.Args[0].X, nil)
+					return nil
+				}
 				c.typed = call.Fn
 				if t, is := c.nullList(call); is {
 					return t
