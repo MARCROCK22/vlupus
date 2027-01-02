@@ -398,7 +398,7 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 		sized = true
 		bad = wide && !isA[*Map](f) || word
 	case *Named:
-		bad = wide && c.isKind(u, EnumObj) || c.isUntyped(u) && isA[*Array](f)
+		bad = wide && c.isKind(u, EnumObj) || c.isUntyped(u) && (isA[*Array](f) || isA[*Map](f))
 	}
 	if bad && (!wide || sized || c.isItself(x, from)) && !(c.isInterface(from) && c.isSeveral(x)) { // there V takes the one that it has
 		why := "`" + c.fmt(settle(from)) + "` cannot be cast to `" + c.fmt(whole) + "`"

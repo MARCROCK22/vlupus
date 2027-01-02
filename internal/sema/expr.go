@@ -1658,6 +1658,12 @@ func (c *checker) constantElsewhere(t Type, name string) bool {
 	})
 }
 
+// hasConstant reports whether x spells a type that has the constant name, as `Limits.max`.
+func (c *checker) hasConstant(x syntax.Expr, name string) bool {
+	t := c.typeNamed(x)
+	return t != nil && c.constantElsewhere(t, name)
+}
+
 // otherMember is other for a method of t, or a member that t has with some flag.
 func (c *checker) otherMember(t Type, name string) (m Member, ok bool) {
 	if !c.dormant {
@@ -3907,7 +3913,7 @@ func (c *checker) unary(x *syntax.Unary, want Type) Type {
 			return t
 		}
 		if n, ok := t.(*Named); ok { // an interface holds a reference to what it is cast to
-			if _, cast := c.castOf(path(x.X)); cast && !c.isSum(c.whole(x.X)) {
+			if _, cast := c.castOf(path(x.X)); cast && !c.isSum(deref(c.whole(x.X))) {
 				return n
 			}
 		}
