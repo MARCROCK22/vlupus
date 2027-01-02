@@ -4577,6 +4577,16 @@ fn gw_finds(mut all []GwSquare) &GwSquare {
 	panic('none')
 }
 
+fn gw_given(s &GwSquare) int {
+	return s.side
+}
+
+fn gw_chosen() {
+	p := GwSquare{1}
+	q := &p
+	println(gw_given(if true { q } else { GwSquare{2} }))
+}
+
 fn gw_branches() {
 	mut p := GwSquare{1}
 	mut all := [GwSquare{1}]

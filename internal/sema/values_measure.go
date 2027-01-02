@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/MARCROCK22/vlupus/internal/syntax"
@@ -109,6 +110,23 @@ func (c *checker) strayLambda(x *syntax.Lambda, want Type) {
 		return
 	}
 	c.rule(x, Error, "mismatch", "a lambda can only be given for a function, and `"+c.fmt(want)+"` is expected here")
+}
+
+// comparesUnknown reports the comparison that x, a lambda that nothing says the types of, makes of what it takes with `nil` or with an option.
+func (c *checker) comparesUnknown(x *syntax.Lambda) {
+	b, ok := bare(x.Body).(*syntax.Binary)
+	if !ok || b.Op != syntax.Eq && b.Op != syntax.Ne || c.info == nil || !c.ruled() {
+		return
+	}
+	id, ok := b.X.(*syntax.Ident)
+	if !ok || !slices.ContainsFunc(x.Params, func(p *syntax.Binding) bool { return p.Name.Name == id.Name }) {
+		return
+	}
+	if null(inUnsafe(b.Y)) == "nil" {
+		c.rule(b, Error, "mismatch", "nothing tells what `"+id.Name+"` is, and V does not compare it with `nil`")
+	} else if t := c.info.typeOf(b.Y); t != None && isOption(t) {
+		c.rule(b, Error, "mismatch", "nothing tells what `"+id.Name+"` is, and V does not compare it with an option: unwrap it first")
+	}
 }
 
 // mayHoldFn reports whether t is a function, or a sum type with one.

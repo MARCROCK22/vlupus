@@ -522,8 +522,9 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 	if y.clash == 0 {
 		return true
 	}
+	chosen := c.taken(x) // the other one is as if it was not there
 	for _, e := range y.list {
-		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
+		if chosen != nil && e.x != chosen && isAddress(c.under(inner)) || e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
 			continue
 		}
 		what := "`" + c.fmt(inner) + "`"

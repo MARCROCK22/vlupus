@@ -3570,6 +3570,8 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	f.Ret = c.valued(x.Body, ret)
 	if w != nil {
 		c.fitsLambda(x, w, f.Ret)
+	} else {
+		c.comparesUnknown(x)
 	}
 	c.fn = old
 	if w != nil && w.Ret == Void {
