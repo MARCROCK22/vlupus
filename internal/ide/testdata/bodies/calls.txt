@@ -90,7 +90,7 @@ y f64 }
 3:1 `c.f` is `?Fa`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.f()
 3:1 `[2]fn ()` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.g()
 3:1 `c.h[0]` is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.h[0]()
-3:1 this is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.i['a']()
+3:1 `c.i['a']` is `?fn ()`: handle the error with an `or {}` block, or propagate it with `?`	mut h := Ho{}⏎mut c := Cb{}⏎c.i['a']()
 -	mut h := Ho{}⏎mut c := Cb{}⏎c.c[0]()
 3:1 there is no `fn ()` for a key that is missing: say what to do then, as in `m[key] or { ... }`	mut h := Ho{}⏎mut c := Cb{}⏎c.d['a']()
 3:1 `Vp` is not a function	mut h := Ho{}⏎mut c := Cb{}⏎c.j()

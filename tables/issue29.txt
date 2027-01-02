@@ -1,0 +1,16 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@const level = 1⏎⏎const limit = match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const limit = match @OS {⏎⇥'linux' { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = if level == 1 { 10 } else { 20 }⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = if level == 1 { 10 } else { none }⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limit = find(level)⏎⏎fn find(level int) int {⏎⇥return match level {⏎⇥⇥1 { 10 }⏎⇥⇥else { 20 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const limit = ?int(10)⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@const level = 1⏎⏎const limits = [match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}]⏎⏎fn main() {⏎⇥println(limits)⏎}⏎
+@@const level = 1⏎⏎const limit = 5 + match level {⏎⇥1 { 10 }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥levels := [?int(none), if n == 1 { 5 } else { 6 }]⏎⇥println(levels)⏎}⏎
+@@fn main() {⏎⇥levels := [?int(none), 5]⏎⇥println(levels)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥levels := [?int(none), if n == 1 { 5 } else { none }]⏎⇥println(levels)⏎}⏎
+@@type Value = int | string⏎⏎fn main() {⏎⇥n := 1⏎⇥value := ?Value(if n == 1 { Value(5) } else { none })⏎⇥println(value)⏎}⏎
+@@type Value = int | string⏎⏎fn main() {⏎⇥n := 1⏎⇥value := if n == 1 { Value(5) } else { none }⏎⇥println(value)⏎}⏎
+@@fn main() {⏎⇥n := 1⏎⇥value := ?int(if n == 1 { 5 } else { none })⏎⇥println(value)⏎}⏎

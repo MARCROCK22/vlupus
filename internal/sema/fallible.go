@@ -52,8 +52,14 @@ func (c *checker) neverFails(x syntax.Expr, t Type, at syntax.Node, op string) {
 		}
 	case *syntax.Selector:
 	default:
-		if op == "?" {
+		if isA[*syntax.Unsafe](bare(x)) && isA[*syntax.Index](bare(unwrapUnsafe(x))) {
+			why = "V does not look in the `unsafe` block for what may not be there, so write it in the block"
+		} else if isA[*syntax.Paren](x) && isA[*syntax.Index](bare(x)) {
+			why = "V does not look through the parentheses for what may not be there, so leave them out"
+		} else if op == "?" {
 			return // V goes on without it
+		} else if isA[*syntax.OrExpr](bare(x)) {
+			why = "what is before it has one already"
 		}
 	}
 	c.rule(at, Error, "or", "this `"+op+"` is never used: "+why)
@@ -65,8 +71,15 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 		return true
 	}
 	switch x := x.(type) {
-	case *syntax.Paren:
+	case *syntax.Paren: // V does not look through it
+		switch bare(x).(type) {
+		case *syntax.Call, *syntax.OrExpr, *syntax.Index:
+			return false
+		}
 		return c.mayFail(x.X, c.info.typeOf(x.X))
+	case *syntax.OrExpr: // V takes `<-ch or { 1 } or { 2 }`
+		u, ok := x.X.(*syntax.Unary)
+		return ok && u.Op == syntax.Arrow
 	case *syntax.Binary:
 		return c.mayFail(x.X, c.info.typeOf(x.X)) || c.mayFail(x.Y, c.info.typeOf(x.Y))
 	case *syntax.Unary:
@@ -97,7 +110,7 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 		return false
 	case *syntax.Call:
 		return !c.isTypeExpr(x.Fn)
-	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit, *syntax.AsExpr, *syntax.If:
+	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit, *syntax.AsExpr, *syntax.If, *syntax.Match, *syntax.Unsafe:
 		return false
 	}
 	return true

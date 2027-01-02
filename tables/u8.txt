@@ -1,0 +1,229 @@
+@@// co_in_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { 5 } else { 6 }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { 5 } else { 6 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { 5 } else { 6 }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { 5 }⏎⇥else { 6 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { 5 }⏎⇥⇥else { 6 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { 5 }⏎⇥else { 6 }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { 5 } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { 5 } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { 5 } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { 5 }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { 5 }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { 5 }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { 6 }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { 6 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { 6 }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { 6 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { 6 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_in_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { 6 }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { "a" } else { "b" }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { "a" } else { "b" }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { "a" } else { "b" }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { "a" }⏎⇥else { "b" }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { "a" }⏎⇥⇥else { "b" }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { "a" }⏎⇥else { "b" }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { "a" } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { "a" } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { "a" } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { "a" }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { "a" }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { "a" }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { "b" }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { "b" }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { "b" }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { "b" }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { "b" }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_st_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { "b" }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { Sq{1} } else { Sq{2} }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { Sq{1} } else { Sq{2} }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { Sq{1} } else { Sq{2} }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { Sq{1} }⏎⇥else { Sq{2} }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{2} }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { Sq{1} }⏎⇥else { Sq{2} }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { Sq{1} } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { Sq{1} } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { Sq{1} } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { Sq{1} }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { Sq{1} }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { Sq{2} }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { Sq{2} }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { Sq{2} }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { Sq{2} }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { Sq{2} }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_sq_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { Sq{2} }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { [1] } else { [2] }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { [1] } else { [2] }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { [1] } else { [2] }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { [1] }⏎⇥else { [2] }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { [1] }⏎⇥⇥else { [2] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { [1] }⏎⇥else { [2] }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { [1] } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { [1] } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { [1] } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { [1] }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { [1] }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { [1] }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { [2] }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { [2] }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { [2] }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { [2] }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { [2] }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_li_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { [2] }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { true } else { false }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { true } else { false }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { true } else { false }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { true }⏎⇥else { false }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { true }⏎⇥⇥else { false }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { true }⏎⇥else { false }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { true } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { true } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { true } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { true }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { true }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { true }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { false }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { false }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { false }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { false }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { false }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_bo_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { false }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { 1.5 } else { 2.5 }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { 1.5 } else { 2.5 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { 1.5 } else { 2.5 }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { 1.5 }⏎⇥else { 2.5 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { 1.5 }⏎⇥⇥else { 2.5 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { 1.5 }⏎⇥else { 2.5 }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { 1.5 } else { none }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { 1.5 } else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { 1.5 } else { none }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { 1.5 }⏎⇥else { none }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { 1.5 }⏎⇥⇥else { none }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_vn_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { 1.5 }⏎⇥else { none }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_if_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = if n == 1 { none } else { 2.5 }⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_if_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥if n == 1 { none } else { 2.5 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_if_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [if n == 1 { none } else { 2.5 }]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_ma_pl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = match n {⏎⇥1 { none }⏎⇥else { 2.5 }⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_ma_un⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = unsafe {⏎⇥match n {⏎⇥⇥1 { none }⏎⇥⇥else { 2.5 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_fl_nv_ma_gl⏎struct Sq {⏎⇥n int⏎}⏎⏎const n = 1⏎⏎const k = [match n {⏎⇥1 { none }⏎⇥else { 2.5 }⏎}]⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_opt_pl⏎const k = ?int(5)⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_opn_pl⏎const k = ?int(none)⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_opf_pl⏎fn f() ?int {⏎⇥return 5⏎}⏎⏎const k = f()⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// co_opi_if⏎const n = 1⏎⏎const k = ?int(if n == 1 { 5 } else { none })⏎⏎fn main() {⏎⇥println(k)⏎}
+@@// el_in_pl_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), 5]⏎⇥println(l.len)⏎}
+@@// el_in_pl_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), 5]⏎⇥println(l.len)⏎}
+@@// el_in_pl_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": 5 }⏎⇥println(l.len)⏎}
+@@// el_in_if_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), if n == 1 { 5 } else { 5 }]⏎⇥println(l.len)⏎}
+@@// el_in_if_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), if n == 1 { 5 } else { 5 }]⏎⇥println(l.len)⏎}
+@@// el_in_if_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": if n == 1 { 5 } else { 5 } }⏎⇥println(l.len)⏎}
+@@// el_in_ma_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), match n {⏎⇥⇥1 { 5 }⏎⇥⇥else { 5 }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_in_ma_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), match n {⏎⇥⇥1 { 5 }⏎⇥⇥else { 5 }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_in_ma_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": match n {⏎⇥⇥1 { 5 }⏎⇥⇥else { 5 }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// el_in_re_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), if n == 1 { 5 } else { return }]⏎⇥println(l.len)⏎}
+@@// el_in_re_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), if n == 1 { 5 } else { return }]⏎⇥println(l.len)⏎}
+@@// el_in_re_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": if n == 1 { 5 } else { return } }⏎⇥println(l.len)⏎}
+@@// el_in_un_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), unsafe { 5 }]⏎⇥println(l.len)⏎}
+@@// el_in_un_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), unsafe { 5 }]⏎⇥println(l.len)⏎}
+@@// el_in_un_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": unsafe { 5 } }⏎⇥println(l.len)⏎}
+@@// el_in_op_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), ?int(5)]⏎⇥println(l.len)⏎}
+@@// el_in_op_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(5), ?int(5)]⏎⇥println(l.len)⏎}
+@@// el_in_op_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": ?int(5) }⏎⇥println(l.len)⏎}
+@@// el_iv_pl_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), i]⏎⇥println(l.len)⏎}
+@@// el_iv_pl_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), i]⏎⇥println(l.len)⏎}
+@@// el_iv_pl_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": i }⏎⇥println(l.len)⏎}
+@@// el_iv_if_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), if n == 1 { i } else { i }]⏎⇥println(l.len)⏎}
+@@// el_iv_if_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), if n == 1 { i } else { i }]⏎⇥println(l.len)⏎}
+@@// el_iv_if_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": if n == 1 { i } else { i } }⏎⇥println(l.len)⏎}
+@@// el_iv_ma_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), match n {⏎⇥⇥1 { i }⏎⇥⇥else { i }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_iv_ma_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), match n {⏎⇥⇥1 { i }⏎⇥⇥else { i }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_iv_ma_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": match n {⏎⇥⇥1 { i }⏎⇥⇥else { i }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// el_iv_re_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), if n == 1 { i } else { return }]⏎⇥println(l.len)⏎}
+@@// el_iv_re_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), if n == 1 { i } else { return }]⏎⇥println(l.len)⏎}
+@@// el_iv_re_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": if n == 1 { i } else { return } }⏎⇥println(l.len)⏎}
+@@// el_iv_un_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), unsafe { i }]⏎⇥println(l.len)⏎}
+@@// el_iv_un_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), unsafe { i }]⏎⇥println(l.len)⏎}
+@@// el_iv_un_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": unsafe { i } }⏎⇥println(l.len)⏎}
+@@// el_iv_op_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(none), ?int(i)]⏎⇥println(l.len)⏎}
+@@// el_iv_op_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?int(i), ?int(i)]⏎⇥println(l.len)⏎}
+@@// el_iv_op_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?int(none), "b": ?int(i) }⏎⇥println(l.len)⏎}
+@@// el_st_pl_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), "a"]⏎⇥println(l.len)⏎}
+@@// el_st_pl_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), "a"]⏎⇥println(l.len)⏎}
+@@// el_st_pl_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": "a" }⏎⇥println(l.len)⏎}
+@@// el_st_if_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), if n == 1 { "a" } else { "a" }]⏎⇥println(l.len)⏎}
+@@// el_st_if_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), if n == 1 { "a" } else { "a" }]⏎⇥println(l.len)⏎}
+@@// el_st_if_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": if n == 1 { "a" } else { "a" } }⏎⇥println(l.len)⏎}
+@@// el_st_ma_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), match n {⏎⇥⇥1 { "a" }⏎⇥⇥else { "a" }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_st_ma_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), match n {⏎⇥⇥1 { "a" }⏎⇥⇥else { "a" }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_st_ma_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": match n {⏎⇥⇥1 { "a" }⏎⇥⇥else { "a" }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// el_st_re_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), if n == 1 { "a" } else { return }]⏎⇥println(l.len)⏎}
+@@// el_st_re_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), if n == 1 { "a" } else { return }]⏎⇥println(l.len)⏎}
+@@// el_st_re_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": if n == 1 { "a" } else { return } }⏎⇥println(l.len)⏎}
+@@// el_st_un_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), unsafe { "a" }]⏎⇥println(l.len)⏎}
+@@// el_st_un_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), unsafe { "a" }]⏎⇥println(l.len)⏎}
+@@// el_st_un_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": unsafe { "a" } }⏎⇥println(l.len)⏎}
+@@// el_st_op_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string(none), ?string("a")]⏎⇥println(l.len)⏎}
+@@// el_st_op_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?string("a"), ?string("a")]⏎⇥println(l.len)⏎}
+@@// el_st_op_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?string(none), "b": ?string("a") }⏎⇥println(l.len)⏎}
+@@// el_sq_pl_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), Sq{1}]⏎⇥println(l.len)⏎}
+@@// el_sq_pl_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), Sq{1}]⏎⇥println(l.len)⏎}
+@@// el_sq_pl_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": Sq{1} }⏎⇥println(l.len)⏎}
+@@// el_sq_if_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), if n == 1 { Sq{1} } else { Sq{1} }]⏎⇥println(l.len)⏎}
+@@// el_sq_if_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), if n == 1 { Sq{1} } else { Sq{1} }]⏎⇥println(l.len)⏎}
+@@// el_sq_if_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": if n == 1 { Sq{1} } else { Sq{1} } }⏎⇥println(l.len)⏎}
+@@// el_sq_ma_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), match n {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{1} }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_sq_ma_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), match n {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{1} }⏎⇥}]⏎⇥println(l.len)⏎}
+@@// el_sq_ma_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": match n {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{1} }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// el_sq_re_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), if n == 1 { Sq{1} } else { return }]⏎⇥println(l.len)⏎}
+@@// el_sq_re_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), if n == 1 { Sq{1} } else { return }]⏎⇥println(l.len)⏎}
+@@// el_sq_re_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": if n == 1 { Sq{1} } else { return } }⏎⇥println(l.len)⏎}
+@@// el_sq_un_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), unsafe { Sq{1} }]⏎⇥println(l.len)⏎}
+@@// el_sq_un_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), unsafe { Sq{1} }]⏎⇥println(l.len)⏎}
+@@// el_sq_un_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": unsafe { Sq{1} } }⏎⇥println(l.len)⏎}
+@@// el_sq_op_nf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(none), ?Sq(Sq{1})]⏎⇥println(l.len)⏎}
+@@// el_sq_op_vf⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := [?Sq(Sq{1}), ?Sq(Sq{1})]⏎⇥println(l.len)⏎}
+@@// el_sq_op_mp⏎struct Sq {⏎⇥n int⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥i := 2⏎⇥_ = i⏎⇥_ = n⏎⇥l := { "a": ?Sq(none), "b": ?Sq(Sq{1}) }⏎⇥println(l.len)⏎}
+@@// mm_bo_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?bool(none), "b": match n {⏎⇥⇥1 { true }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_bo_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?bool(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { true }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_bo_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?bool(none), "b": match n {⏎⇥⇥1 { true }⏎⇥⇥else { true }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fl_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?f64(none), "b": match n {⏎⇥⇥1 { 1.5 }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fl_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?f64(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { 1.5 }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fl_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?f64(none), "b": match n {⏎⇥⇥1 { 1.5 }⏎⇥⇥else { 1.5 }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_ru_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?rune(none), "b": match n {⏎⇥⇥1 { `a` }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_ru_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?rune(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { `a` }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_ru_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?rune(none), "b": match n {⏎⇥⇥1 { `a` }⏎⇥⇥else { `a` }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_u8_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?u8(none), "b": match n {⏎⇥⇥1 { u8(1) }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_u8_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?u8(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { u8(1) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_u8_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?u8(none), "b": match n {⏎⇥⇥1 { u8(1) }⏎⇥⇥else { u8(1) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_en_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?En(none), "b": match n {⏎⇥⇥1 { En.a }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_en_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?En(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { En.a }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_en_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?En(none), "b": match n {⏎⇥⇥1 { En.a }⏎⇥⇥else { En.a }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_li_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?[]int(none), "b": match n {⏎⇥⇥1 { [1] }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_li_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?[]int(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { [1] }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_li_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?[]int(none), "b": match n {⏎⇥⇥1 { [1] }⏎⇥⇥else { [1] }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fn_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?fn (int) int(none), "b": match n {⏎⇥⇥1 { dbl }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fn_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?fn (int) int(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { dbl }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_fn_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?fn (int) int(none), "b": match n {⏎⇥⇥1 { dbl }⏎⇥⇥else { dbl }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_al_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?Al(none), "b": match n {⏎⇥⇥1 { Al(5) }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_al_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?Al(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { Al(5) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_al_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?Al(none), "b": match n {⏎⇥⇥1 { Al(5) }⏎⇥⇥else { Al(5) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_vp_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?voidptr(none), "b": match n {⏎⇥⇥1 { unsafe { nil } }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_vp_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?voidptr(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { unsafe { nil } }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_vp_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?voidptr(none), "b": match n {⏎⇥⇥1 { unsafe { nil } }⏎⇥⇥else { unsafe { nil } }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_sz_vn⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?usize(none), "b": match n {⏎⇥⇥1 { usize(4) }⏎⇥⇥else { none }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_sz_nv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?usize(none), "b": match n {⏎⇥⇥1 { none }⏎⇥⇥else { usize(4) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// mm_sz_vv⏎enum En {⏎⇥a⏎⇥b⏎}⏎⏎type Al = int⏎⏎fn dbl(a int) int {⏎⇥return a * 2⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥l := { "a": ?usize(none), "b": match n {⏎⇥⇥1 { usize(4) }⏎⇥⇥else { usize(4) }⏎⇥} }⏎⇥println(l.len)⏎}
+@@// sg_prt⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h.l)⏎}
+@@// sg_int⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println("${h.l}")⏎}
+@@// sg_sst⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h.l.str())⏎}
+@@// sg_all⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h)⏎}
+@@// sg_ali⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println("${h}")⏎}
+@@// sg_len⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h.l.len)⏎}
+@@// sg_pan⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥panic(h.l)⏎}
+@@// sg_dmp⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥dump(h.l)⏎}
+@@// sg_loc⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥l := h.l⏎⇥println(l.len)⏎}
+@@// sg_ine⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println("${h.l[0]}")⏎}
+@@// sg_for⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥for shared x in h.l {⏎⇥⇥rlock x {⏎⇥⇥⇥println(x.a)⏎⇥⇥}⏎⇥}⏎}
+@@// sg_lln⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println("${h.l.len}")⏎}
+@@// sg_arg⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥f(h.l)⏎}
+@@// sg_map⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h.l.map(1))⏎}
+@@// sg_eq⏎struct St {⏎mut:⏎⇥a int⏎}⏎⏎struct Ho {⏎mut:⏎⇥l []shared St⏎}⏎⏎fn f(l []shared St) {⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥mut h := Ho{}⏎⇥h.l << shared St{1}⏎⇥println(h.l == h.l)⏎}

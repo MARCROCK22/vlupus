@@ -30,6 +30,7 @@ type tails struct {
 	several bool            // they are for several variables
 	lines   bool            // a branch has more than one line
 	free    bool            // V does not compare them
+	on      string          // what a `match` asks for its type, 'true' if each of its branches does
 }
 
 // last returns the statement that a block ends with, also if it is in another one.
@@ -58,6 +59,7 @@ func (c *checker) endsWith(y *tails, b *syntax.Block, t Type) {
 			y.blank = append(y.blank, b)
 		} else if t != nil {
 			u, ok := s.X.(*syntax.Unary)
+			c.keepsEnd(s.X, y.strict && (y.on == "true" || y.on == path(s.X)))
 			y.list = append(y.list, tail{s.X, s.X, t, ok && u.Op == syntax.Amp && c.fromInterface(u.X)})
 		}
 	case *syntax.Return: // several values
@@ -82,6 +84,21 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	}
 	if n := len(y.list); (y.list[n-1].held || y.list[n-2].held) && identical(deref(was), deref(t)) {
 		return all
+	}
+	if r := c.refersToSum(was, t); r != nil {
+		return r
+	}
+	if n := len(y.list); !y.strict && isAddress(c.under(was)) != isAddress(c.under(t)) && identical(deref(was), deref(t)) && (c.heldStruct(y.list[n-1].x) || c.heldStruct(y.list[n-2].x)) {
+		if isAddress(c.under(was)) { // both are references for V
+			return was
+		}
+		return t
+	}
+	if p, ok := was.(*Pointer); ok && y.strict && identical(p.Elem, t) && c.heldStruct(y.list[len(y.list)-1].x) && !follows(y.list[len(y.list)-1].x) {
+		return was
+	}
+	if p, ok := was.(*Pointer); ok && !y.strict && identical(p.Elem, t) && c.foreignNumber(t) {
+		return was
 	}
 	if p, ok := was.(*Pointer); ok && !y.strict && c.isInterface(p.Elem) && identical(p.Elem, t) { // V makes a reference of the other one
 		return was
@@ -156,6 +173,9 @@ func (c *checker) covering(y *tails) Type {
 func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	p, one := c.under(was).(*Pointer)
 	q, other := c.under(t).(*Pointer)
+	if !y.strict && (one && c.foreignNumber(p.Elem) || other && c.foreignNumber(q.Elem)) {
+		return false
+	}
 	if one == other || one && !identical(p.Elem, t) || other && (!identical(q.Elem, was) || y.strict && c.isSum(was)) {
 		return false
 	}
@@ -279,13 +299,18 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		}
 		c.rule(at, Error, "branch-value", "this branch must end with a value, or leave with `return`, `continue`, `break` or `panic()`")
 	}
+	if f, ok := x.(*syntax.If); ok && (want == nil || known(want) && !isVoid(want)) && c.oddChain(f, y, want) || c.onlyNones(x, y, want, isMatch) || c.oddCast(x, y) || want != nil && (isMatch && c.firstOnly(x, y, want) || !isMatch && c.refersLater(x, y, want)) {
+		return
+	}
 	if want != nil && known(want) && !isVoid(want) {
 		if c.handed == x && c.unconverted(y, want) || c.nullBranch(x, y, want, isMatch) || c.filled == x && c.noneInMatch(x, want, false) {
 			return
 		}
-		if c.misfitsIn(x, y, want, isMatch) {
+		if c.misfitsIn(x, y, want, isMatch) || !isMatch && (c.element == x || c.blocked(x)) && y.clash == 0 && c.oddRefers(x, y, false) {
 			return
 		}
+	} else if want == nil && y.clash == 0 && c.oddRefers(x, y, isMatch) {
+		return
 	} else if isMatch {
 		c.numbersAfter(y)
 	}
@@ -318,8 +343,14 @@ func (c *checker) oddBranch(y *tails, isMatch bool) {
 		}
 		if first.t == None {
 			first = e
+		} else if !isMatch && first.x != nil && e.x != nil && (c.heldStruct(first.x) && !follows(first.x) && isAddress(c.under(e.t)) || c.heldStruct(e.x) && !follows(e.x) && isAddress(c.under(first.t))) && identical(deref(first.t), deref(e.t)) { // V has the reference that is in the interface
+			continue
+		} else if isMatch && e.x != nil && c.heldStruct(e.x) && !follows(e.x) && isAddress(c.under(first.t)) && identical(deref(first.t), deref(e.t)) {
+			continue // V has the reference that the interface keeps
+		} else if c.refersToSum(first.t, e.t) != nil || !isMatch && c.foreignNumber(deref(first.t)) && identical(deref(first.t), deref(e.t)) {
+			continue
 		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
-			!((first.held || e.held || isMatch && c.isSum(first.t) && !c.isPtr(first.t)) && identical(deref(first.t), deref(e.t))) && (c.standsApart(first.t, e.t, isMatch) || !isFloat(c.under(first.t)) && c.tooWide(first.t, e.t)) {
+			!((first.held || e.held || isMatch && c.isSum(first.t) && !c.isPtr(first.t) && !takesAddressOf(e.x)) && identical(deref(first.t), deref(e.t))) && (c.standsApart(first.t, e.t, isMatch) || !isFloat(c.under(first.t)) && c.tooWide(first.t, e.t)) {
 			c.unlikeBefore(e, first.t, i+1)
 			return
 		}
@@ -467,7 +498,7 @@ func settled(t Type) Type {
 // does not take its address. An interface can be among them, unless a `match` begins with a reference.
 func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatch bool) *tail {
 	p, ok := c.under(want).(*Pointer)
-	if !ok || !c.plainlyOrUnsafe() || !(c.isStruct(p.Elem) || c.isSum(p.Elem) || isMatch && c.interfaceOf(p.Elem) != nil) {
+	if !ok || !c.plainlyOrUnsafe() || c.foreignSum(p.Elem) || !(c.isStruct(p.Elem) || c.isSum(p.Elem) || isMatch && c.interfaceOf(p.Elem) != nil) {
 		return nil
 	}
 	if y := c.taken(x); y != nil && (wrapped || c.isStruct(p.Elem) || isAddress(c.under(c.info.typeOf(y)))) { // V goes by that one
@@ -477,7 +508,7 @@ func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatc
 	refs := 0
 	for i := range y.list {
 		switch e := &y.list[i]; {
-		case e.t == nil || !known(e.t) || e.held:
+		case e.t == nil || !known(e.t) || e.held || e.x != nil && c.keptThere(e.x):
 			return nil
 		case e.t == Nil || e.t == None || isVoid(e.t) || c.isError(e.t):
 		case isAddress(c.under(e.t)), c.interfaceOf(p.Elem) != nil && e.x != nil && c.isLent(e.x):
@@ -494,6 +525,19 @@ func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatc
 		return nil
 	}
 	return value
+}
+
+// numberAmong returns the first branch that gives a number that is written, where others give a reference and one is wanted.
+func (c *checker) numberAmong(y *tails, want Type) *tail {
+	if p, ok := c.under(want).(*Pointer); !ok || c.opaque(p) || !c.plainlyOrUnsafe() || c.refersToSum(p, IntLit) != nil {
+		return nil
+	}
+	refs := slices.ContainsFunc(y.list, func(e tail) bool { return e.t != Nil && e.t != None && known(e.t) && isA[*Pointer](c.under(e.t)) })
+	i := slices.IndexFunc(y.list, func(e tail) bool { return e.t == IntLit || e.t == FloatLit })
+	if !refs || i < 0 {
+		return nil
+	}
+	return &y.list[i]
 }
 
 // misfitsIn looks at the values of branches that have no type together where one of type want is
@@ -515,15 +559,51 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 			return true
 		}
 	}
+	if e := c.oddAmong(x, y, inner, wrapped, isMatch); e != nil {
+		how := ""
+		if e.held {
+			c.refersTwice(e)
+			return true
+		} else if isAddress(c.under(inner)) && follows(e.x) {
+			how = ": write it without the `*`"
+		} else if isAddress(c.under(inner)) && c.heldStruct(e.x) {
+			how = ": V takes none to what can change from a `match`, and does from an `if`"
+		} else if isAddress(c.under(e.t)) || c.heldStruct(e.x) {
+			how = ": give the value, with `*`"
+		} else if c.interfaceOf(inner) != nil && c.interfaceOf(e.t) != nil { // it is another one that gives something else
+			for i := range y.list {
+				if o := &y.list[i]; o.x != nil && c.interfaceOf(o.t) == nil && known(o.t) && o.t != None && o.t != Nil && !isVoid(o.t) {
+					e = o
+				}
+			}
+			if c.interfaceOf(e.t) != nil {
+				c.mistake(x, "mismatch", "V takes no interface from a `match` for one of several values: write an `if`, or give it a name before")
+				return true
+			}
+			how = ": convert it, as in `" + c.fmt(inner) + "(" + c.text(e.x) + ")`"
+		} else if c.interfaceOf(inner) != nil {
+			how = ": convert it, as in `" + c.fmt(inner) + "(" + c.text(e.x) + ")`"
+		}
+		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`"+how)
+		return true
+	}
 	if e := c.valueAmong(x, y, inner, wrapped, isMatch); e != nil {
+		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`")
+		return true
+	}
+	if e := c.numberAmong(y, inner); e != nil {
 		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`")
 		return true
 	}
 	if y.clash == 0 {
 		return true
 	}
+	chosen := c.taken(x) // the other one is as if it was not there
 	for _, e := range y.list {
-		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
+		if e.x != nil && (c.furtherAway(e.x, inner, e.t, branched) || result && c.isError(e.t) && !c.isError(inner) && c.furtherAway(e.x, c.ierror(), e.t, branched)) {
+			break
+		}
+		if isAddress(c.under(inner)) && e.x != nil && (c.keptThere(e.x) || c.heldStruct(e.x)) || chosen != nil && e.x != chosen && isAddress(c.under(inner)) || e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
 			continue
 		}
 		what := "`" + c.fmt(inner) + "`"
@@ -645,6 +725,9 @@ func (c *checker) orValue(x *syntax.OrExpr, e tail, inner, outer Type) (told boo
 	}
 	if e.t == nil || e.t == Void {
 		return false
+	}
+	if e.x != nil && (c.twiceReferred(e.x, inner, "`or` value") || c.furtherAway(e.x, inner, e.t, anywhere)) {
+		return true
 	}
 	if want, ok := inner.(*Tuple); ok {
 		got, ok := e.t.(*Tuple)
