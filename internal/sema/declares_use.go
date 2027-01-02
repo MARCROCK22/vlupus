@@ -15,7 +15,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 		return
 	}
 	if len(c.tparams) > 0 { // V leaves generic code for its calls
-		c.genericLit(x, t)
 		return
 	}
 	switch typ := x.Type.(type) {
@@ -29,38 +28,6 @@ func (c *checker) litRules(x *syntax.StructLit, t Type) {
 				c.inferred(x, o)
 			}
 		}
-	case *syntax.Index:
-		n, ok := t.(*Named)
-		if !ok {
-			return
-		}
-		o := c.w.decl(c.pkg, n)
-		if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 { // only lifetimes
-			return
-		}
-		switch has := len(o.TypeParams()); {
-		case has == 0:
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has no type parameters")
-		case has != len(typ.Args):
-			c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
-		}
-	}
-}
-
-// genericLit reports the types that a literal of a generic function gives to a struct, when they are
-// not as many as it has.
-func (c *checker) genericLit(x *syntax.StructLit, t Type) {
-	typ, ok := x.Type.(*syntax.Index)
-	n, isNamed := t.(*Named)
-	if !ok || !isNamed {
-		return
-	}
-	o := c.w.decl(c.pkg, n)
-	if o == nil || o.Kind != StructObj || o.Unsure || len(typ.Args) == 0 || len(o.TypeParams()) == 0 {
-		return
-	}
-	if has := len(o.TypeParams()); has != len(typ.Args) {
-		c.rule(typ, Error, "type-parameter", "`"+o.Name+"` has "+count(has, "type parameter")+", got "+count(len(typ.Args), "type"))
 	}
 }
 

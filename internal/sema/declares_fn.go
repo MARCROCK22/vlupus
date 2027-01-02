@@ -25,13 +25,11 @@ func (c *checker) fnSignature(d *syntax.FnDecl, ret Type) {
 		return
 	}
 	c.resultRules(d, ret)
-	if len(d.TypeParams) > 0 {
-		if o, _ := c.bareGeneric(ret); o != nil {
-			c.needsArgs(d.Ret, o)
-		}
+	if o, _ := c.bareGeneric(ret); o != nil {
+		c.needsArgs(d.Ret, o)
 	}
 	for _, p := range d.Params {
-		if o, _ := c.bareGeneric(c.typeWritten(p.Type)); o != nil && (o.Kind == InterfaceObj || o.Kind == AliasObj && c.isFnType(o)) {
+		if o, _ := c.bareGeneric(c.typeWritten(p.Type)); o != nil {
 			c.needsArgs(p.Type, o)
 		}
 	}
@@ -48,15 +46,6 @@ func (c *checker) fnSignature(d *syntax.FnDecl, ret Type) {
 	if d.Receiver != nil {
 		c.methodRules(d, ret)
 	}
-}
-
-func (c *checker) isFnType(o *Object) bool {
-	v := c.w.info(o).variants
-	if len(v) != 1 {
-		return false
-	}
-	_, ok := c.under(v[0]).(*Fn)
-	return ok
 }
 
 func uses(t Type, param string) bool {

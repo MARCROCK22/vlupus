@@ -1,0 +1,56 @@
+@@fn main() {⏎⇥match @OS {⏎⇥⇥'linux' {⏎⇥⇥⇥println('linux')⏎⇥⇥}⏎⇥⇥$else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎}
+@@fn main() {⏎⇥n := 2⏎⇥match n {⏎⇥⇥1 {⏎⇥⇥⇥println('one')⏎⇥⇥}⏎⇥⇥$else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' {⏎⇥⇥⇥println('linux')⏎⇥⇥}⏎⇥⇥$else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' {⏎⇥⇥⇥println('linux')⏎⇥⇥}⏎⇥⇥else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎}
+@@fn main() {⏎⇥if @OS == 'linux' {⏎⇥⇥println('linux')⏎⇥} $else {⏎⇥⇥println('other')⏎⇥}⏎}
+@@fn main() {⏎⇥println(getpid() > 0)⏎}
+@@fn main() {⏎⇥println(strlen(c'abc'))⏎}
+@@fn main() {⏎⇥println(abs(-1))⏎}
+@@fn main() {⏎⇥sleep(0)⏎⇥println(1)⏎}
+@@fn main() {⏎⇥puts(c'abc')⏎}
+@@fn main() {⏎⇥println(unsafe { C.strlen(c'abc') })⏎}
+@@fn main() {⏎⇥$if linux! {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@fn main() {⏎⇥$if windows! {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@fn main() {⏎⇥$if windows ? {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn names[T]() []string {⏎⇥mut all := []string{}⏎⇥for f in T.fields {⏎⇥⇥all << f.name⏎⇥}⏎⇥return all⏎}⏎⏎fn main() {⏎⇥println(names[Foo]())⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn count[T]() int {⏎⇥return T.fields.len⏎}⏎⏎fn main() {⏎⇥println(count[Foo]())⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥println(Foo.fields.len)⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn count[T]() int {⏎⇥return T.methods.len⏎}⏎⏎fn main() {⏎⇥println(count[Foo]())⏎}
+@@struct Foo {}⏎⏎fn (f Foo) one() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥$for m in Foo.methods {⏎⇥⇥if m.return_type is int {⏎⇥⇥⇥println(m.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥$for f in Foo.fields {⏎⇥⇥if f.typ is int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥$for f in Foo.fields {⏎⇥⇥if f.typ == int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@import arrays⏎⏎fn main() {⏎⇥f := arrays.max⏎⇥println(f([1, 2])!)⏎}
+@@fn first[T](a []T) T {⏎⇥return a[0]⏎}⏎⏎fn main() {⏎⇥f := first⏎⇥println(f([1, 2]))⏎}
+@@import arrays⏎⏎fn main() {⏎⇥f := arrays.max[int]⏎⇥println(f([1, 2])!)⏎}
+@@struct Foo {}⏎⏎fn Foo.make() int⏎⏎fn main() {⏎⇥println(Foo.make())⏎}
+@@fn f() int⏎⏎fn main() {⏎⇥g := f⏎⇥println(g())⏎}
+@@fn f() int⏎⏎fn main() {⏎⇥println(f())⏎}
+@@struct Foo {}⏎⏎fn (f Foo) make() int⏎⏎fn main() {⏎⇥println(Foo{}.make())⏎}
+@@struct Foo {}⏎⏎fn (f Foo) make() int⏎⏎fn main() {⏎⇥foo := Foo{}⏎⇥g := foo.make⏎⇥println(g())⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn make_pair() Pair {⏎⇥return Pair[int]{1, 2}⏎}⏎⏎fn main() {⏎⇥println(make_pair().a)⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn sum(p Pair) int {⏎⇥return p.a + p.b⏎}⏎⏎fn main() {⏎⇥println(sum(Pair[int]{1, 2}))⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎struct Holder {⏎⇥p Pair⏎}⏎⏎fn main() {⏎⇥println(Holder{Pair[int]{1, 2}}.p.a)⏎}
+@@fn main() {⏎⇥l := [3, 1, 2]⏎⇥f := l.contains⏎⇥println(f(1))⏎}
+@@fn main() {⏎⇥l := [3, 1, 2]⏎⇥f := l.clone⏎⇥println(f())⏎}
+@@fn main() {⏎⇥l := [3, 1, 2]⏎⇥f := l.first⏎⇥println(f())⏎}
+@@fn main() {⏎⇥l := [3, 1, 2]⏎⇥f := l.filter⏎⇥println(1)⏎}
+@@fn main() {⏎⇥l := ['a', 'b']⏎⇥f := l.join⏎⇥println(f('-'))⏎}
+@@fn main() {⏎⇥l := [3, 1, 2]⏎⇥f := l.str⏎⇥println(f())⏎}
+@@fn main() {⏎⇥s := 'abc'⏎⇥f := s.to_upper⏎⇥println(f())⏎}
+@@fn main() {⏎⇥m := {'a': 1}⏎⇥f := m.keys⏎⇥println(f())⏎}
+@@fn main() {⏎⇥mut l := [3, 1, 2]⏎⇥f := l.delete⏎⇥f(0)⏎⇥println(l)⏎}
+@@fn main() {⏎⇥println(int({}))⏎}
+@@enum Color {⏎⇥red⏎}⏎⏎fn main() {⏎⇥println(unsafe { Color({}) })⏎}
+@@fn main() {⏎⇥println(string({}))⏎}
+@@fn main() {⏎⇥println(f64({}))⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎fn main() {⏎⇥s := Shape(Circle{1})⏎⇥mut all := map[string]&Shape{}⏎⇥all['a'] = s⏎⇥println(all.len)⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎fn main() {⏎⇥s := Shape(Circle{1})⏎⇥mut all := []&Shape{}⏎⇥all << s⏎⇥println(all.len)⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Holder {⏎⇥s &Shape⏎}⏎⏎fn main() {⏎⇥s := Shape(Circle{1})⏎⇥h := Holder{s}⏎⇥println(h.s)⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎fn find() &Shape {⏎⇥return Shape(Circle{1})⏎}⏎⏎fn main() {⏎⇥println(find())⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎struct Holder {⏎⇥s &Circle⏎}⏎⏎fn main() {⏎⇥s := Circle{1}⏎⇥h := Holder{s}⏎⇥println(h.s)⏎}
+@@struct Circle {⏎⇥r int⏎}⏎⏎struct Square {⏎⇥a int⏎}⏎⏎type Shape = Circle | Square⏎⏎fn find() &Circle {⏎⇥return Circle{1}⏎}⏎⏎fn main() {⏎⇥println(find())⏎}
+@@fn wrap[T](a T) {⏎⇥return [a]⏎}⏎⏎fn main() {⏎⇥wrap(1)⏎}
+@@fn same[T](a T) {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥same(1)⏎}
+@@fn same(a int) {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥same(1)⏎}
+@@fn main() {⏎⇥a := 1⏎⇥b := 2⏎⇥println(&a in [1, 2])⏎⇥println(&a in [&b])⏎}
+@@fn main() {⏎⇥a := 1⏎⇥println(&a in [1, 2])⏎}

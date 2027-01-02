@@ -319,7 +319,7 @@ func (c *checker) oddBranch(y *tails, isMatch bool) {
 		if first.t == None {
 			first = e
 		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
-			!((first.held || e.held) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
+			!((first.held || e.held || c.isSum(first.t)) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
 			c.unlikeBefore(e, first.t, i+1)
 			return
 		}
