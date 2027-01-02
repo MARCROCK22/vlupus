@@ -209,7 +209,7 @@ func (p *proof) implements(t Type, n *Named, o *Object) bool {
 			}
 			w, _ := want.Type.(*Fn)
 			g, _ := got.Type.(*Fn)
-			if !p.signature(w, g) {
+			if !p.signature(w, g) || from == nil && got.Obj != nil && got.Obj.HasAttr("unsafe") && !want.Obj.HasAttr("unsafe") {
 				return false
 			}
 		} else if want.Mut && !got.Mut && from == nil {

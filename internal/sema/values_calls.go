@@ -134,6 +134,8 @@ func (c *checker) printsChar(x *syntax.Call, o *Object) {
 		c.mistake(a, "argument", noChar(o.Name, c.text(a)))
 	} else if copied := c.copyOfSeveral(a); copied != nil && copied.ofField {
 		c.untold(a)
+	} else {
+		c.callsNothing(a, c.info.typeOf(a), nil)
 	}
 }
 
@@ -190,6 +192,47 @@ func (c *checker) throughTwo(x *syntax.Selector, t Type) {
 		if _, ok := c.under(t).(*Fixed); ok && c.info != nil && !c.hasPlace(x.X) {
 			c.rule(x, Error, "address", "`pointers` needs an array that is in a variable, and this is only a value")
 		}
+	}
+}
+
+// otherReceiver reports x, which calls the method m of a value of type recv, if that is for other types of the same name, as
+// `fn (b Box[[]T]) first()` for a `Box[int]`, or for more or fewer pointers: V only follows one.
+func (c *checker) otherReceiver(x *syntax.Selector, recv Type, m *Member) {
+	if m == nil || !m.Method || m.Obj == nil || len(c.tparams) > 0 || !known(recv) || !c.ruled() {
+		return
+	}
+	d, ok := m.Obj.Node.(*syntax.FnDecl)
+	if !ok || d.Receiver == nil {
+		return
+	}
+	want := c.w.envOf(m.Obj).fnEnv(d).typ(d.Receiver.Type)
+	n, ok := deref(want).(*Named)
+	if !ok {
+		return
+	}
+	for i, a := range n.Args {
+		if i < len(m.args) && known(m.args[i]) && likeness(a, m.args[i]) < 0 {
+			has := *n
+			has.Args = m.args
+			c.rule(x.Sel, Error, "no-member", "`"+c.fmt(&has)+"` has no method `"+m.Name+"`: it is for `"+c.fmt(n)+"`")
+			return
+		}
+	}
+	of, ok := deref(recv).(*Named)
+	if !ok || of.Name != n.Name || of.Pkg != n.Pkg || isA[*syntax.Selector](x.X) || isA[*syntax.Index](x.X) || c.isReference(x.X) || c.isHeld(x.X) {
+		return
+	}
+	depth := func(t Type) (k int) {
+		for p, ok := t.(*Pointer); ok; p, ok = p.Elem.(*Pointer) {
+			k++
+		}
+		return
+	}
+	switch takes, is := depth(want), depth(recv); {
+	case takes > 1 && is < takes:
+		c.rule(x, Error, "mismatch", "`"+m.Name+"` is a method of `"+c.fmt(want)+"`, and `"+c.text(x.X)+"` is a `"+c.fmt(recv)+"`")
+	case takes < 2 && is > 1:
+		c.rule(x, Error, "mismatch", "V does not find the method `"+m.Name+"` of `"+c.text(x.X)+"`, which is a `"+c.fmt(recv)+"`: write `(*"+c.text(x.X)+")."+m.Name+"()`")
 	}
 }
 

@@ -259,6 +259,9 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 		if value == "" || m.Obj != nil && !p.in.Unit.Sets(w, pkg, t, m.Obj) {
 			return false
 		}
+		if o.Name == "struct" && strings.ContainsFunc(m.Name, unicode.IsUpper) { // V takes the names in C of a field, but not written there
+			return false
+		}
 		if i > 0 {
 			d.add(", ")
 		}

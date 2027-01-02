@@ -26,7 +26,10 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		if x.X != at && c.mayConvert(v) { // &(int(x)) is not &int(x)
 			break
 		}
-		if c.mayConvert(v) {
+		if u := c.under(t); c.mayConvert(v) && !((isA[*Fixed](u) || isA[*Map](u)) && len(v.Args) == 1 && null(v.Args[0].X) == "") { // V makes a place for no array
+			if isA[*Array](u) && len(v.Args) == 1 && null(v.Args[0].X) == "nil" && c.safely() {
+				c.noNull(v.Args[0].X, "nil")
+			}
 			return
 		}
 	case *syntax.Index:
@@ -424,8 +427,8 @@ func (c *checker) lent(x *syntax.Unary) bool {
 	return false
 }
 
-// overAddressed reports whether a is written `&x` where the value is asked for: V only reads through
-// a pointer that a variable has. later is as for argument.
+// overAddressed reports whether a is written `&x` where the value is asked for, or a reference to a reference: V only reads
+// through a pointer that a variable has. later is as for argument.
 func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool) bool {
 	u, ok := a.X.(*syntax.Unary)
 	if !ok || u.Op != syntax.Amp || later || a.Mut || p.Mut || !c.plain() || !known(to) || !known(t) {
@@ -441,6 +444,9 @@ func (c *checker) overAddressed(a *syntax.Arg, to, t Type, p *Param, later bool)
 		return false
 	}
 	in := c.under(to)
+	if far := pointed(in); !isRawPointer(in) && isA[*Pointer](far) && identical(far, t) { // one `&` makes one reference, and two are asked for
+		return !c.isPtr(pointed(t)) && !c.isHeld(u.X) && (!c.isReference(u.X) || c.refersHere(u.X) && c.turning(u.X) == nil)
+	}
 	if p, ok := in.(*Pointer); ok && c.recv != nil && isList(c.base(c.recv)) && c.isInterface(p.Elem) {
 		return false
 	}
