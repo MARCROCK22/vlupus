@@ -184,6 +184,20 @@ func (b *Basic) ofWidth() bool {
 	return b.num != notNumber && basics[b.Name] == nil && b != IntLit && b != FloatLit
 }
 
+// packed reports whether b is an integer that C does not have: V keeps it in bytes, and what it writes for an operation with a
+// decimal number does not compile.
+func packed(t Type) bool {
+	b, ok := t.(*Basic)
+	if !ok || !b.ofWidth() {
+		return false
+	}
+	switch (b.bits + 7) / 8 {
+	case 1, 2, 4, 8:
+		return false
+	}
+	return true
+}
+
 // numeric classifies a basic number and gives its width in bits.
 func numeric(t Type) (numClass, int) {
 	if b, ok := t.(*Basic); ok {

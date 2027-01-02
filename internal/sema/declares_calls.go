@@ -13,6 +13,14 @@ import (
 // cannotCall reports the call x of the function o if nobody can call it.
 func (c *checker) cannotCall(x *syntax.Call, o *Object) {
 	d, ok := o.Node.(*syntax.FnDecl)
+	if id, near := x.Fn.(*syntax.Ident); near && o.Lang == "C" && o.Kind == FnObj && !foreign(id.Name) && c.ruled() {
+		for _, a := range x.Args { // V takes it then for one of its own strings
+			if s, ok := bare(a.X).(*syntax.StringLit); ok && s.Prefix == 'c' {
+				c.errorf(id, "undefined", "`"+id.Name+"` is a function of C: write `C."+id.Name+"`")
+				return
+			}
+		}
+	}
 	if !ok || d.Body != nil && o.Name != "main" || o.Lang != "" || o.Unsure || o.Owner != nil && o.Owner.Kind == InterfaceObj || !c.ruled() {
 		return
 	}
@@ -21,9 +29,90 @@ func (c *checker) cannotCall(x *syntax.Call, o *Object) {
 		if _, plain := x.Fn.(*syntax.Ident); plain && o.Kind == FnObj && d.Static == nil && !isTestFile(c.unit.Path) {
 			c.errorf(x.Fn, "misplaced", "`main` cannot be called: it is where the program begins")
 		}
-	case d.Static == nil && !d.Comptime && o.Pkg != c.w.Builtin && !o.twin && !o.flagged():
+	case c.bodiless(o):
 		c.errorf(calleeOf(x), "body", "`"+o.Name+"` has no body, so there is nothing to call")
 	}
+}
+
+// bodiless reports whether the function o is declared without a body, and nothing says that it may be elsewhere.
+func (c *checker) bodiless(o *Object) bool {
+	d, ok := o.Node.(*syntax.FnDecl)
+	return ok && d.Body == nil && !d.Comptime && o.Lang == "" && !o.Unsure && !(o.Owner != nil && o.Owner.Kind == InterfaceObj) && o.Pkg != c.w.Builtin && !o.twin && !o.flagged()
+}
+
+// hasNoBody reports x, the function or method o that is a value, if it has no body.
+func (c *checker) hasNoBody(x syntax.Node, o *Object) {
+	if o != nil && (o.Kind == FnObj || o.Kind == MethodObj) && c.ruled() && c.bodiless(o) {
+		c.errorf(x, "body", "`"+o.Name+"` has no body, so there is nothing to call")
+	}
+}
+
+// callsNothing reports x, a value of type t, if what is done with it calls a method that has no body: the
+// `str` of what is printed, or what the interface to asks for, if that is not nil. V reports only the calls
+// that are written.
+func (c *checker) callsNothing(x syntax.Node, t, to Type) {
+	if c.silent() || !c.ruled() {
+		return
+	}
+	var o *Object
+	if to == nil {
+		o = c.emptyStr(t, 0)
+	} else if in := c.interfaceOf(to); in != nil {
+		if n, ok := deref(c.under(t)).(*Named); ok && c.interfaceOf(n) == nil {
+			if p := c.at(n.Pkg); p != nil {
+				for _, m := range c.w.Demands(c.pkg, in) {
+					if has := p.method(n.Name, m.Name); m.Method && has != nil && c.bodiless(has) {
+						o = has
+						break
+					}
+				}
+			}
+		}
+	}
+	if o != nil {
+		c.errorf(x, "body", "this calls `"+o.Name+"` of `"+receiverOf(o)+"`, which has no body")
+	}
+}
+
+// emptyStr returns the method `str` without a body that gives the text of a t, or of something in it.
+func (c *checker) emptyStr(t Type, depth int) *Object {
+	if depth > 4 {
+		return nil
+	}
+	switch u := c.under(t).(type) {
+	case *Pointer:
+		return c.emptyStr(u.Elem, depth+1)
+	case *Option:
+		return c.emptyStr(u.Elem, depth+1)
+	case *Array:
+		return c.emptyStr(u.Elem, depth+1)
+	case *Fixed:
+		return c.emptyStr(u.Elem, depth+1)
+	case *Map:
+		if o := c.emptyStr(u.Key, depth+1); o != nil {
+			return o
+		}
+		return c.emptyStr(u.Val, depth+1)
+	case *Named:
+		p := c.at(u.Pkg)
+		if p == nil {
+			return nil
+		}
+		if o := p.method(u.Name, "str"); o != nil {
+			if c.bodiless(o) {
+				return o
+			}
+			return nil
+		}
+		if o := c.w.decl(c.pkg, u); o != nil && o.Kind == StructObj && o.Lang == "" && len(u.Args) == 0 {
+			for _, f := range c.w.info(o).fields {
+				if inner := c.emptyStr(f.Type, depth+1); inner != nil {
+					return inner
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // isTestFile reports whether V looks for functions to test in the file.
