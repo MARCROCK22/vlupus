@@ -397,7 +397,7 @@ func (c *checker) reshapes(x syntax.Expr, whole, to, from Type) {
 	case *Named:
 		bad = wide && c.isKind(u, EnumObj) || c.isUntyped(u) && isA[*Array](f)
 	}
-	if bad && (!wide || sized || c.isItself(x, from)) {
+	if bad && (!wide || sized || c.isItself(x, from)) && !(c.isInterface(from) && c.isSeveral(x)) { // there V takes the one that it has
 		why := "`" + c.fmt(settle(from)) + "` cannot be cast to `" + c.fmt(whole) + "`"
 		if u := c.under(to); f == String && isA[*Fn](u) {
 			why = "a string is no function"

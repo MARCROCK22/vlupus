@@ -124,7 +124,11 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 	if d := c.wrong(func() { t = c.typ(x) }); d.Msg != "" {
 		// V does not look at what a generic struct is given, and takes one with that name from any
 		// module.
-		if of, ok := x.(*syntax.Index); !ok {
+		if of, ok := x.(*syntax.Index); d.Code == "type-parameter" {
+			if n, _ := t.(*Named); n != nil && len(c.w.decl(c.pkg, n).TypeParams()) > 0 { // what is said of the others is below
+				c.sqlError(d.Span, d.Code, d.Msg)
+			}
+		} else if !ok {
 			b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and does not tell")
 		} else if d.Span.Pos() < of.X.End() {
 			b.drop(x, "there is no struct `"+name+"`: V may leave out the queries about it, and does not tell")
