@@ -418,7 +418,7 @@ func (c *checker) alien(x syntax.Expr, first, t Type) bool {
 		return false
 	case a == aNumber && b == aNumber:
 		_, own := first.(*Named)
-		return isFloat(c.under(first)) && c.isWord(t) || !isFloat(c.under(first)) && isFloat(c.under(t)) && (own || c.isWord(first))
+		return c.tooWide(first, t) || isFloat(c.under(first)) && c.isWord(t) || !isFloat(c.under(first)) && isFloat(c.under(t)) && (own || c.isWord(first))
 	case a == aChar || b == aChar:
 		return a != b && c.under(t) != U8 && t != IntLit
 	case b == aFlag:

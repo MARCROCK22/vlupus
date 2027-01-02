@@ -156,7 +156,7 @@ func (c *checker) covering(y *tails) Type {
 func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	p, one := c.under(was).(*Pointer)
 	q, other := c.under(t).(*Pointer)
-	if one == other || one && !identical(p.Elem, t) || other && !identical(q.Elem, was) {
+	if one == other || one && !identical(p.Elem, t) || other && (!identical(q.Elem, was) || y.strict && c.isSum(was)) {
 		return false
 	}
 	for _, e := range y.list[len(y.list)-2:] {
@@ -319,7 +319,7 @@ func (c *checker) oddBranch(y *tails, isMatch bool) {
 		if first.t == None {
 			first = e
 		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
-			!((first.held || e.held) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
+			!((first.held || e.held || isMatch && c.isSum(first.t) && !c.isPtr(first.t)) && identical(deref(first.t), deref(e.t))) && (c.standsApart(first.t, e.t, isMatch) || !isFloat(c.under(first.t)) && c.tooWide(first.t, e.t)) {
 			c.unlikeBefore(e, first.t, i+1)
 			return
 		}
@@ -410,7 +410,7 @@ func (c *checker) endsInOption(t Type) bool {
 
 // leftUnhandled reports whether e is the result of a call whose error is for nobody, which was told.
 func (c *checker) leftUnhandled(e tail) bool {
-	if _, fails := e.t.(*Result); !fails || e.x == nil {
+	if _, fails := e.t.(*Result); !fails || e.x == nil || c.info == nil {
 		return false
 	}
 	return slices.ContainsFunc(c.info.diags, func(d Diag) bool { return d.Code == "unhandled" && d.Span.End() == e.x.End() })
@@ -418,7 +418,7 @@ func (c *checker) leftUnhandled(e tail) bool {
 
 // toldUnhandled reports whether something in x was told to be an option or a result that nobody opens.
 func (c *checker) toldUnhandled(x syntax.Expr) bool {
-	return slices.ContainsFunc(c.info.diags, func(d Diag) bool {
+	return c.info != nil && slices.ContainsFunc(c.info.diags, func(d Diag) bool {
 		return d.Code == "unhandled" && x.Pos() <= d.Span.Pos() && d.Span.End() <= x.End()
 	})
 }
@@ -463,6 +463,39 @@ func settled(t Type) Type {
 	return all
 }
 
+// valueAmong returns the first branch of x that gives a value, where others give references to one and a reference is expected: V
+// does not take its address. An interface can be among them, unless a `match` begins with a reference.
+func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatch bool) *tail {
+	p, ok := c.under(want).(*Pointer)
+	if !ok || !c.plainlyOrUnsafe() || !(c.isStruct(p.Elem) || c.isSum(p.Elem) || isMatch && c.interfaceOf(p.Elem) != nil) {
+		return nil
+	}
+	if y := c.taken(x); y != nil && (wrapped || c.isStruct(p.Elem) || isAddress(c.under(c.info.typeOf(y)))) { // V goes by that one
+		return nil
+	}
+	var value *tail
+	refs := 0
+	for i := range y.list {
+		switch e := &y.list[i]; {
+		case e.t == nil || !known(e.t) || e.held:
+			return nil
+		case e.t == Nil || e.t == None || isVoid(e.t) || c.isError(e.t):
+		case isAddress(c.under(e.t)):
+			refs++
+		case !c.assignable(p.Elem, e.t) || e.x != nil && c.isHeld(e.x):
+			return nil
+		case value == nil && refs == 0 && c.interfaceOf(p.Elem) != nil:
+			return nil
+		case value == nil:
+			value = e
+		}
+	}
+	if refs == 0 {
+		return nil
+	}
+	return value
+}
+
 // misfitsIn looks at the values of branches that have no type together where one of type want is
 // expected. It reports the first that cannot be it, and is true if there is no more to say.
 func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bool {
@@ -481,6 +514,10 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 			c.errorf(e.n, "return", "a result needs an error, as in `error('...')`, and this branch gives `none`")
 			return true
 		}
+	}
+	if e := c.valueAmong(x, y, inner, wrapped, isMatch); e != nil {
+		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`")
+		return true
 	}
 	if y.clash == 0 {
 		return true
