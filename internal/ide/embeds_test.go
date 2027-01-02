@@ -25,8 +25,27 @@ Module {
 hello
 -- project/web/index.html --
 hello
+-- project/web/part.c --
+int part;
 -- project/web/main.v --
 module main
+
+#flag @DIR/part.o @VMODROOT/web/part.c
+#flag @DIR/other.o // @DIR/other.o
+#flag windows @DIR/other.o
+#flag linux -I @DIR/include @VMODROOT/part.c // @VMODROOT/part.c
+#insert "part.c"
+#insert "nope.h"
+#include "@DIR/part.c"
+#include "@DIR/part.h" // @DIR/part.h
+#include "nope.h"
+#include <nope.h>
+
+$if windows {
+	#include "@DIR/windows.h"
+} $else {
+	#include "@DIR/others.h" // @DIR/others.h
+}
 
 const page = 'index.html'
 const other = 'nope.html'
@@ -73,6 +92,9 @@ fn main() {
 }
 -- alone/main.v --
 module main
+
+#insert "nope.h" // nope.h
+#insert "main.v"
 
 fn main() {
 	println(@VMOD_FILE) // @VMOD_FILE

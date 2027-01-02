@@ -348,7 +348,7 @@ func (c *checker) neverMatches(subject, cond syntax.Expr, t, of Type) bool {
 		return !isAddress(a) && !isA[*Fn](a)
 	case isAddress(b) && !isAddress(a) && !c.isInterface(t):
 		return true
-	case a == Rune && isFloat(b) || b == Rune && isFloat(a):
+	case a == Rune && isFloat(b) || b == Rune && isFloat(a), packed(a) && isFloat(b) || packed(b) && isFloat(a):
 		return true
 	}
 	if list, ok := bare(cond).(*syntax.ArrayLit); ok && elemOf(a) != nil { // V reads it without a thought for the other

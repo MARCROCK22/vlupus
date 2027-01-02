@@ -194,7 +194,11 @@ func (p *pen) opened(t sema.Type) string {
 			return ""
 		}
 	}
-	if name := p.typ(t); name != "" {
+	name := p.typ(t)
+	if bare, packed := strings.CutSuffix(name, "}"); packed { // [8]u7{packed: true}
+		return bare
+	}
+	if name != "" {
 		return name + "{"
 	}
 	return ""
@@ -257,6 +261,9 @@ func (p *pen) literal(d *draft, t sema.Type, depth int) bool {
 	for i, m := range needs {
 		value := p.zero(m.Type, depth+1)
 		if value == "" || m.Obj != nil && !p.in.Unit.Sets(w, pkg, t, m.Obj) {
+			return false
+		}
+		if o.Name == "struct" && strings.ContainsFunc(m.Name, unicode.IsUpper) { // V takes the names in C of a field, but not written there
 			return false
 		}
 		if i > 0 {
