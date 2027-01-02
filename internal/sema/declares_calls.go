@@ -192,7 +192,7 @@ func (c *checker) saysMut(x syntax.Expr, truth bool) {
 			if (y.Op == syntax.KwIs) != truth || len(c.tparams) > 0 || !c.castsByMut(y.X) || !c.ruled() {
 				return
 			}
-			if _, known := c.castOf(path(y.X)); known || !c.saidMut(y.X) {
+			if _, known := c.castOf(path(y.X)); known && !c.isSeveral(y.X) || !c.saidMut(y.X) {
 				return
 			}
 			if t := c.typeWritten(y.Y); known(t) && t != None && !c.isInterface(t) {
