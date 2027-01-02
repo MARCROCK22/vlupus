@@ -321,6 +321,12 @@ fn test_shapes() {
 	}
 	c := made
 	println('${b} ${c}')
+	j := Tree(map[string]Tree{})
+	if j is map[string]Tree {
+		if v := j['a'] {
+			println(v)
+		}
+	}
 }
 `
 	dir := vtest.Write(t, `-- v.mod --
@@ -344,6 +350,8 @@ pub struct Box[T] {
 }
 
 const made = lists.make('')
+
+pub type Tree = int | map[string]Tree
 -- lists/lists.v --
 module lists
 
@@ -360,7 +368,7 @@ pub fn make[T](item T) &List[T] {
 	for _, h := range Hints(cache.New(vtest.Config()), filepath.Join(dir, "shapes", "shapes_test.v"), syntax.Span{E: int32(len(src))}) {
 		got = append(got, h.Text)
 	}
-	if want := []string{"[]Shape", "&Shape", "C.point", "Box[int]", "&lists.List[string]"}; !slices.Equal(got, want) {
+	if want := []string{"[]Shape", "&Shape", "C.point", "Box[int]", "&lists.List[string]", "Tree", "Tree"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

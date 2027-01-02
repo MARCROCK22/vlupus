@@ -1,0 +1,18 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@const sizes = [10, 20]⏎⏎const third = sizes[2] or { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎const sizes = [10, 20]⏎⏎__global third = sizes[2] or { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@const word = 'ab'⏎⏎const third = word[2] or { `c` }⏎⏎fn main() {⏎⇥println(third.ascii_str())⏎}⏎
+@@const sizes = [10, 20]!⏎⏎const third = sizes[2] or { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@fn sizes() []int {⏎⇥return [10, 20]⏎}⏎⏎const third = sizes()[2] or { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@const sizes = [10, 20]⏎⏎const more = true⏎⏎const third = if more { sizes[2] or { 30 } } else { 0 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@const sizes = {⏎⇥'a': 10⏎}⏎⏎const third = sizes['c'] or { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@const sizes = [10, 20]⏎⏎fn main() {⏎⇥third := sizes[2] or { 30 }⏎⇥println(third)⏎}⏎
+@@const sizes = [10, 20]⏎⏎const third = if size := sizes[2] { size } else { 30 }⏎⏎fn main() {⏎⇥println(third)⏎}⏎
+@@const sizes = [10, 20]⏎⏎struct Limits {⏎⇥size int⏎}⏎⏎const limits = Limits{⏎⇥size: sizes[2] or { 30 }⏎}⏎⏎fn main() {⏎⇥println(limits.size)⏎}⏎
+@@import strconv⏎⏎const level = 1⏎⏎const limit = (match level {⏎⇥1 { strconv.atoi('10') or { 0 } }⏎⇥else { 20 }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@@[has_globals]⏎module main⏎⏎import strconv⏎⏎const level = 1⏎⏎__global limit = match level {⏎⇥1 { strconv.atoi('10') or { 0 } }⏎⇥else { 20 }⏎}⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@import strconv⏎⏎const level = 1⏎⏎const limit = if level == 1 { strconv.atoi('10') or { 0 } } else { 20 }⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@import strconv⏎⏎const level = 1⏎⏎const limit = (match level {⏎⇥1 { (strconv.atoi('10') or { 0 }) }⏎⇥else { 20 }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎
+@@import strconv⏎⏎const level = 1⏎⏎fn main() {⏎⇥limit := match level {⏎⇥⇥1 { strconv.atoi('10') or { 0 } }⏎⇥⇥else { 20 }⏎⇥}⏎⇥println(limit)⏎}⏎
+@@fn first(list []int) ?int {⏎⇥return if list.len > 0 { list[0] } else { none }⏎}⏎⏎const level = 1⏎⏎const limit = (match level {⏎⇥1 { 10 }⏎⇥else { first([]) or { 20 } }⏎})⏎⏎fn main() {⏎⇥println(limit)⏎}⏎

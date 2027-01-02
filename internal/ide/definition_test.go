@@ -1014,7 +1014,8 @@ $if some_flag ? {
 }
 
 func TestDefinitionInBuiltin(t *testing.T) {
-	src := "fn f(a string, b []string, c map[string]int) ?string {\n\tstring_ := map[string]bool{}\n}\n"
+	src := "fn f(a string, b []string, c map[string]int) ?string {\n\tstring_ := map[string]bool{}\n}\n" +
+		"fn g(m voidptr) {\n\tunsafe {\n\t\tx := &map(m)\n\t\t_ = (&map(x)).clone()\n\t}\n}\n"
 	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
 	s := cache.New(vtest.Config())
 	for _, name := range []string{"string", "map"} {
@@ -1027,6 +1028,9 @@ func TestDefinitionInBuiltin(t *testing.T) {
 	}
 	if l := ide.Definition(s, path, strings.Index(src, "int")); l != nil {
 		t.Errorf("int leads to %v", l)
+	}
+	if l := ide.Definition(s, path, strings.Index(src, "clone")); len(l) != 1 || !strings.HasPrefix(filepath.Base(l[0].File.Path), "map") {
+		t.Errorf("clone leads to %v", l)
 	}
 }
 

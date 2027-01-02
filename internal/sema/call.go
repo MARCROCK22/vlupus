@@ -13,7 +13,13 @@ import (
 func (c *checker) call(x *syntax.Call, want Type) Type {
 	if p, ok := x.Fn.(*syntax.PrefixType); ok && p.Op == syntax.Amp && len(x.Args) == 1 && !c.silent() {
 		if id, ok := p.X.(*syntax.Ident); ok && id.Name == "map" { // the map of the runtime
+			c.mute++ // `map` alone is reported in all other places
+			of := c.expr(p, nil)
+			c.mute--
 			c.value(x.Args[0].X, nil)
+			if t, ok := of.(*typeValue); ok {
+				return t.T
+			}
 			return nil
 		}
 	}
