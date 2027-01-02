@@ -1,0 +1,37 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥show(second)⏎}⏎
+@@fn show(n &int) {⏎⇥println(*n)⏎}⏎⏎fn main() {⏎⇥n := 5⏎⇥first := &n⏎⇥second := &first⏎⇥show(second)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥show(&first)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥show(*second)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥mut third := first⏎⇥third = second⏎⇥println(third.side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥mut squares := []&Square{}⏎⇥squares << second⏎⇥println(squares[0].side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎struct Scene {⏎⇥square &Square⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥scene := Scene{⏎⇥⇥square: second⏎⇥}⏎⇥println(scene.square.side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥third := ?&Square(second)⏎⇥if third != none {⏎⇥⇥println(third.side)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn follow(square &&Square) &Square {⏎⇥return square⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥println(follow(second).side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥show(second)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn show(s Shape) {⏎⇥println(s.area())⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥show(second)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥shape := Shape(second)⏎⇥println(shape.area())⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎@[heap]⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn show(s Shape) {⏎⇥println(s.area())⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥show(second)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥third := &second⏎⇥println(third.side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥square := Square{5}⏎⇥first := &square⏎⇥second := &first⏎⇥println(second.side)⏎}⏎
+@@fn int_str(n int) string {⏎⇥return 'number ${n}'⏎}⏎⏎fn main() {⏎⇥println(int_str(5))⏎}⏎
+@@fn bool_str(b bool) string {⏎⇥return if b { 'yes' } else { 'no' }⏎}⏎⏎fn main() {⏎⇥println(bool_str(true))⏎}⏎
+@@fn f64_str(f f64) string {⏎⇥return 'number ${f}'⏎}⏎⏎fn main() {⏎⇥println(f64_str(5.5))⏎}⏎
+@@fn array_push(mut list []int, n int) {⏎⇥list << n⏎}⏎⏎fn main() {⏎⇥mut list := [1]⏎⇥array_push(mut list, 2)⏎⇥println(list)⏎}⏎
+@@fn array_get(list []int, i int) int {⏎⇥return list[i]⏎}⏎⏎fn main() {⏎⇥println(array_get([1, 2], 1))⏎}⏎
+@@fn array_slice(list []int, n int) []int {⏎⇥return list[..n]⏎}⏎⏎fn main() {⏎⇥println(array_slice([1, 2], 1))⏎}⏎
+@@fn array_set(mut list []int, i int, n int) {⏎⇥list[i] = n⏎}⏎⏎fn main() {⏎⇥mut list := [1]⏎⇥array_set(mut list, 0, 2)⏎⇥println(list)⏎}⏎
+@@fn array_delete(mut list []int, i int) {⏎⇥list.delete(i)⏎}⏎⏎fn main() {⏎⇥mut list := [1, 2]⏎⇥array_delete(mut list, 0)⏎⇥println(list)⏎}⏎
+@@struct Calls {⏎⇥array_push int⏎}⏎⏎fn main() {⏎⇥calls := Calls{⏎⇥⇥array_push: 2⏎⇥}⏎⇥println(calls.array_push)⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ is Age {⏎⇥⇥⇥println('${field.name} is an Age')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.unaliased_typ is Age {⏎⇥⇥⇥println('${field.name} is an Age')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.typ is int {⏎⇥⇥⇥println('${field.name} is an int')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn main() {⏎⇥$for field in User.fields {⏎⇥⇥$if field.unaliased_typ is int {⏎⇥⇥⇥println('${field.name} is an int')⏎⇥⇥}⏎⇥}⏎}⏎
+@@type Age = int⏎⏎struct User {⏎⇥id  int⏎⇥age Age⏎}⏎⏎fn kind[T](value T) string {⏎⇥return $if T is Age { 'Age' } $else { 'something else' }⏎}⏎⏎fn main() {⏎⇥println(kind(5))⏎⇥println(kind(Age(5)))⏎}⏎
+@@fn find(ages []int) ?int {⏎⇥return unsafe { ages[3] }?⏎}⏎⏎fn main() {⏎⇥println(find([1]) or { -1 })⏎}⏎
+@@fn find(ages map[string]int) ?int {⏎⇥return unsafe { ages['bob'] }?⏎}⏎⏎fn main() {⏎⇥println(find({⏎⇥⇥'ann': 1⏎⇥}) or { -1 })⏎}⏎
+@@fn find(ages map[string]int) ?int {⏎⇥return unsafe { ages['bob']? }⏎}⏎⏎fn main() {⏎⇥println(find({⏎⇥⇥'ann': 1⏎⇥}) or { -1 })⏎}⏎
+@@fn main() {⏎⇥ages := {⏎⇥⇥'ann': 1⏎⇥}⏎⇥println(unsafe { ages['bob'] } or { -1 })⏎}⏎
+@@fn find(ages []int) !int {⏎⇥return (ages[3])!⏎}⏎⏎fn main() {⏎⇥println(find([1]) or { -1 })⏎}⏎
+@@fn find(ages map[string]int) !int {⏎⇥return (ages['bob'])!⏎}⏎⏎fn main() {⏎⇥println(find({⏎⇥⇥'ann': 1⏎⇥}) or { -1 })⏎}⏎
