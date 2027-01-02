@@ -21,6 +21,7 @@ type early struct {
 	gives any         // what it returns, nil if nobody knows
 	lost  bool        // whether something in the statement may leave the function
 	nest  int         // how many calls it is in
+	whole bool        // it is the value of a constant, which nothing leaves
 	at    syntax.Node // what does it
 	// calls has what the calls of the statement give, so that none is followed twice.
 	calls map[*syntax.Call]answer
@@ -35,8 +36,8 @@ type answer struct {
 // deepest is how many calls V goes into while it compiles, one inside of another.
 const deepest = 63
 
-// turnsAtMost is how many turns of a loop are too many for V while it compiles: each one takes at least 3 of the 1000000 steps.
-const turnsAtMost = 333334
+// stepsAtMost is how many steps V follows while it compiles. Each turn of a loop takes three, and at least one more for each statement.
+const stepsAtMost = 1000000
 
 // A letter is one of the bytes of a text. Nobody works with it here, because V does in a byte.
 type letter int64
@@ -202,15 +203,12 @@ func (e *early) run(stmts []syntax.Stmt) step {
 				}
 			default:
 				syntax.Walk(s, e.look)
-				n := e.longer(s.X)
-				if e.forget(s); n != nil {
-					e.change(s.X.(*syntax.Binary).X, n)
-				}
+				e.ran(s.X)
 			}
 		case *syntax.AssignStmt:
 			syntax.Walk(s, e.look)
 			for _, x := range s.Rhs {
-				e.forget(x)
+				e.ran(x)
 			}
 			if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
 				v := e.value(s.Rhs[0])
@@ -231,7 +229,7 @@ func (e *early) run(stmts []syntax.Stmt) step {
 			}
 			for i, v := range s.Vars {
 				if e.with[v.Name.Name] = nil; len(s.Rhs) == len(s.Vars) {
-					e.forget(s.Rhs[i])
+					e.ran(s.Rhs[i])
 					e.with[v.Name.Name] = e.value(s.Rhs[i])
 				}
 			}
@@ -325,6 +323,9 @@ func (e *early) change(x syntax.Expr, v any) {
 			e.with[y.Name] = v
 			return
 		case *syntax.Index:
+			if isA[elements](e.value(y.X)) { // it is as long as before
+				return
+			}
 			x, v = y.X, nil
 		case *syntax.Selector:
 			x, v = y.X, nil
@@ -371,6 +372,58 @@ func (e *early) forget(n syntax.Node) {
 	})
 }
 
+// ran is forget for x, which has been computed once: it knows how long a list is after `list << 1` or `list.pop()`.
+func (e *early) ran(x syntax.Expr) {
+	of, n := syntax.Expr(nil), any(nil)
+	switch x := x.(type) {
+	case *syntax.Binary:
+		if v := e.value(x.Y); x.Op == syntax.Shl && v != nil && !isA[elements](v) { // a list is one element, or all that it has
+			of, n = x.X, int64(1)
+		}
+	case *syntax.Call:
+		sel, ok := x.Fn.(*syntax.Selector)
+		if !ok {
+			break
+		}
+		var first, last any
+		for i, a := range x.Args {
+			if last = e.value(a.X); i == 0 {
+				first = last
+			}
+		}
+		switch of = sel.X; sel.Sel.Name {
+		case "pop", "pop_left", "delete", "delete_last":
+			n = int64(-1)
+		case "delete_many":
+			if more, ok := last.(int64); ok {
+				n = -more
+			}
+		case "insert", "prepend":
+			if last != nil && !isA[elements](last) {
+				n = int64(1)
+			}
+		case "clear", "trim":
+			if now, ok := e.value(of).(elements); ok && sel.Sel.Name == "clear" {
+				n = -int64(now)
+			} else if to, known := first.(int64); ok && known {
+				n = min(to-int64(now), 0)
+			}
+		case "sort", "reverse_in_place":
+			n = int64(0)
+		}
+	}
+	id, ok := of.(*syntax.Ident)
+	if !ok {
+		e.forget(x)
+		return
+	}
+	now, ok := e.value(id).(elements)
+	more, known := n.(int64)
+	if e.forget(x); ok && known && int64(now)+more >= 0 {
+		e.change(id, now+elements(more))
+	}
+}
+
 // onlyRead are the methods that leave the list as it is.
 var onlyRead = strings.Fields("map filter any all count contains index first last clone join str sorted reverse repeat")
 
@@ -414,7 +467,7 @@ func (e *early) each(s *syntax.ForIn) step {
 	if !a || !b {
 		return e.past(s, s.Body)
 	}
-	if high-low >= turnsAtMost && !leaves(s.Body, true) && !breaks(s.Body.Stmts) {
+	if (high-low)*int64(3+len(s.Body.Stmts)) > stepsAtMost && !leaves(s.Body, true) && !breaks(s.Body.Stmts) {
 		e.does = "takes more than the 1000000 steps that V gives to it"
 		return stepBack
 	}
@@ -661,7 +714,11 @@ func (e *early) look(n syntax.Node) bool {
 	case *syntax.Postfix:
 		if (n.Op == syntax.Question || n.Op == syntax.Not) && !isA[*syntax.ArrayLit](n.X) {
 			syntax.Walk(n.X, e.look)
-			e.lost = e.does == ""
+			if call, ok := bare(n.X).(*syntax.Call); ok && e.whole && e.does == "" && e.calls[call].fails != "" {
+				e.does = "gives " + e.calls[call].fails
+				e.found(n.X)
+			}
+			e.lost = e.does == "" && !e.whole
 			return false
 		}
 	case *syntax.Unary:
@@ -672,6 +729,8 @@ func (e *early) look(n syntax.Node) bool {
 			e.does = "reads what is at an address"
 		case syntax.Arrow:
 			e.does = "reads from a channel"
+		case syntax.Ellipsis:
+			e.does = "gives the elements of a list with `...`"
 		}
 	case *syntax.Selector:
 		if _, text := e.value(n.X).(string); text && n.Sel.Name == "str" {
@@ -744,19 +803,6 @@ func (e *early) found(n syntax.Node) {
 	}
 }
 
-// longer is the list that x, a statement, adds something to once it has it: `list << 1`. It is nil if nobody knows.
-func (e *early) longer(x syntax.Expr) any {
-	b, ok := x.(*syntax.Binary)
-	if !ok || b.Op != syntax.Shl || !isA[*syntax.Ident](b.X) {
-		return nil
-	}
-	n, ok := e.value(b.X).(elements)
-	if v := e.value(b.Y); !ok || v == nil || isA[elements](v) { // a list is one element, or all that it has
-		return nil
-	}
-	return n + 1
-}
-
 // lacks tells what the method called name of the list x cannot do then.
 func (e *early) lacks(x syntax.Expr, name string) string {
 	n, ok := e.value(x).(elements)
@@ -764,8 +810,8 @@ func (e *early) lacks(x syntax.Expr, name string) string {
 	case !ok:
 	case n == 0 && (name == "first" || name == "last"):
 		return "asks for an element of a list that has none"
-	case name == "repeat":
-		return "calls `repeat` of a list"
+	case name == "repeat" || name == "drop":
+		return "calls `" + name + "` of a list"
 	case n > 0 && name == "join":
 		return "calls `join`, which asks for memory"
 	}
@@ -1005,6 +1051,12 @@ func (e *early) value(x syntax.Expr) any {
 			}
 		}
 	case *syntax.Selector:
+		if o := e.constantOfType(x); o != nil && e.depth > 0 {
+			if spec, ok := o.Node.(*syntax.ConstSpec); ok && spec.Value != nil {
+				in := early{env: e.w.envOf(o), depth: e.depth - 1, left: e.left}
+				return in.value(spec.Value)
+			}
+		}
 		if of, ok := x.X.(*syntax.Ident); ok && e.isEnum(of.Name) {
 			return variant(x.Sel.Name)
 		}
@@ -1018,8 +1070,28 @@ func (e *early) value(x syntax.Expr) any {
 			return int64(v)
 		}
 	case *syntax.Index:
-		text, ok := e.value(x.X).(string)
-		if !ok || len(x.Args) != 1 {
+		if len(x.Args) != 1 {
+			break
+		}
+		of := e.value(x.X)
+		n, isList := of.(elements)
+		if r, ok := x.Args[0].(*syntax.Range); ok && isList {
+			low, high := any(int64(0)), any(int64(n))
+			if r.Lo != nil {
+				low = e.value(r.Lo)
+			}
+			if r.Hi != nil {
+				high = e.value(r.Hi)
+			}
+			a, first := low.(int64)
+			b, second := high.(int64)
+			if first && second && 0 <= a && a <= b && b <= int64(n) {
+				return elements(b - a)
+			}
+			break
+		}
+		text, ok := of.(string)
+		if !ok {
 			break
 		}
 		if r, ok := x.Args[0].(*syntax.Range); ok {
@@ -1043,6 +1115,11 @@ func (e *early) value(x syntax.Expr) any {
 	case *syntax.Call:
 		if *e.left <= 0 {
 			break
+		}
+		if sel, ok := x.Fn.(*syntax.Selector); ok && slices.Contains([]string{"map", "clone", "reverse", "sorted"}, sel.Sel.Name) {
+			if n, ok := e.value(sel.X).(elements); ok {
+				return n
+			}
 		}
 		if r, done := e.calls[x]; done {
 			if r.fails != "" {

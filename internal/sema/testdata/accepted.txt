@@ -4577,6 +4577,16 @@ fn gw_finds(mut all []GwSquare) &GwSquare {
 	panic('none')
 }
 
+fn gw_given(s &GwSquare) int {
+	return s.side
+}
+
+fn gw_chosen() {
+	p := GwSquare{1}
+	q := &p
+	println(gw_given(if true { q } else { GwSquare{2} }))
+}
+
 fn gw_branches() {
 	mut p := GwSquare{1}
 	mut all := [GwSquare{1}]
@@ -4691,4 +4701,114 @@ fn fb_zero() {
 	println(FbZero[string]{})
 	println(FbZero[FbSpot]{})
 	println(fb_bytes(FbBytes{}))
+}
+-- constants_that_belong_to_types.v --
+struct TcPoint {
+	x int
+	y int
+}
+
+struct TcUser {
+	name string
+	age  int = TcUser.max_age
+}
+
+const TcUser.max_age = 150
+const TcUser.twice = TcUser.max_age * 2
+const TcUser.greeting = 'hello'
+const TcUser.names = ['a', 'b']
+const TcUser.origin = TcPoint{1, 2}
+const TcUser.size = 4
+const TcUser.made = tc_squared(3)
+const TcUser.type = 3
+
+const (
+	TcPoint.zero = TcPoint{}
+	TcPoint.far  = 1000
+)
+
+// A constant of the module can have the name of one of a type.
+const tc_size = 1
+
+fn tc_squared(n int) int {
+	return n * n
+}
+
+fn TcUser.new() TcUser {
+	return TcUser{
+		name: 'new'
+	}
+}
+
+fn (u TcUser) limit() int {
+	return TcUser.max_age - u.age
+}
+
+enum TcColor {
+	red
+	green
+}
+
+const TcColor.usual = TcColor.green
+
+type TcValue = int | string
+
+const TcValue.zero = TcValue(0)
+
+interface TcShape {
+	area() int
+}
+
+const TcShape.sides = 3
+
+type TcAccount = TcUser
+type TcOld = TcAccount
+
+struct TcBox[T] {
+	value T
+}
+
+const TcBox.room = 10
+
+struct TcBuffer {
+	data [TcUser.size]int
+}
+
+struct TcSmall {}
+
+const TcSmall.room = 4
+
+fn tc_room[T]() int {
+	return T.room
+}
+
+fn tc_room_of[T](_ T) int {
+	n := T.room
+	return n + T.room
+}
+
+fn tc_constants() {
+	max_age := 1
+	println(max_age + TcUser.max_age + tc_size)
+	println(TcUser.greeting.to_upper() + TcUser.names[0])
+	println('${TcUser.twice} ${TcUser.names.len} ${TcUser.origin.y} ${TcUser.made + TcUser.type}')
+	println(TcPoint.zero == TcPoint{} && TcPoint.far > 3)
+	println(TcColor.usual == .green)
+	println(TcValue.zero is int)
+	println(TcShape.sides + TcAccount.max_age + TcOld.max_age)
+	println(TcBox.room + TcBox[int].room)
+	println(tc_room[TcSmall]() + tc_room_of(TcSmall{}))
+	a := [TcUser.size]int{}
+	println(a.len + TcBuffer{}.data.len + int(sizeof([TcUser.size]u8)))
+	for i in 0 .. TcUser.size {
+		println(i)
+	}
+	println(match 150 {
+		TcUser.max_age { 'most' }
+		else { 'less' }
+	})
+	c := fn () int {
+		return TcUser.max_age
+	}
+	println(c() + TcUser.new().limit())
 }

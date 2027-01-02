@@ -151,7 +151,7 @@ func symbols(src string, comments []syntax.Comment, decls []syntax.Stmt) []Symbo
 			add(SymType, d.Name, d, qualified(d.Lang, d.Name), "type")
 		case *syntax.ConstDecl:
 			for _, sp := range d.Specs {
-				add(SymConstant, sp.Name, whole(d, d.LParen, sp), qualified(sp.Lang, sp.Name), "const")
+				add(SymConstant, sp.Name, whole(d, d.LParen, sp), constantName(sp), "const")
 			}
 		case *syntax.GlobalDecl:
 			for _, sp := range d.Specs {
@@ -220,6 +220,14 @@ func qualified(lang string, id *syntax.Ident) string {
 		return lang + "." + name(id)
 	}
 	return name(id)
+}
+
+// constantName returns the name of a constant, after the type that it belongs to.
+func constantName(d *syntax.ConstSpec) string {
+	if d.Static != nil {
+		return name(d.Static) + "." + name(d.Name)
+	}
+	return qualified(d.Lang, d.Name)
 }
 
 // kinds has those of what files declare.

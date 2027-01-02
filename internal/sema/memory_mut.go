@@ -565,8 +565,7 @@ func (c *checker) givesMut(f *syntax.Arg) {
 
 // holdsConstant reports x, a constant with a list or a map, that is given to a field that can change it.
 func (c *checker) holdsConstant(x syntax.Expr, f *Object) {
-	id, ok := x.(*syntax.Ident)
-	if !ok || f == nil || !f.Mut || !c.safely() {
+	if f == nil || !f.Mut || !c.safely() {
 		return
 	}
 	what := "map"
@@ -577,11 +576,8 @@ func (c *checker) holdsConstant(x syntax.Expr, f *Object) {
 	default:
 		return
 	}
-	if o, _ := c.local(Plain(id.Name)); o != nil {
-		return
-	}
-	if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == ConstObj {
-		c.rule(x, Error, "copy", "the field can change the "+what+" of the constant `"+o.Name+"`: use `"+o.Name+".clone()`")
+	if o := c.constantNamed(x); o != nil {
+		c.rule(x, Error, "copy", "the field can change the "+what+" of the constant `"+o.Full()+"`: use `"+o.Full()+".clone()`")
 	}
 }
 
@@ -591,15 +587,8 @@ func (c *checker) lendsConstant(x syntax.Expr) {
 	if !ok || u.Op != syntax.Amp || !c.plainlyOrUnsafe() {
 		return
 	}
-	id, ok := bare(u.X).(*syntax.Ident)
-	if !ok {
-		return
-	}
-	if o, _ := c.local(Plain(id.Name)); o != nil {
-		return
-	}
-	if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == ConstObj {
-		c.rule(id, Error, "immutable", "a constant such as `"+o.Name+"` cannot have a reference that is kept")
+	if o := c.constantNamed(bare(u.X)); o != nil {
+		c.rule(bare(u.X), Error, "immutable", "a constant such as `"+o.Full()+"` cannot have a reference that is kept")
 	}
 }
 
