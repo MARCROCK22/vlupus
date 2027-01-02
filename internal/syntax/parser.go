@@ -1073,6 +1073,10 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
 		s.Name = p.newName("constant name")
+		if of := s.Name.Name; p.k() == Dot && of != "" && 'A' <= of[0] && of[0] <= 'Z' && !isForeign(of) { // const User.max = 1
+			p.next()
+			s.Static, s.Name = s.Name, p.name("constant name")
+		}
 		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()

@@ -1062,7 +1062,14 @@ func (e *env) staticOnly(t Type, written string, call bool) (Member, found) {
 		return Member{}, unsure
 	}
 	if p := e.at(n.Pkg); p != nil && n.local == nil {
-		if s := e.within(p, n.Name, func(p *Package) *Object { return p.static(n.Name, name) }); s != nil {
+		s := e.within(p, n.Name, func(p *Package) *Object { return p.static(n.Name, name) })
+		if s != nil && !call && o.Kind == EnumObj && s.Kind == FnObj && slices.ContainsFunc(e.w.info(o).fields, func(f *Object) bool { return f.Name == name }) {
+			s = nil // only a call is for the function that has the name of a value
+		}
+		if s != nil {
+			if s.Kind == ConstObj {
+				return Member{Obj: s, Name: name, Type: e.w.typeOf(s, e.busy)}, present
+			}
 			var sig Type
 			if f := e.w.Signature(s); f != nil {
 				sig = f
