@@ -169,7 +169,11 @@ func topNames(f *syntax.File) (out []string) {
 			case *syntax.TypeDecl:
 				add(n.Name)
 			case *syntax.ConstSpec:
-				add(n.Name)
+				if n.Static != nil {
+					out = append(out, n.Static.Name+"."+n.Name.Name)
+				} else {
+					add(n.Name)
+				}
 			case *syntax.GlobalSpec:
 				add(n.Name)
 			case *syntax.ConstDecl, *syntax.GlobalDecl, *syntax.ComptimeIfDecl, *syntax.If, *syntax.IfBranch, *syntax.Block:
