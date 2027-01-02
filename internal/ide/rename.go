@@ -427,7 +427,7 @@ func (v *view) conflict(o *sema.Object, name string) error {
 		}
 		return nil
 	}
-	if !isMember(o) && !o.Kind.IsType() && slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
+	if !isMember(o) && o.Of() == "" && !o.Kind.IsType() && slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool { return im.Name == name }) {
 		return fmt.Errorf("`%s` is a module that %s imports", name, filepath.Base(o.Unit.Path))
 	}
 	if mod, _, joined := strings.Cut(name, "__"); joined && (mod == "builtin" || slices.ContainsFunc(o.Unit.Imports, func(im sema.Import) bool {
@@ -435,7 +435,7 @@ func (v *view) conflict(o *sema.Object, name string) error {
 	})) {
 		return fmt.Errorf("V keeps the names that start with `%s__` for the module `%s`", mod, mod)
 	}
-	if name == o.Unit.Module && (o.Kind == sema.ConstObj || isLocal(o)) {
+	if name == o.Unit.Module && (o.Kind == sema.ConstObj && o.Of() == "" || isLocal(o)) {
 		return fmt.Errorf("`%s` is the name of the module", name)
 	}
 	switch {
@@ -449,9 +449,20 @@ func (v *view) conflict(o *sema.Object, name string) error {
 			return taken
 		}
 		return nil
-	case o.Owner != nil || o.Kind == sema.MethodObj:
+	case o.Owner != nil || o.Kind == sema.MethodObj || o.Of() != "":
 		t := v.in.World.OwnerOf(o)
 		if t == nil {
+			return nil
+		}
+		if o.Of() != "" {
+			if sema.OfEveryType(name) {
+				return fmt.Errorf("`%s` is what V tells of every type", name)
+			}
+			for _, m := range append(v.in.World.Members(o.Pkg, o.Unit, t), v.in.World.Statics(o.Pkg, o.Unit, t)...) {
+				if m.Name == name && m.Obj != nil && m.Obj.Kind != sema.FieldObj {
+					return taken
+				}
+			}
 			return nil
 		}
 		for _, m := range append(v.in.World.Members(o.Pkg, o.Unit, t), v.in.World.Statics(o.Pkg, o.Unit, t)...) {

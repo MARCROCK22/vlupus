@@ -55,6 +55,14 @@ func (c *checker) neverFails(x syntax.Expr, t Type, at syntax.Node, op string) {
 		if op == "?" {
 			return // V goes on without it
 		}
+		switch y := bare(x).(type) {
+		case *syntax.OrExpr:
+			why = "what is before it has one already"
+		case *syntax.Index:
+			if _, apart := x.(*syntax.Paren); apart && c.ofMap(y) {
+				why = "V does not look for a key through the parentheses, so leave them out"
+			}
+		}
 	}
 	c.rule(at, Error, "or", "this `"+op+"` is never used: "+why)
 }
@@ -65,8 +73,19 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 		return true
 	}
 	switch x := x.(type) {
-	case *syntax.Paren:
+	case *syntax.Paren: // V does not look through it
+		switch y := bare(x).(type) {
+		case *syntax.Call, *syntax.OrExpr:
+			return false
+		case *syntax.Index:
+			if c.ofMap(y) {
+				return false
+			}
+		}
 		return c.mayFail(x.X, c.info.typeOf(x.X))
+	case *syntax.OrExpr: // V takes `<-ch or { 1 } or { 2 }`
+		u, ok := x.X.(*syntax.Unary)
+		return ok && u.Op == syntax.Arrow
 	case *syntax.Binary:
 		return c.mayFail(x.X, c.info.typeOf(x.X)) || c.mayFail(x.Y, c.info.typeOf(x.Y))
 	case *syntax.Unary:
@@ -97,10 +116,16 @@ func (c *checker) mayFail(x syntax.Expr, t Type) bool {
 		return false
 	case *syntax.Call:
 		return !c.isTypeExpr(x.Fn)
-	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit, *syntax.AsExpr, *syntax.If:
+	case *syntax.Lit, *syntax.StringLit, *syntax.ArrayLit, *syntax.MapLit, *syntax.StructLit, *syntax.AsExpr, *syntax.If, *syntax.Unsafe:
 		return false
 	}
 	return true
+}
+
+// ofMap reports whether x looks a key up in a map.
+func (c *checker) ofMap(x *syntax.Index) bool {
+	_, ok := c.base(c.under(c.info.typeOf(x.X))).(*Map)
+	return ok
 }
 
 // neverNone reports whether a value of type t can be compared with `none` by no means.
