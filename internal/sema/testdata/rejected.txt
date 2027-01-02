@@ -7035,6 +7035,19 @@ fn main() {
 	println(d)
 	println(e.v)
 }
+-- lambdas_that_compare_what_nobody_knows.v --
+module main
+
+fn lambda_may() ?int {
+	return 1
+}
+
+fn main() {
+	println(|x| x == none)
+	println(|x| x == nil) // ERROR nothing tells what `x` is, and V does not compare it with `nil`
+	println(|x| x != unsafe { nil }) // ERROR nothing tells what `x` is, and V does not compare it with `nil`
+	println(|x| x == lambda_may()) // ERROR nothing tells what `x` is, and V does not compare it with an option: unwrap it first
+}
 -- what_cannot_be_kept_from_compiling.v --
 module main
 
@@ -7094,6 +7107,15 @@ fn kept_grows(n int) int {
 	return list[n] + sum
 }
 
+fn kept_falls(n int) int {
+	mut list := [1, 2, 3, 4]
+	list.delete(0)
+	_ = list.pop()
+	list[0] = 7
+	list.sort()
+	return list[n]
+}
+
 enum KeptCase {
 	one
 	two
@@ -7136,6 +7158,9 @@ fn main() {
 	println($kept_of([1, 2], 5)) // ERROR `kept_of` asks for the element 5 of a list of 2, and this is computed while the code is compiled
 	println($kept_grows(2))
 	println($kept_grows(3)) // ERROR `kept_grows` asks for the element 3 of a list of 3, and this is computed while the code is compiled
+	println($kept_falls(1))
+	println($kept_falls(2)) // ERROR `kept_falls` asks for the element 2 of a list of 2, and this is computed while the code is compiled
+	println($comptime([...kept_list, 3])) // ERROR `...kept_list` gives the elements of a list with `...`, and this is computed while the code is compiled
 	println($kept_case(.one))
 	println($kept_case(.two)) // ERROR `kept_case` starts a thread, and this is computed while the code is compiled
 	println($kept_many(...[1, 2])) // ERROR `...[1, 2]` gives the elements of a list, and V only does so when the program runs: this is computed while the code is compiled

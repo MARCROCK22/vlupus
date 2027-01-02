@@ -3570,6 +3570,8 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 	f.Ret = c.valued(x.Body, ret)
 	if w != nil {
 		c.fitsLambda(x, w, f.Ret)
+	} else {
+		c.comparesUnknown(x)
 	}
 	c.fn = old
 	if w != nil && w.Ret == Void {
@@ -3637,6 +3639,9 @@ func (c *checker) builtin(x *syntax.Builtin, want Type) Type {
 		}
 		if x.Kind == syntax.KwDump && v != nil && c.under(v) == Char {
 			c.mistake(a, "argument", noChar("dump", c.text(a)))
+		}
+		if x.Kind == syntax.KwDump && v != nil {
+			c.dumpsPrivate(a, v)
 		}
 	}
 	switch x.Kind {

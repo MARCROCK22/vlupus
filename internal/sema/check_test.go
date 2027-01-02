@@ -564,6 +564,22 @@ pub fn (p Pub) loud() int {
 	return p.quiet()
 }
 
+pub fn priv() &Priv {
+	return &Priv{}
+}
+
+struct Told {
+	a int
+}
+
+pub fn (t Told) str() string {
+	return 'told'
+}
+
+pub fn told() ?Told {
+	return Told{}
+}
+
 pub fn wide(p struct { size int }) int {
 	return p.size
 }
@@ -606,6 +622,10 @@ fn main() {
 	println(lib.nothing) // ERROR module `+"`lib`"+` has no `+"`nothing`"+`
 	println(lib.Color.red) // ERROR enum `+"`lib.Color`"+` is private
 	println(lib.Priv{a: 1}) // ERROR struct `+"`lib.Priv`"+` is private
+	dump(lib.priv().a)
+	dump(lib.told())
+	dump(lib.priv()) // ERROR `+"`dump` does not write a `lib.Priv`, which is private and has no method `str`"+`
+	println(lib.priv())
 	mut p := lib.Pub{y: 1, z: 2}
 	println(p.x) // ERROR field `+"`x`"+` is private
 	println(p.quiet()) // ERROR method `+"`quiet`"+` is private
