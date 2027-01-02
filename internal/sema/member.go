@@ -253,7 +253,7 @@ func (e *env) namedMember(n *Named, name string, call bool, depth int) (Member, 
 		if result == present {
 			return promoted, present
 		}
-		if _, whole := o.Node.(*syntax.StructLit); o.Lang != "" || o.inline() && !whole {
+		if o.Lang != "" || o.inForeign() {
 			result = unsure // C structs, and what is in them, are declared as far as needed
 		}
 	case SumObj:
@@ -622,6 +622,16 @@ func likeness(p, t Type) int {
 		if t, ok := t.(*Option); ok {
 			return parts([]Type{p.Elem}, []Type{t.Elem})
 		}
+	case *Fixed:
+		if t, ok := t.(*Fixed); ok && (t.Len == p.Len || t.Len < 0 || p.Len < 0) {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Chan:
+		if t, ok := t.(*Chan); ok {
+			return parts([]Type{p.Elem}, []Type{t.Elem})
+		}
+	case *Fn, *Thread, *Result, *Tuple: // not looked into
+		return 0
 	case *Map:
 		if t, ok := t.(*Map); ok {
 			return parts([]Type{p.Key, p.Val}, []Type{t.Key, t.Val})

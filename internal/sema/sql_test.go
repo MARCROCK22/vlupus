@@ -136,7 +136,7 @@ func TestSqlTold(t *testing.T) {
 		{"select from Person join Town on Person.city == Town.id", alias},
 		{"select from Nobody", "there is no struct `Nobody`: V leaves out the queries about it, and does not tell"},
 		{"select from towns.Box[Nobody]", "unknown type `Nobody`"},
-		{"select from towns.Box[int, int]", ""},
+		{"select from towns.Box[int, int]", "`Box` has 1 type parameter, got 2 types"},
 		{"select from User[int]", "`User` is no generic struct, and takes no types"},
 		{"select from Nobody[int]", "there is no struct `Nobody[int]`: V may leave out the queries about it, and does not tell"},
 		{"select from Nobody[Nobody]", "unknown type `Nobody`"},

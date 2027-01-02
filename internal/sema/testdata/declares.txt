@@ -612,21 +612,21 @@ fn f3() T {} // ERROR missing return at the end of `f3` // ERROR `T` is not a ty
 fn f4[T](x A) {} // ERROR `A` is not a type parameter of this function
 fn f5[T](x T, y B) T { return x } // ERROR `B` is not a type parameter of this function
 fn f6[T]() A {} // ERROR missing return at the end of `f6` // ERROR `A` is not a type parameter of this function
-fn f7[T](x Box) {}
-fn f8(x Box) {}
+fn f7[T](x Box) {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
+fn f8(x Box) {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 fn f9[T](x Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
 fn g1(x Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
 fn g2(x Fg) {} // ERROR `Fg` needs its type parameters: `Fg[T]`, or types in their place
-fn g3(x Sm) {}
-fn g4(x Al) {}
+fn g3(x Sm) {} // ERROR `Sm` needs its type parameters: `Sm[T]`, or types in their place
+fn g4(x Al) {} // ERROR `Al` needs its type parameters: `Al[T]`, or types in their place
 fn g5[T]() Box { return Box[int]{} } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
-fn g6() Box { return Box[int]{} }
+fn g6() Box { return Box[int]{} } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 fn g7[T](x []T, y map[string]A) {} // ERROR `A` is not a type parameter of this function
 fn (b Box) m1() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 fn (b Box[T]) m2(x T) {}
 fn (b Box[T]) m3(x A) {} // ERROR `A` is not a type parameter of this function
 fn (b Two[A, B]) m4(x A) B { return b.b }
-fn (b Two[A]) m5(x A) {}
+fn (b Two[A]) m5(x A) {} // ERROR `Two` has 2 type parameters, got 1 type
 fn (p Plain) m6(x T) {} // ERROR `T` is not a type parameter of this function
 fn (p Plain) m7[T](x T) {}
 fn (p Plain) m8[T](x A) {} // ERROR `A` is not a type parameter of this function
@@ -657,8 +657,8 @@ struct T3 { Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types i
 struct T4 { Box[int] }
 struct T5 { x Box[T] } // ERROR `T5` uses the type parameter `T`, and has to declare it: `T5[T]`
 struct T6[T] { x Box[A] } // ERROR `A` is not a type parameter of this struct
-struct T7 { x Box[int, string] }
-struct T8 { x Plain[int] }
+struct T7 { x Box[int, string] } // ERROR `Box` has 1 type parameter, got 2 types
+struct T8 { x Plain[int] } // ERROR `Plain` has no type parameters
 struct Plain { x int }
 interface I1 { x T } // ERROR `I1` uses the type parameter `T`, and has to declare it: `I1[T]`
 interface I2 { f(x T) } // ERROR `I2` uses the type parameter `T`, and has to declare it: `I2[T]`
@@ -695,7 +695,7 @@ fn (s Al[T]) n2[T](x T) {}
 fn (s Al[T]) n3() {} // ERROR this method has to declare `T` after its name: `n3[T]`
 fn Plain.st(x T) {} // ERROR `T` is not a type parameter of this function
 fn Box.st(x T) {} // ERROR this function has to declare `T` after its name: `st[T]`
-fn (b Two[A]) m5(x A) {}
+fn (b Two[A]) m5(x A) {} // ERROR `Two` has 2 type parameters, got 1 type
 fn (b &Box) m6() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 fn (b Al) m7() {} // ERROR `Al` needs its type parameters: `Al[T]`, or types in their place
 fn (b []Box) m8() {} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -724,20 +724,20 @@ fn main() {
 struct Box[T] { x T }
 interface Has[T] { get() T }
 struct Plain { x int }
-struct T7 { x Box[int, string] }
-struct T8 { x Plain[int] }
+struct T7 { x Box[int, string] } // ERROR `Box` has 1 type parameter, got 2 types
+struct T8 { x Plain[int] } // ERROR `Plain` has no type parameters
 struct T9 { x []Has }
 struct U1 { x Box[int] y Has[int] }
 struct U2[T] { x Box[T] y Box } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
-struct U3[T] { x Box[int, T] }
+struct U3[T] { x Box[int, T] } // ERROR `Box` has 1 type parameter, got 2 types
 struct U4[T, U] { x Box[T] y U }
 struct U5[T] { x int }
 interface I7 { x Box }
 interface I8 { f(x Box) Box }
 interface I9[T] { f(x Box) int }
 interface J1[T] { f() Box }
-fn f1(x Box[int, string]) {}
-fn f2(x Plain[int]) {}
+fn f1(x Box[int, string]) {} // ERROR `Box` has 1 type parameter, got 2 types
+fn f2(x Plain[int]) {} // ERROR `Plain` has no type parameters
 fn f4(x []Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
 fn f5(x map[string]Has) {} // ERROR `Has` needs its type parameters: `Has[T]`, or types in their place
 fn f6[T]() []Box { return [] } // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -997,8 +997,8 @@ fn main() {
 	u := [3]Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	v := map[Box]int{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
 	w := Box[string]{}
-	x := []Pt[int]{}
-	y := []Box[int, int]{}
+	x := []Pt[int]{} // ERROR `Pt` has no type parameters
+	y := []Box[int, int]{} // ERROR `Box` has 1 type parameter, got 2 types
 	z := chan Box{}
 	aa := []&Has{}
 	ab := []?Box{} // ERROR `Box` needs its type parameters: `Box[T]`, or types in their place
@@ -6050,11 +6050,11 @@ fn calls_without_body(x Bodied) {
 	_ = no_body_of(1) // ERROR `no_body_of` has no body, so there is nothing to call
 	_ = Bodies{}.no_body() // ERROR `no_body` has no body, so there is nothing to call
 	_ = Bodies{}.has_body()
-	_ = Bodies.no_body_static()
+	_ = Bodies.no_body_static() // ERROR `no_body_static` has no body, so there is nothing to call
 	_ = x.has_body()
 	C.no_body_c()
-	takes_body(no_body)
-	f := no_body
+	takes_body(no_body) // ERROR `no_body` has no body, so there is nothing to call
+	f := no_body // ERROR `no_body` has no body, so there is nothing to call
 	f()
 	spawn no_body() // ERROR `no_body` has no body, so there is nothing to call
 	defer {

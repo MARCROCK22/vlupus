@@ -443,6 +443,7 @@ func (c *checker) typeExpr(x syntax.Expr, want Type) Type {
 		return c.builtin(x, want)
 	case *syntax.ComptimeCall:
 		if x.Runs() {
+			c.atCompileTime(x.Name)
 			c.callee = x.Name
 			return c.expr(x.Name, want)
 		}
@@ -756,6 +757,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 				return s
 			}
 		}
+		if x != c.callee {
+			c.hasNoBody(x, o)
+		}
 		if f, ok := t.(*Fn); ok && len(o.TypeParams()) > 0 {
 			if x != c.callee {
 				c.bareFn(x, o)
@@ -806,6 +810,13 @@ func (c *checker) ident(x *syntax.Ident) Type {
 			return m.Type
 		}
 	}
+	if x == c.callee && c.mute == 0 && !c.doubt && renamedInC(name) && !c.imported(name) && !c.w.elsewhere(c.pkg, name) {
+		if o := c.lookupC("C", name); o != nil && o.Kind == FnObj {
+			c.useAs(x, o, nil)
+			c.errorf(x, "undefined", "`"+name+"` is a function of C: write `C."+name+"`")
+			return nil
+		}
+	}
 	if c.mute > 0 || c.doubt || c.info == nil && c.assigned != x || (c.only == 0 || c.assigned == x) && (c.imported(name) || c.w.elsewhere(c.pkg, name) || c.w.elsewhere(c.w.Builtin, name)) {
 		return nil
 	}
@@ -815,11 +826,9 @@ func (c *checker) ident(x *syntax.Ident) Type {
 		o.used, o.loose = true, true // one report is enough
 		return nil
 	}
-	if x == c.callee {
-		if o := c.lookupC("C", name); o != nil && o.Kind == FnObj {
-			c.useAs(x, o, nil) // V does not need the `C.`
-			return nil
-		}
+	if o := c.lookupC("C", name); o != nil && o.Kind == FnObj { // V does not need the `C.`
+		c.useAs(x, o, nil)
+		return c.w.typeOf(o, c.busy)
 	}
 	if slices.ContainsFunc(c.defining, func(v *syntax.Binding) bool { return Plain(v.Name.Name) == name }) || x == c.refusal {
 		return nil // V takes `a, b := 0, a`
@@ -922,7 +931,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	if id, ok := x.X.(*syntax.Ident); ok && id.Name == c.pkg.Name && c.hidesModule(id.Name, name) {
 		m := &moduleRef{Key: c.pkg.Key}
 		c.useModule(id, m, nil)
-		return c.moduleMember(x, m, name), nil
+		return c.moduleMember(x, m, name, indexed), nil
 	}
 	xt = c.expr(x.X, nil)
 	c.recv = xt
@@ -950,7 +959,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	case nil:
 		return c.uncast(x, name, call)
 	case *moduleRef:
-		return c.moduleMember(x, t, name), nil
+		return c.moduleMember(x, t, name, indexed), nil
 	case *typeValue:
 		if id, ok := x.X.(*syntax.Ident); ok && c.given[id.Name] != nil && !call { // T.name, which is no value of an enum
 			switch name {
@@ -1033,7 +1042,9 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 			if name == "name" {
 				return String, nil
 			}
-			if !slices.Contains(typeParts, name) {
+			if comptimeKinds[name] != "" {
+				c.errorf(x, "comptime", "only a `$for` goes through `"+c.text(x)+"`, as in `$for a in "+c.text(x)+" { ... }`")
+			} else if !slices.Contains(typeParts, name) {
 				c.noMember(x, x.Sel, "no-member", "a type has no `"+name+"`: it has `name`, `idx`, `typ` and `indirections`")
 			}
 		}
@@ -1096,6 +1107,8 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 	}
 	if !call && f == present && m.Method && !indexed {
 		c.methodOfSum(x, xt, name)
+		c.methodOfList(x, xt, &m)
+		c.hasNoBody(x.Sel, m.Obj)
 	}
 	switch f {
 	case present:
@@ -1137,7 +1150,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 				if p := c.at(ref.Key); p == nil && ref.Lang == "" {
 					return nil, nil
 				} else if p != nil && p.Lookup(name) != nil {
-					return c.moduleMember(x, ref, name), nil
+					return c.moduleMember(x, ref, name, indexed), nil
 				}
 			}
 		}
@@ -1150,7 +1163,7 @@ func (c *checker) selector(x *syntax.Selector, call bool) (Type, *Member) {
 		}
 		if !c.silent() && c.valueOfEnum(xt, name) {
 			c.errorf(x.Sel, "no-member", "`"+name+"` is another value of `"+c.fmt(deref(xt))+"`, and not something that one has")
-		} else if known(deref(xt)) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
+		} else if (known(deref(xt)) || c.alwaysHas(deref(xt))) && !c.memberElsewhere(xt, name) && (call || !c.lowered(xt, name)) {
 			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(deref(settle(xt)))+"` has no field or method `"+name+"`")
 		}
 	case unsure:
@@ -1515,7 +1528,7 @@ func (c *checker) followsAlone(id *syntax.Ident) bool {
 	if p, ok := c.under(t).(*Pointer); ok {
 		return c.isSum(p.Elem)
 	}
-	return c.isReference(id) && c.holdsOthers(t)
+	return c.isReference(id) && c.isSum(t)
 }
 
 // isCast reports whether a smart cast is in force for x.
@@ -1526,6 +1539,17 @@ func (c *checker) isCast(x syntax.Expr) bool {
 	}
 	_, ok := c.castOf(p)
 	return ok
+}
+
+// alwaysHas reports whether t is a struct whose members are the same whatever its type parameters are, in what V checks without
+// knowing them: a method of `Box[[]T]`.
+func (c *checker) alwaysHas(t Type) bool {
+	n, ok := t.(*Named)
+	if !ok || len(c.tparams) == 0 || c.given != nil || c.raw != nil || !slices.ContainsFunc(n.Args, func(a Type) bool { return a != nil && !known(a) && !isA[*TypeParam](a) }) {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	return o != nil && o.Kind == StructObj && !o.Unsure && len(c.w.info(o).embeds) == 0
 }
 
 // memberElsewhere reports whether a file that is not compiled here gives t the
@@ -1622,7 +1646,7 @@ func (c *checker) hidesModule(module, name string) bool {
 	return isConst(c.lookupQuiet(module)) && isConst(c.lookupQuiet(name))
 }
 
-func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Type {
+func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string, indexed bool) Type {
 	if m.Lang != "" {
 		called := x == c.callee && x != c.typed
 		o := c.lookupC(m.Lang, name) // most constants of C are declared nowhere
@@ -1665,6 +1689,12 @@ func (c *checker) moduleMember(x *syntax.Selector, m *moduleRef, name string) Ty
 	}
 	if o.Kind == ConstObj || o.Kind == FnObj && x != c.callee {
 		c.outdated(x.Sel, o)
+	}
+	if o.Kind == FnObj && x != c.callee {
+		c.hasNoBody(x.Sel, o)
+		if !indexed && !o.Unsure && len(o.TypeParams()) > 0 && !c.doubt && c.ruled() {
+			c.rule(x, Error, "type-parameter", "`"+o.Name+"` has type parameters: say which types it takes, as in `"+c.text(x)+"[int]`")
+		}
 	}
 	t := c.w.typeOf(o, c.busy)
 	if o.Kind.IsType() {
@@ -2236,7 +2266,7 @@ func (c *checker) orExpr(x *syntax.OrExpr, want Type, used bool) Type {
 			return t // what the map holds is an option already
 		}
 	}
-	if !ends && c.orValue(x, endOf(x.Body, bt), inner, outer) {
+	if !ends && (c.orValue(x, endOf(x.Body, bt), inner, outer) || c.orShared(x)) {
 		return inner
 	}
 	if !ends && inner != nil && inner != Void && bt != nil && len(x.Body.Stmts) > 0 {
@@ -2372,6 +2402,7 @@ func (c *checker) madeType(x syntax.Expr) Type {
 		return nil
 	}
 	if ok {
+		c.fewArgs(g, v.T)
 		if _, o := c.declOf(v.T); o != nil && o.Kind == StructObj {
 			c.allowedType(g, v.T)
 		}
@@ -2839,7 +2870,7 @@ func (c *checker) placedAmongNamed(x *syntax.StructLit, n *Named, fields []*Obje
 // hidesDefault reports the struct x, of o, without the field f if what that has by itself names a function or a module, and a variable has the same
 // name here: V takes the variable.
 func (c *checker) hidesDefault(x *syntax.StructLit, o, f *Object, by syntax.Expr) {
-	if !c.plainlyOrUnsafe() || o.Unit == nil {
+	if !c.plainlyOrUnsafe() || o.Unit == nil || o.Pkg != c.pkg { // V finds what other modules have
 		return
 	}
 	told := false
@@ -2852,7 +2883,7 @@ func (c *checker) hidesDefault(x *syntax.StructLit, o, f *Object, by syntax.Expr
 		case *syntax.FnLit, *syntax.Lambda:
 			return false
 		case *syntax.Ident:
-			if d := o.Pkg.Lookup(Plain(n.Name)); o.Pkg == c.pkg && d != nil && d.Kind == FnObj {
+			if d := o.Pkg.Lookup(Plain(n.Name)); d != nil && d.Kind == FnObj {
 				id = n
 			}
 		case *syntax.Selector:
@@ -3042,13 +3073,14 @@ func (c *checker) arrayLit(x *syntax.ArrayLit, want Type) Type {
 		case i > 0 && c.lambdaFor(e, elem, "element"), i > 0 && wanted == nil && c.noElement(e, elem, t, false):
 		case isA[*syntax.Lambda](bare(e)) && isA[*Fn](c.under(elem)): // it says itself what it lacks
 		case i > 0 && (wanted == nil || isFar(first) && identical(wanted, first)) && c.mixesReferences(x.Elems[0], e, first, t):
-		case wanted == Voidptr && c.notAddress(e, t):
+		case wanted == Voidptr && c.notAddress(e, t), wanted != nil && c.turnsInto(e, wanted, t, "element"):
 		case i > 0 && c.besideOption(e, elem, t):
 		case wanted != nil:
 			c.assign(e, wanted, t, "element")
 		case i == 0:
 			elem = t
 		case elem != nil && t != nil && isAddress(c.under(elem)) != isAddress(c.under(t)) && identical(deref(elem), deref(t)) && (c.referring(e) || c.referring(x.Elems[0])):
+		case elem != nil && t != nil && isA[*Pointer](c.under(elem)) && c.interfaceOf(t) != nil && identical(deref(c.under(elem)), t) && isPlace(bare(e)): // V makes the reference
 		case c.alien(e, elem, t), c.lone(elem, t):
 			c.mistake(e, "mismatch", "this array holds `"+c.fmt(settle(elem))+"`, not `"+c.fmt(settle(t))+"`")
 		case isNumber(elem) && isFloat(t) && elem != F64 && (t != FloatLit || !isFloat(elem)):
@@ -3381,7 +3413,7 @@ func (c *checker) lambda(x *syntax.Lambda, want Type) Type {
 		o.Node = p
 		f.Params = append(f.Params, is) // whether it says `mut` or not
 	}
-	if w != nil && len(x.Params) < len(w.Params) { // V says that, and nothing of what is in it
+	if w != nil && 0 < len(x.Params) && len(x.Params) < len(w.Params) { // V says that, and nothing of what is in it
 		c.mute++
 		defer func() { c.mute-- }()
 	}
@@ -3771,11 +3803,16 @@ func (c *checker) binary(x *syntax.Binary, want Type) Type {
 		}
 		if a, isList := x.Y.(*syntax.ArrayLit); isList {
 			// Elements may also be types, when the left side is a sum type.
-			for _, e := range a.Elems {
+			among := false // among addresses
+			for i, e := range a.Elems {
 				et := c.expr(e, lt)
 				if et == Void {
 					c.noValue(e)
 					continue
+				}
+				if among = among || i == 0 && isPointer(c.under(et)) && et != Nil; isPointer(c.under(lt)) && (et == IntLit || among && known(et) && et != Nil && !isAddress(c.under(et))) && c.plainlyOrUnsafe() {
+					c.errorf(e, "mismatch", "this is a list of addresses, and `"+c.text(e)+"` is a `"+c.fmt(settle(et))+"`")
+					break
 				}
 				if c.fnsIn(e, lt, et) {
 					if et == Nil {

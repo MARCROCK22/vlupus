@@ -2279,11 +2279,11 @@ struct Size {
 	height int
 }
 
-fn C.abs(a int) int
+fn C.getpid() int
 
 fn area(color Color) int {
 	match color {
-		red { return abs(-1) }
+		red { return getpid() }
 		.green { return 2 }
 	}
 	return 0
@@ -4431,4 +4431,107 @@ fn main() {
 	no_list := unsafe { &[]int(nil) }
 	println(weighs_it(&w))
 	println(no_list == unsafe { nil })
+}
+-- does_it_without_a_word.v --
+struct HasPulse {
+	bpm int
+}
+
+interface AnyNumberToo {}
+
+type PulseOrText = HasPulse | string
+
+enum FromTheC {
+	few = if C.INT_MAX > 9 { 1 } else { 2 }
+}
+
+struct KeepsAny {
+mut:
+	any &voidptr
+}
+
+fn emptied(c chan int) {
+	for _ in 0 .. 2 {
+		<-c
+	}
+}
+
+fn whole_of(a AnyNumberToo) int {
+	match a {
+		int, i64 { return int(a) }
+		else {}
+	}
+	return 0
+}
+
+fn either_pulse(p &PulseOrText, c bool) string {
+	q := match c {
+		true { *p }
+		else { p }
+	}
+	return typeof(q).name
+}
+
+fn main() {
+	c := chan int{cap: 2}
+	c <- 1
+	c <- 2
+	emptied(c)
+	mut k := KeepsAny{unsafe { nil }}
+	unsafe {
+		k.any = nil
+	}
+	println('${FromTheC.few} ${k.any == unsafe { nil }}')
+	println('${either_pulse(&PulseOrText('c'), true)} ${whole_of(3)}')
+}
+-- references_that_v_makes.v --
+struct RvSquare {
+	side int
+}
+
+interface RvShape {
+	side int
+}
+
+type RvEither = RvSquare | int
+
+fn rv_kept(mut s RvShape) !&RvShape {
+	return s
+}
+
+fn rv_maybe(s RvSquare) ?&RvShape {
+	return s
+}
+
+fn rv_made() ?&RvShape {
+	return RvSquare{1}
+}
+
+fn rv_either(s RvSquare) ?&RvEither {
+	return s
+}
+
+fn rv_sends(mut s RvEither) {
+	c := chan &RvEither{cap: 1}
+	c <- s
+}
+
+fn rv_lists(mut m RvShape) {
+	o := RvShape(RvSquare{1})
+	s := RvShape(RvSquare{1})
+	println([&o, s])
+	println([&o, m])
+	mut l := [&o]
+	l[0] = s
+	l << s
+	mut all := [RvShape(RvSquare{1})]
+	for mut t in all {
+		l << t
+	}
+	mut sums := [RvEither(RvSquare{1})]
+	first := RvEither(RvSquare{1})
+	for mut t in sums {
+		mut r := [&first, t]
+		r[0] = t
+	}
 }

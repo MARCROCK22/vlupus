@@ -1,0 +1,49 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}
+@@fn main() {⏎⇥for shared i := 0; i < 2; i++ {⏎⇥⇥println(i)⏎⇥}⏎}
+@@fn main() {⏎⇥for shared x in [1, 2] {⏎⇥⇥println(x)⏎⇥}⏎}
+@@fn main() {⏎⇥for shared i := 0; i < 2; i++ {⏎⇥⇥println(typeof(i).name)⏎⇥}⏎}
+@@fn main() {⏎⇥shared i := 0⏎⇥lock i {⏎⇥⇥println(i)⏎⇥}⏎}
+@@fn f() int {⏎⇥$return⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f())⏎}
+@@fn main() {⏎⇥for i in 0 .. 3 {⏎⇥⇥$break⏎⇥⇥println(i)⏎⇥}⏎}
+@@fn main() {⏎⇥$nope⏎⇥println(1)⏎}
+@@fn f() {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥$foo()⏎⇥println(1)⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥foo := Foo{1, 'a'}⏎⇥$for f in Foo.fields {⏎⇥⇥println(foo.$f)⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥foo := Foo{1, 'a'}⏎⇥$for f in Foo.fields {⏎⇥⇥println(foo.$(f.name))⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥foo := Foo{1, 'a'}⏎⇥$for f in Foo.fields {⏎⇥⇥println(foo.$(f.name).nope)⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥foo := Foo{1, 'a'}⏎⇥$for f in Foo.fields {⏎⇥⇥println(foo.$(f.name).nope())⏎⇥}⏎}
+@@fn main() {⏎⇥println(sizeof([`a`]u8))⏎}
+@@fn main() {⏎⇥println(sizeof(['a']u8))⏎}
+@@fn main() {⏎⇥println(sizeof([true]u8))⏎}
+@@fn main() {⏎⇥println(sizeof([-1]u8))⏎}
+@@fn main() {⏎⇥println(sizeof([2]u8))⏎}
+@@fn main() {⏎⇥a := [`a`]u8{}⏎⇥println(a.len)⏎}
+@@fn main() {⏎⇥a := ['a']u8{}⏎⇥println(a.len)⏎}
+@@fn main() {⏎⇥println(u24(1) == 1.5)⏎}
+@@fn main() {⏎⇥println(u24(1) < 1.5)⏎}
+@@fn main() {⏎⇥println(u24(1) + 1.5)⏎}
+@@fn main() {⏎⇥println(u32(1) == 1.5)⏎}
+@@fn main() {⏎⇥println(i24(1) == 1.5)⏎}
+@@fn main() {⏎⇥println(u128(1) == 1.5)⏎}
+@@fn main() {⏎⇥println(f64(u24(1)) == 1.5)⏎}
+@@enum Color {⏎⇥red⏎⇥green⏎}⏎⏎fn same[T](a T) bool {⏎⇥return a == .green⏎}⏎⏎fn main() {⏎⇥println(same(1))⏎}
+@@fn same[T](a T) bool {⏎⇥return a == .nope⏎}⏎⏎fn main() {⏎⇥println(same(1))⏎}
+@@enum Color {⏎⇥red⏎⇥green⏎}⏎⏎fn main() {⏎⇥a := 1⏎⇥println(a == .green)⏎}
+@@fn same[T](a T) bool {⏎⇥return a == .nope⏎}⏎⏎fn main() {⏎⇥println(same('a'))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name.len⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name()⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name.to_upper()⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name.⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by name desc desc⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@import db.sqlite⏎⏎struct User {⏎⇥id   int @[primary; sql: serial]⏎⇥name string⏎}⏎⏎fn main() {⏎⇥db := sqlite.connect(':memory:')!⏎⇥sql db {⏎⇥⇥create table User⏎⇥}!⏎⇥b := User{⏎⇥⇥name: 'bob'⏎⇥}⏎⇥a := User{⏎⇥⇥name: 'ann'⏎⇥}⏎⇥sql db {⏎⇥⇥insert b into User⏎⇥⇥insert a into User⏎⇥}!⏎⇥users := sql db {⏎⇥⇥select from User order by id + 1⏎⇥}!⏎⇥println(users.map(it.name))⏎}
+@@interface Shape {⏎⇥a int⏎}⏎⏎struct Sq {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥first := Shape(Sq{1})⏎⇥mut all := [Shape(Sq{2})]⏎⇥for mut s in all {⏎⇥⇥mut l := [&first]⏎⇥⇥l[0] = s⏎⇥⇥println(l.len)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥first := Sq{1}⏎⇥mut all := [Sq{2}]⏎⇥for mut s in all {⏎⇥⇥mut l := [&first]⏎⇥⇥l[0] = s⏎⇥⇥println(l.len)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥mut all := [Sq{2}]⏎⇥for mut s in all {⏎⇥⇥c := chan &Sq{cap: 1}⏎⇥⇥c <- s⏎⇥⇥println(<-c)⏎⇥}⏎}
+@@type Num = int⏎⏎fn f[T]() {⏎⇥println(T.unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[Num]()⏎}
+@@type Num = int⏎⏎fn f[T]() {⏎⇥println(T.typ)⏎}⏎⏎fn main() {⏎⇥f[Num]()⏎}
+@@type Num = int⏎⏎fn main() {⏎⇥println(typeof[Num]().unaliased_typ)⏎}
+@@fn first[T](a []T) T {⏎⇥return a[0]⏎}⏎⏎fn use[T](a []T) T {⏎⇥f := first⏎⇥return f(a)⏎}⏎⏎fn main() {⏎⇥println(use([1]))⏎}
+@@fn first[T](a []T) T {⏎⇥return a[0]⏎}⏎⏎fn main() {⏎⇥f := first⏎⇥println(f([1]))⏎}
+@@struct Box[T] {⏎⇥v T = 'a'⏎}⏎⏎fn main() {⏎⇥println(Box[int]{}.v)⏎}
+@@struct Box {⏎⇥v int = 'a'⏎}⏎⏎fn main() {⏎⇥println(Box{}.v)⏎}
