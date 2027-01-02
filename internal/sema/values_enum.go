@@ -141,7 +141,7 @@ func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
 	syntax.Walk(x, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.If:
-			if !n.Comptime && slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool { return b.Cond != nil && hasName(b.Cond) }) {
+			if !n.Comptime && slices.ContainsFunc(n.Branches, func(b *syntax.IfBranch) bool { return b.Cond != nil && c.hasName(b.Cond) }) {
 				found = n
 			}
 			return !n.Comptime
@@ -181,11 +181,22 @@ func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
 	return found
 }
 
-// hasName reports whether x names something: V tells while it compiles whether the other conditions are true.
-func hasName(x syntax.Expr) (found bool) {
+// hasName reports whether x names something that is not of C: V or C tell while they compile whether the other conditions are true.
+func (c *checker) hasName(x syntax.Expr) (found bool) {
+	var fns []syntax.Node
 	syntax.Walk(x, func(n syntax.Node) bool {
-		_, ok := n.(*syntax.Ident)
-		found = found || ok
+		switch n := n.(type) {
+		case *syntax.Selector:
+			if path(n.X) == "C" {
+				return false
+			}
+		case *syntax.Call:
+			if c.whileCompiling(n.Fn) {
+				fns = append(fns, n.Fn)
+			}
+		case *syntax.Ident:
+			found = found || !slices.Contains(fns, syntax.Node(n))
+		}
 		return !found
 	})
 	return found
@@ -486,7 +497,7 @@ func (c *checker) isNumberOf(x syntax.Expr, t Type) {
 // in many places.
 func (c *checker) noEnum(x *syntax.EnumVal, t Type) {
 	t, _ = unwrap(t)
-	if x.Name.Name == "" || t == nil || !known(t) || !c.ruled() {
+	if x.Name.Name == "" || t == nil || !known(t) || !c.ruled() && (c.given == nil || c.silent()) {
 		return
 	}
 	switch u := c.base(t).(type) {
@@ -502,7 +513,7 @@ func (c *checker) noEnum(x *syntax.EnumVal, t Type) {
 			return
 		}
 	}
-	c.rule(x, Error, "enum-value", "`."+x.Name.Name+"` is a value of an enum, and this has to be `"+c.fmt(settle(t))+"`")
+	c.errorf(x, "enum-value", "`."+x.Name.Name+"` is a value of an enum, and this has to be `"+c.fmt(settle(t))+"`")
 }
 
 // onlyEnumWith returns the one enum of the program that has a value called name. V takes `u8(.name)`

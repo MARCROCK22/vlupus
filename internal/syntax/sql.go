@@ -386,7 +386,11 @@ func single(x Expr) bool {
 // sqlTests parses what goes after `where` or `set`, until one of the words. The values have
 // the operators of prec and those that bind more.
 func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list []*Binary) {
+	// wants tells that a condition goes next.
+	wants := true
 	for !p.sqlEnds(words...) && !p.sqlMore() || compares(p.peek(1).Kind) { // or a column called as one of them
+		begins := wants
+		wants = false
 		if p.inner() {
 			s.Inner = append(s.Inner, p.sqlInner(in)...)
 			continue
@@ -421,10 +425,16 @@ func (p *parser) sqlTests(in *Sql, s *SqlStmt, prec int, words ...string) (list 
 			continue
 		}
 		if !p.isWord() || p.k() == KwOr || p.word() == "and" {
+			if k := p.k(); begins && (k == AndAnd || k == OrOr) {
+				p.unexpected("a condition")
+			}
 			switch p.next().Kind {
-			case AndAnd, OrOr, KwOr, Name, Comma, LParen, RParen:
+			case AndAnd, OrOr, KwOr, Name, LParen:
+				wants = true
+			case Comma, RParen:
 			default:
 				in.Lost = true
+				wants = true
 			}
 			continue
 		}

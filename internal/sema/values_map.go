@@ -251,6 +251,28 @@ func (c *checker) noMap(x *syntax.MapLit, t Type) {
 	c.rule(x, Error, "mismatch", "`{}` is an empty map, and this has to be "+what+use)
 }
 
+// emptyAs reports the `{}` x that is converted to a t, if that is no map: V takes it for a map of texts to numbers.
+func (c *checker) emptyAs(x *syntax.MapLit, t Type) {
+	t, _ = unwrap(t)
+	if len(x.Keys)+len(x.Spread) > 0 || !known(t) || !c.plainlyOrUnsafe() {
+		return
+	}
+	own := &Map{String, Int}
+	n, o := c.declOf(c.under(t))
+	switch {
+	case o != nil && !o.Unsure && o.Kind == SumObj && !c.listsType(n, own, map[*Object]bool{}):
+		c.rule(x, Error, "cast", "`{}` is a `map[string]int` here, which is not a variant of `"+c.fmt(t)+"`: write the type of the map, as in `map[string]string{}`")
+	case o != nil && !o.Unsure && o.Kind == InterfaceObj:
+		if why := c.notIface(n, o, t, own); why != "" {
+			c.rule(x, Error, "cast", why)
+		}
+	case isRawPointer(c.base(t)):
+		c.rule(x, Error, "cast", "`{}` is an empty map, which cannot be cast to `"+c.fmt(t)+"`")
+	default:
+		c.noMap(x, t)
+	}
+}
+
 // strict reports whether every look into a map of this file needs an `or`.
 func (c *checker) strict() bool {
 	m := c.unit.File.Module

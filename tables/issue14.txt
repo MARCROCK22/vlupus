@@ -1,0 +1,30 @@
+@@fn main() {⏎⇥println(@VHASH)⏎⇥println(@VCURRENTHASH)⏎}
+@@fn main() {⏎⇥match @OS {⏎⇥⇥'nope' {⏎⇥⇥⇥println('nope')⏎⇥⇥}⏎⇥⇥$else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎⇥println('end')⏎}
+@@fn main() {⏎⇥s := 'b'⏎⇥match s {⏎⇥⇥'a' {⏎⇥⇥⇥println('a')⏎⇥⇥}⏎⇥⇥$else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎⇥println('end')⏎}
+@@fn main() {⏎⇥s := 'b'⏎⇥n := match s {⏎⇥⇥'a' { 1 }⏎⇥⇥$else { 2 }⏎⇥}⏎⇥println(n)⏎}
+@@fn main() {⏎⇥s := 'b'⏎⇥match s {⏎⇥⇥'a' {⏎⇥⇥⇥println('a')⏎⇥⇥}⏎⇥⇥else {⏎⇥⇥⇥println('other')⏎⇥⇥}⏎⇥}⏎⇥println('end')⏎}
+@@fn main() {⏎⇥printf(c'%d\n', 1)⏎}
+@@fn main() {⏎⇥println(unsafe { memcmp(c'a', c'a', 1) })⏎}
+@@fn main() {⏎⇥println(getenv(c'HOME') == unsafe { nil })⏎}
+@@fn main() {⏎⇥println(cos(0.0))⏎}
+@@fn C.labs(a i64) i64⏎⏎fn main() {⏎⇥println(labs(-1))⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥$for f in Foo.fields {⏎⇥⇥if f.typ in [int, string] {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥$for f in Foo.fields {⏎⇥⇥$if f.typ is int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Foo {⏎⇥a int⏎⇥b string⏎}⏎⏎fn main() {⏎⇥foo := Foo{}⏎⇥$for f in Foo.fields {⏎⇥⇥v := foo.$(f.name)⏎⇥⇥if v is int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Foo {}⏎⏎fn (f Foo) str() string⏎⏎fn main() {⏎⇥println(Foo{})⏎}
+@@struct Foo {}⏎⏎fn (f Foo) size() int⏎⏎interface Sized {⏎⇥size() int⏎}⏎⏎fn main() {⏎⇥s := Sized(Foo{})⏎⇥println(s.size())⏎}
+@@fn f() int⏎⏎fn main() {⏎⇥t := spawn f()⏎⇥println(t.wait())⏎}
+@@fn main() {⏎⇥$if linux! {⏎⇥⇥println('linux')⏎⇥} $else {⏎⇥⇥println('other')⏎⇥}⏎⇥$if linux {⏎⇥⇥println('linux')⏎⇥}⏎}
+@@fn main() {⏎⇥$if debug! {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@fn main() {⏎⇥$if !linux {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@fn main() {⏎⇥$if linux! && x64 {⏎⇥⇥println('a')⏎⇥} $else {⏎⇥⇥println('b')⏎⇥}⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn (p Pair[T]) sum() T {⏎⇥return p.a + p.b⏎}⏎⏎fn main() {⏎⇥println(Pair[int]{1, 2}.sum())⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn (p Pair) sum() int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(Pair[int]{1, 2}.sum())⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn find() ?Pair {⏎⇥return none⏎}⏎⏎fn main() {⏎⇥println(find() == none)⏎}
+@@struct Pair[T] {⏎⇥a T⏎⇥b T⏎}⏎⏎fn all(l []Pair) int {⏎⇥return l.len⏎}⏎⏎fn main() {⏎⇥println(all([Pair[int]{1, 2}]))⏎}
+@@fn call(f fn () []int) int {⏎⇥return f().len⏎}⏎⏎fn main() {⏎⇥l := [3, 1, 2]⏎⇥println(call(l.clone))⏎}
+@@fn call(f fn () []string) int {⏎⇥return f().len⏎}⏎⏎fn main() {⏎⇥m := {'a': 1}⏎⇥println(call(m.keys))⏎}
+@@fn main() {⏎⇥println(bool({}))⏎}
+@@fn main() {⏎⇥println(rune({}))⏎}
+@@fn main() {⏎⇥println([]int({}))⏎}
+@@struct Foo {}⏎⏎fn main() {⏎⇥println(Foo({}))⏎}

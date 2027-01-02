@@ -21,8 +21,21 @@ func (c *checker) cannotCall(x *syntax.Call, o *Object) {
 		if _, plain := x.Fn.(*syntax.Ident); plain && o.Kind == FnObj && d.Static == nil && !isTestFile(c.unit.Path) {
 			c.errorf(x.Fn, "misplaced", "`main` cannot be called: it is where the program begins")
 		}
-	case d.Static == nil && !d.Comptime && o.Pkg != c.w.Builtin && !o.twin && !o.flagged():
+	case c.bodiless(o):
 		c.errorf(calleeOf(x), "body", "`"+o.Name+"` has no body, so there is nothing to call")
+	}
+}
+
+// bodiless reports whether the function o is declared without a body, and nothing says that it may be elsewhere.
+func (c *checker) bodiless(o *Object) bool {
+	d, ok := o.Node.(*syntax.FnDecl)
+	return ok && d.Body == nil && !d.Comptime && o.Lang == "" && !o.Unsure && !(o.Owner != nil && o.Owner.Kind == InterfaceObj) && o.Pkg != c.w.Builtin && !o.twin && !o.flagged()
+}
+
+// hasNoBody reports x, the function or method o that is a value, if it has no body.
+func (c *checker) hasNoBody(x syntax.Node, o *Object) {
+	if o != nil && (o.Kind == FnObj || o.Kind == MethodObj) && c.ruled() && c.bodiless(o) {
+		c.errorf(x, "body", "`"+o.Name+"` has no body, so there is nothing to call")
 	}
 }
 

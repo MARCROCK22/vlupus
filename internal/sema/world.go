@@ -325,6 +325,9 @@ func (e *env) typ(x syntax.Expr) Type {
 		case *syntax.Selector:
 			t = e.typeSelector(b, args)
 		}
+		if e.c != nil {
+			e.c.fewArgs(x, t)
+		}
 		e.c.allowedType(x, t)
 		return t
 	case *syntax.PrefixType:
@@ -493,6 +496,19 @@ func (e *env) typ(x syntax.Expr) Type {
 const inlineStruct = "struct"
 
 func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+// inForeign reports whether o is a struct without a name that one of another language has inside.
+func (o *Object) inForeign() bool {
+	if !o.inline() || o.Unit == nil {
+		return false
+	}
+	for _, d := range o.Unit.File.Decls {
+		if s, ok := d.(*syntax.StructDecl); ok && s.P <= o.Span.P && o.Span.P < s.E {
+			return s.Lang != ""
+		}
+	}
+	return false
+}
 
 // union reports whether o is a union, with a name or without it.
 func (o *Object) union() bool {
