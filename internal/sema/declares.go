@@ -271,7 +271,7 @@ func (c *checker) structOf(t Type) *Object {
 // reaches reports whether a value of type t has one of the struct o in it. V tells it of the one
 // of a circle that is declared the last.
 func (c *checker) reaches(t Type, o *Object, seen []*Object) bool {
-	for {
+	for range maxLevels {
 		f, ok := c.under(t).(*Fixed)
 		if !ok {
 			break
@@ -479,7 +479,7 @@ func (c *checker) holdsItself(x syntax.Expr, t Type, o *Object) {
 // contains reports whether a value of type t has one of the sum type o in it. by is the field that
 // closes the circle, if it is one.
 func (c *checker) contains(t Type, o, last *Object, seen []*Object) (by *Object, ok bool) {
-	for {
+	for range maxLevels {
 		switch u := c.under(t).(type) {
 		case *Fixed:
 			t = u.Elem
@@ -518,6 +518,7 @@ func (c *checker) contains(t Type, o, last *Object, seen []*Object) (by *Object,
 		}
 		return nil, false
 	}
+	return nil, false
 }
 
 // aliasRules reports a name that cannot be given to a type.

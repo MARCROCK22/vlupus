@@ -141,7 +141,7 @@ func (c *checker) asBytes(x *syntax.Call, name string, t Type) bool {
 // the value itself. seen are the structs that are being looked at.
 func (c *checker) addressIn(t Type, seen []*Object) (field string, of Type) {
 	u := c.under(t)
-	for {
+	for range maxLevels {
 		inner, wrapped := unwrap(u)
 		if !wrapped {
 			break

@@ -216,8 +216,9 @@ type checker struct {
 	// precomputes says that the declaration has something that V computes while it compiles.
 	precomputes bool
 	// unrun has what is for when the code is compiled and V does not come to, in the value of a constant. See allEarly.
-	unrun map[syntax.Node]bool
-	casts int // how many smart casts are in force
+	unrun   map[syntax.Node]bool
+	casts   int    // how many smart casts are in force
+	ignored string // the path whose smart cast does not count while its type is read
 	// kept has what ends a branch where an interface is known to hold it, and whether that is a branch of an `if`. See keepsEnd.
 	kept map[syntax.Expr]bool
 	// last is what the last name stood for and lastEnd where it ends, without info.
@@ -1366,6 +1367,9 @@ func (c *checker) castOf(path string) (Type, bool) {
 }
 
 func (c *checker) findCast(path string) (cast, bool) {
+	if path == c.ignored {
+		return cast{}, false
+	}
 	root := path
 	if i := strings.IndexAny(path, ".["); i >= 0 {
 		root = path[:i]

@@ -175,6 +175,13 @@ func (c *checker) genericCall(x *syntax.Call, obj *Object, infer map[string]Type
 			continue
 		}
 		asked := func(q Param) bool { return q.Type == nil || uses(q.Type, p.Name) }
+		told := false // by what another one can be, as in [C Shelf[T], T]: see learn
+		for i, l := range c.w.limits(obj) {
+			told = told || l != nil && obj.TypeParams()[i] != p.Name && uses(l.by, p.Name)
+		}
+		if told {
+			continue
+		}
 		if !slices.ContainsFunc(f.Params, asked) || len(x.Args) == 0 && f.Variadic && len(f.Params) == 1 {
 			c.rule(x.Fn, Error, "type-parameter", "nothing here tells what `"+p.Name+"` of `"+name+"` is: write it, as in `"+name+"[int]()`")
 			return
