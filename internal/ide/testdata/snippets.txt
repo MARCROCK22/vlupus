@@ -498,7 +498,7 @@
 2:11 only structs and interfaces have fields, and `int` is neither	$for a in int.fields { println(a) }
 2:11 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	$for a in 3 { println(a) }
 2:11 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	$for a in [1, 2] { println(a) }
--	$for a in nope.fields { println(a) }
+2:11 undefined name `nope`	$for a in nope.fields { println(a) }
 2:26 `$for` goes through `methods`, `fields`, `values`, `variants`, `attributes` or `params`	@@struct Aa { a int }⏎fn main() { $for a in Aa.nope { println(a) } }
 2:21 a `$for` has only one variable	@@struct Aa { a int }⏎fn main() { $for a, b in Aa.fields { println(a) } }
 2:36 unexpected `}`, expected `:`	@@struct Aa { a int }⏎fn main() { $for a in { println(a) } }
@@ -4686,8 +4686,8 @@
 2:11 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎type Ar = [Co]int⏎fn main() {⏎x := Ar{}⏎println(x[.b])⏎}
 2:11 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎type Ar = [Co]int⏎fn main() {⏎x := Ar{}⏎println(x[1])⏎}
 2:9 an array that an enum indexes cannot be part of another type, only what a variable, a parameter or a field is	@@enum Co { a b c }⏎fn f() ?[Co]int {⏎return none⏎}⏎fn main() {⏎x := f() or { return }⏎println(x[.b])⏎}
-2:11 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn f[T]() {⏎println(T.foo)⏎}⏎fn main() {⏎f[int]()⏎}
-5:11 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@struct St {⏎a int⏎}⏎fn f[T]() {⏎println(T.a)⏎}⏎fn main() {⏎f[St]()⏎}
+2:11 `int` has no constant `foo`, when `T` is `int`	@@fn f[T]() {⏎println(T.foo)⏎}⏎fn main() {⏎f[int]()⏎}
+5:11 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St {⏎a int⏎}⏎fn f[T]() {⏎println(T.a)⏎}⏎fn main() {⏎f[St]()⏎}
 5:12 the type `St` has no `fields`	@@struct St {⏎a int⏎}⏎fn main() {⏎println(St.fields)⏎}
 5:12 the type `St` has no `name`	@@struct St {⏎a int⏎}⏎fn main() {⏎println(St.name)⏎}
 2:13 a method of `int` can only be called: write a function that does it	@@fn main() {⏎println(int.str)⏎}
@@ -4697,7 +4697,7 @@
 2:13 the type `string` has no `trim_spac`	@@fn main() {⏎x := string.trim_spac⏎println(x(' a '))⏎}
 11:9 `f` is a method of the values of `St`, not of the type: write it after one of them	@@struct Sb {⏎a int⏎}⏎fn (s Sb) f() int {⏎return 1⏎}⏎struct St {⏎Sb⏎}⏎fn main() {⏎x := St.f⏎println(x(St{}))⏎}
 3:12 the type `Su` has no `name`	@@type Su = int | string⏎fn main() {⏎println(Su.name)⏎}
-2:11 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn f[T](x T) {⏎println(T.foo)⏎}⏎fn main() {⏎f(1)⏎}
+2:11 `int` has no constant `foo`, when `T` is `int`	@@fn f[T](x T) {⏎println(T.foo)⏎}⏎fn main() {⏎f(1)⏎}
 2:9 a method of `u8` can only be called: write a function that does it	@@fn main() {⏎x := u8.is_digit⏎println(x(`1`))⏎}
 2:10 a method of `f64` can only be called: write a function that does it	@@fn main() {⏎x := f64.str⏎println(x(1))⏎}
 2:11 a method of `rune` can only be called: write a function that does it	@@fn main() {⏎x := rune.str⏎println(x(`a`))⏎}
@@ -4715,7 +4715,7 @@
 1:18 unexpected `println`, expected the end of the line	@@fn g[T](t T) { T println(t) }⏎fn main() { g(1) }
 1:16 the value of `T` is not used	@@fn g[T](t T) { T⏎println(t) }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { int { println(t) } string {} else {} } }⏎fn main() { g(1) }
-1:18 a type has no `foo`: it has `name`, `idx`, `typ` and `indirections`	@@fn g[T](t T) { T.foo = t⏎println(t) }⏎fn main() { g(1) }
+1:16 cannot assign to `T.foo`: only the constants of a type go after its name	@@fn g[T](t T) { T.foo = t⏎println(t) }⏎fn main() { g(1) }
 1:25 the value of `T` is not used	@@fn g[T](t T) { unsafe { T }⏎println(t) }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { int { println(t) } else {} } }⏎fn main() { g(1) }
 1:22 `T` is a type, not a value: only `$match` asks which one it is	@@fn g[T](t T) { match T { T { println(t) } else {} } }⏎fn main() { g(1) }
@@ -4840,7 +4840,7 @@
 -	@@fn main() { a := 1⏎b := [...a]⏎println(b) }
 -	@@fn main() { a := [1, 2]!⏎b := [...a, 3]⏎println(b) }
 -	@@fn main() { b := [...[1], ...[2]]⏎println(b) }
-1:27 this array holds `int`, and a `[]string` cannot be spread in it	@@fn main() { b := [...[1], ...['a']]⏎println(b) }
+1:31 element: expected `int`, not `string`	@@fn main() { b := [...[1], ...['a']]⏎println(b) }
 1:22 unexpected `]`, expected an expression	@@fn main() { b := [...]⏎println(b) }
 3:12 unexpected `}`, expected `]`	@@fn main() { a := [1]⏎b := [...a⏎println(b) }
 -	@@fn main() { a := {'a': 1}⏎b := [...a]⏎println(b) }
@@ -5124,7 +5124,7 @@
 1:23 `$for` goes through what a type has, as in `Foo.fields`, or the parts of a text, as in `'a b'.fields()`	@@fn main() { $for x in 0 .. 3 { println(x) } }
 1:23 unknown type `Nope`	@@fn main() { $for x in Nope.fields { println(x.name) } }
 2:23 only structs and interfaces have fields, and `int literal` is neither	@@const nope = 1⏎fn main() { $for x in nope.fields { println(x.name) } }
--	@@fn main() { $for x in nope.fields { println(x.name) } }
+1:23 undefined name `nope`	@@fn main() { $for x in nope.fields { println(x.name) } }
 -	@@fn g(a int) { }⏎fn main() { $for x in g.params { println(x.name) } }
 2:23 only a function has parameters, and `St` is not one	@@struct St { a int }⏎fn main() { $for x in St.params { println(x.name) } }
 2:26 `$for` goes through `methods`, `fields`, `values`, `variants`, `attributes` or `params`	@@struct St { a int }⏎fn main() { $for x in St.nope { println(x.name) } }
@@ -7492,10 +7492,10 @@
 1:23 the type `string` has no `parse`, when `T` is `string`	@@fn g[T]() { println(T.parse('1')) }⏎fn main() { g[string]() }
 2:23 `St` has no static function `parse`, when `T` is `St`	@@struct St {}⏎fn g[T]() { println(T.parse('1')) }⏎fn main() { g[St]() }
 3:18 `h` is a method of the values of `St`: call it on one of them, when `T` is `St`	@@struct St {}⏎fn (s St) h() {}⏎fn g[T](x T) { T.h(x) }⏎fn main() { g(St{}) }
-2:23 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@struct St { a int }⏎fn g[T]() { println(T.a) }⏎fn main() { g[St]() }
+2:23 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St { a int }⏎fn g[T]() { println(T.a) }⏎fn main() { g[St]() }
 2:23 `a` is a field of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St { a int }⏎fn g[T]() { println(T.a()) }⏎fn main() { g[St]() }
-3:20 a type has no `h`: it has `name`, `idx`, `typ` and `indirections`	@@struct St { a int }⏎fn (s St) h() {}⏎fn g[T]() { a := T.h⏎println(a) }⏎fn main() { g[St]() }
-3:23 a type has no `a`: it has `name`, `idx`, `typ` and `indirections`	@@enum En { a⏎b }⏎fn g[T]() { println(T.a) }⏎fn main() { g[En]() }
+3:20 `h` is a method of the values of `St`, not of the type: write it after one of them, when `T` is `St`	@@struct St { a int }⏎fn (s St) h() {}⏎fn g[T]() { a := T.h⏎println(a) }⏎fn main() { g[St]() }
+3:23 V does not find the value `a` of `En` through `T`: write `En.a`, when `T` is `En`	@@enum En { a⏎b }⏎fn g[T]() { println(T.a) }⏎fn main() { g[En]() }
 2:6 the value of `x` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn main() { x := 1 + 2⏎ $if x == 3 { println(1) } $else { println(2) } }
 1:17 V only takes a part of a text while it compiles if it says where it begins, as in `[0..n]`	@@fn main() { $if 'abc'[..1] == 'a' { println(1) } $else { println(2) } }
 1:17 V takes no element of anything while it compiles: use an `if` without the `$`	@@fn main() { $if 'abc'[1] == `b` { println(1) } $else { println(2) } }

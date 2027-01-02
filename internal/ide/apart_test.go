@@ -682,6 +682,23 @@ func TestApartAttribute(t *testing.T) {
 	}
 }
 
+// TestApartModule edits a function of a file whose module has attributes, which are not next to it.
+func TestApartModule(t *testing.T) {
+	const src = "@[has_globals; strict_map_index]\n@[deprecated: 'the one that was written first of all of them']\nmodule main\n\nfn f() int {\n\tm := {\n\t\t'a': 1\n\t}\n\treturn m['a']\n}\n"
+	path := filepath.Join(vtest.Write(t, "-- main.v --\n"+src), "main.v")
+	s := cache.New(vtest.Config()).WithOpen(path, src, 1)
+	ide.Diagnostics(s, path)
+	at := strings.Index(src, "m := ")
+	s = s.WithEdited(s.File(path).Edited(at, at, "_ = 1\n\t"), 2)
+	if s.Exact() == s {
+		t.Fatal("the whole file was parsed again")
+	}
+	got, want := ide.Diagnostics(s, path), ide.Diagnostics(s.Exact(), path)
+	if len(want) != 1 || !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // TestApartReturn edits a function with a \r behind that ends no line.
 func TestApartReturn(t *testing.T) {
 	for _, src := range []string{"fn f() {\n\treturn\n}\r", "fn f() {\n\treturn\n}\r// é\n\nfn g() {}\n", "fn f() {\r\n\treturn\r\n}\r\n"} {
