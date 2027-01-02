@@ -1,0 +1,222 @@
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥o := Ob{}⏎⇥$for m in Ob.methods {⏎⇥⇥f := o.$method⏎⇥⇥println(typeof(f).name)⏎⇥}⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥o := Ob{}⏎⇥$for m in Ob.methods {⏎⇥⇥println(o.$m)⏎⇥}⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn (p Pa[T, U]) flip() Pa[U] {⏎⇥return Pa[U, T]{ a: p.b, b: p.a }⏎}⏎⏎fn main() {⏎⇥p := Pa[int, string]{1, 'a'}⏎⇥println(p.flip().a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []Pa[int]{}⏎⇥l << Pa[int, bool]{1, true}⏎⇥println(l.len)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []Pa[int]{}⏎⇥println(l.len)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f(p Pa[int]) int {⏎⇥return p.a⏎}⏎⏎fn main() {⏎⇥println(f(Pa[int, int]{1, 2}))⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f(p Pa[int]) int {⏎⇥return p.a⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh {⏎⇥p Pa[int]⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥println(Pa[int]{ a: 1 }.a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥println(Pa[int, int, int]{ a: 1 }.a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎type Pi = Pa[int]⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []Pa[int, int,]{}⏎⇥println(l.len)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥println(id[int,](3))⏎}
+@@fn C.abs(n) int⏎⏎fn main() {⏎⇥println(C.abs(-3))⏎}
+@@fn C.abs(n) int⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn C.nope(n Nope) int⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn C.nope(n int) Nope⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn C.nope(n &Nope) &Nope⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn C.abs(a int) C.⏎⏎fn main() {⏎⇥d := C.abs(7)⏎⇥println(d)⏎}
+@@fn C.abs(a int) C⏎⏎fn main() {⏎⇥d := C.abs(7)⏎⇥println(d)⏎}
+@@fn C.abs(int n) int⏎⏎fn main() {⏎⇥println(C.abs(-3))⏎}
+@@fn C.nope(HWND, int) BOOL⏎⏎fn main() {⏎⇥println(1)⏎}
+@@type Op = fn (a, b int) int⏎⏎fn main() {⏎⇥println(1)⏎}
+@@type Op = fn (a, b int) int⏎⏎fn main() {⏎⇥o := Op(fn (a int, b int) int { return a })⏎⇥println(o(1, 2))⏎}
+@@fn f(cb fn (a, b int) int) int {⏎⇥return cb(1, 2)⏎}⏎⏎fn main() {⏎⇥println(f(fn (a int, b int) int { return a }))⏎}
+@@struct Hh {⏎⇥cb fn (a, b int) int = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn main() {⏎⇥f := fn (a, b int) int { return b }⏎⇥println(f(1, 2))⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥(unsafe { f() })⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥(f())⏎}
+@@fn main() {⏎⇥('l')⏎}
+@@fn main() {⏎⇥mut n := 1⏎⇥(n++)⏎⇥println(n)⏎}
+@@fn main() {⏎⇥(println(1))⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥unsafe { f() }⏎}
+@@fn g() !int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥(g() or { 0 })⏎}
+@@fn main() {⏎⇥n := 1⏎⇥unsafe { n }⏎}
+@@fn main() {⏎⇥c := chan int{cap: 1}⏎⇥c <- 1⏎⇥(<-c)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.filter⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.map⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.clone⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.len⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.first⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := ['a']⏎⇥f := q.join⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := 'a'⏎⇥f := q.to_upper⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := 'a'⏎⇥f := q.split⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := 7⏎⇥f := q.str⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := {'a': 1}⏎⇥f := q.keys⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [2, 1]⏎⇥f := q.sort⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1]⏎⇥f := q.any⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := spawn fn () {}()⏎⇥f := q.wait⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.reverse⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.contains⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥f := q.delete⏎⇥println(typeof(f).name)⏎}
+@@fn main() {⏎⇥mut q := [1, 2]⏎⇥s := q.filter⏎⇥println(s.len)⏎}
+@@fn main() {⏎⇥q := [1, 2]⏎⇥s := q.filter(it > 1).map⏎⇥println(s.join(''))⏎}
+@@struct Cf {⏎⇥name string[required]⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Cf {⏎⇥name string[required]⏎}⏎⏎fn main() {⏎⇥println(Cf{ name: 'a' }.name)⏎}
+@@struct Cf {⏎⇥n int[Show]⏎}⏎⏎struct Show {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Cf {⏎⇥n Show[int]⏎}⏎⏎struct Show {}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn f(s Show[int]) int {⏎⇥return 1⏎}⏎⏎struct Show {}⏎⏎fn main() {⏎⇥println(f(Show{}))⏎}
+@@struct Cf {⏎mut:⏎⇥pos struct {⏎⇥⇥x int⏎⇥}⏎}⏎⏎fn main() {⏎⇥mut c := Cf{}⏎⇥c.pos.x = 1⏎⇥c.pos.⏎⇥println(c.pos.x)⏎}
+@@struct Po {⏎mut:⏎⇥x int⏎}⏎⏎struct Cf {⏎mut:⏎⇥pos Po⏎}⏎⏎fn main() {⏎⇥mut c := Cf{}⏎⇥c.pos.x = 1⏎⇥c.pos.⏎⇥println(c.pos.x)⏎}
+@@struct Cf {⏎mut:⏎⇥pos struct {⏎⇥⇥x int⏎⇥}⏎}⏎⏎fn main() {⏎⇥mut c := Cf{}⏎⇥println(c.pos.y)⏎}
+@@struct Cf {⏎mut:⏎⇥pos struct {⏎⇥⇥x int⏎⇥}⏎}⏎⏎fn main() {⏎⇥mut c := Cf{}⏎⇥c.pos.go_on()⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [u8(1), 2]⏎⇥p := &u8(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [u8(1), 2]⏎⇥p := unsafe { &u8(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [1, 2]⏎⇥p := &int(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [1, 2]⏎⇥p := unsafe { &int(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 'abc'⏎⇥p := &u8(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 'abc'⏎⇥p := unsafe { &u8(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(1)⏎⇥p := &u8(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(1)⏎⇥p := unsafe { &u8(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥p := &u8(16)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥p := unsafe { &u8(16) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u16(1)⏎⇥p := &u16(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u16(1)⏎⇥p := unsafe { &u16(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := i64(1)⏎⇥p := &i64(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := i64(1)⏎⇥p := unsafe { &i64(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [1.5]⏎⇥p := &f64(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [1.5]⏎⇥p := unsafe { &f64(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 1.5⏎⇥p := &f64(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 1.5⏎⇥p := unsafe { &f64(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := f32(1.5)⏎⇥p := &f32(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := f32(1.5)⏎⇥p := unsafe { &f32(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [true]⏎⇥p := &bool(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [true]⏎⇥p := unsafe { &bool(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := Hh{}⏎⇥p := &u8(b.n)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := Hh{}⏎⇥p := unsafe { &u8(b.n) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [4]u8{}⏎⇥p := &u8(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [4]u8{}⏎⇥p := unsafe { &u8(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := `a`⏎⇥p := &rune(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := `a`⏎⇥p := unsafe { &rune(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := usize(3)⏎⇥p := &usize(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := usize(3)⏎⇥p := unsafe { &usize(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥p := &u8(one())⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥p := unsafe { &u8(one()) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(1)⏎⇥p := &u8(b + 1)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(1)⏎⇥p := unsafe { &u8(b + 1) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := {'a': u8(1)}⏎⇥p := &u8(b['a'])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := {'a': u8(1)}⏎⇥p := unsafe { &u8(b['a']) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 7⏎⇥p := &u8(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := 7⏎⇥p := unsafe { &u8(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(7)⏎⇥p := &int(b)⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := u8(7)⏎⇥p := unsafe { &int(b) }⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [u8(1), 2]⏎⇥p := &int(b[0])⏎⇥println(unsafe { *p })⏎}
+@@struct Hh {⏎⇥n u8⏎}⏎⏎fn one() u8 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥b := [u8(1), 2]⏎⇥p := unsafe { &int(b[0]) }⏎⇥println(unsafe { *p })⏎}
+@@fn f[T](l []T) int {⏎⇥if l {⏎⇥⇥return 1⏎⇥}⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f([1, 2]))⏎}
+@@fn f[T](l T) int {⏎⇥if l {⏎⇥⇥return 1⏎⇥}⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@fn f[T](l T) int {⏎⇥if l {⏎⇥⇥return 1⏎⇥}⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f(true))⏎}
+@@fn f[T](l []T) int {⏎⇥for l {⏎⇥⇥return 1⏎⇥}⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f([1, 2]))⏎}
+@@fn f[T](l []T) bool {⏎⇥return !l⏎}⏎⏎fn main() {⏎⇥println(f([1, 2]))⏎}
+@@fn f[T](l []T) bool {⏎⇥return l && true⏎}⏎⏎fn main() {⏎⇥println(f([1, 2]))⏎}
+@@fn f[T](l []T) int {⏎⇥return match true {⏎⇥⇥l { 1 }⏎⇥⇥else { 2 }⏎⇥}⏎}⏎⏎fn main() {⏎⇥println(f([1, 2]))⏎}
+@@fn main() {⏎⇥l := [1]⏎⇥if l {⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn Pa.new[T, U](a T, b U) {⏎⇥return Pa[T, U]{a, b}⏎}⏎⏎fn main() {⏎⇥println(Pa.new(1, 'a').a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn Ob.new(a int) {⏎⇥return Ob{ a: a }⏎}⏎⏎fn main() {⏎⇥println(Ob.new(1).a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn mk[T](a T) {⏎⇥return a⏎}⏎⏎fn main() {⏎⇥println(mk(1))⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn (p Pa[T, U]) mk() {⏎⇥return p.a⏎}⏎⏎fn main() {⏎⇥println(Pa[int, int]{}.mk())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn mk[T](a T) {⏎⇥return [a]⏎}⏎⏎fn main() {⏎⇥println(mk(1))⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn (p Pa[T, U]) flip() Pa {⏎⇥return Pa[U, T]{ a: p.b, b: p.a }⏎}⏎⏎fn main() {⏎⇥p := Pa[int, string]{1, 'a'}⏎⇥println(p.flip().a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn mk() Pa {⏎⇥return Pa[int, int]{ a: 1 }⏎}⏎⏎fn main() {⏎⇥println(mk().a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn mk[T](v T) Pa {⏎⇥return Pa[T, T]{ a: v }⏎}⏎⏎fn main() {⏎⇥println(mk(1).a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn mk() &Pa {⏎⇥return &Pa[int, int]{ a: 1 }⏎}⏎⏎fn main() {⏎⇥println(mk().a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh {⏎⇥p Pa⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh[T] {⏎⇥p Pa⏎⇥v T⏎}⏎⏎fn main() {⏎⇥println(Hh[int]{}.v)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f(p Pa) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(f(Pa[int, int]{ a: 1 }))⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn (p Pa[T, U]) same(q Pa) bool {⏎⇥return p.a == q.a⏎}⏎⏎fn main() {⏎⇥p := Pa[int, string]{1, 'a'}⏎⇥println(p.same(p))⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥lf := Tree[int](Leaf{})⏎⇥t := Node[int]{1, lf}⏎⇥println(t.l is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥lf := Tree[int](Leaf{})⏎⇥t := Node[int]{ v: 1, l: lf }⏎⇥println(t.l is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥lf := Tree[int](Leaf{})⏎⇥t := Node[int]{ v: 1, l: &lf }⏎⇥println(t.l is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥t := Node[int]{ v: 1, l: Leaf{} }⏎⇥println(t.l is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh {⏎⇥o &Ob⏎}⏎⏎fn main() {⏎⇥o := Ob{}⏎⇥h := Hh{o}⏎⇥println(h.o.a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh[T] {⏎⇥o &Ob⏎⇥v T⏎}⏎⏎fn main() {⏎⇥o := Ob{}⏎⇥h := Hh[int]{o, 1}⏎⇥println(h.o.a)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh[T] {⏎⇥v &T⏎}⏎⏎fn main() {⏎⇥h := Hh[int]{1}⏎⇥println(*h.v)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Hh[T] {⏎⇥v &T⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥h := Hh[int]{ v: n }⏎⇥println(*h.v)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎struct Two[T] {⏎⇥l &&Tree[T]⏎}⏎⏎fn main() {⏎⇥lf := Tree[int](Leaf{})⏎⇥r := &lf⏎⇥t := Two[int]{ l: r }⏎⇥println(1)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥t := Tree[int]({})⏎⇥println(t is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎type Tr = Leaf | int⏎⏎fn main() {⏎⇥t := Tr({})⏎⇥println(t is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥t := Tree[int](5)⏎⇥println(t is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥t := Tree[int]('a')⏎⇥println(t is Leaf)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥t := Tree[int](Node[string]{ v: 'a', l: unsafe { nil } })⏎⇥println(t is Leaf)⏎}
+@@fn f() string⏎⏎fn main() {⏎⇥println(f())⏎}
+@@fn f() string⏎⏎fn main() {⏎⇥println(1)⏎}
+@@struct Bu {}⏎⏎fn (b Bu) read() string⏎⏎fn main() {⏎⇥println(Bu{}.read())⏎}
+@@struct Bu {}⏎⏎fn (b Bu) read() string⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn f()⏎⏎fn main() {⏎⇥f()⏎}
+@@fn f[T](a T) T⏎⏎fn main() {⏎⇥println(f(1))⏎}
+@@struct Bu {}⏎⏎fn Bu.read() string⏎⏎fn main() {⏎⇥println(Bu.read())⏎}
+@@struct Bu {}⏎⏎fn (b Bu) read() string⏎⏎interface Re {⏎⇥read() string⏎}⏎⏎fn g(r Re) string {⏎⇥return r.read()⏎}⏎⏎fn main() {⏎⇥println(1)⏎}
+@@fn main() {⏎⇥sleep(0)⏎}
+@@import time⏎⏎fn main() {⏎⇥sleep(0)⏎}
+@@import time { Duration }⏎⏎fn main() {⏎⇥sleep(2 * time.millisecond)⏎}
+@@import time⏎⏎fn main() {⏎⇥sleep(time.millisecond)⏎}
+@@fn main() {⏎⇥usleep(0)⏎}
+@@fn main() {⏎⇥println(strlen('a'))⏎}
+@@fn main() {⏎⇥println(getpid() > 0)⏎}
+@@fn main() {⏎⇥println(abs(-1))⏎}
+@@fn main() {⏎⇥println(malloc(1) != unsafe { nil })⏎}
+@@fn main() {⏎⇥puts('a')⏎}
+@@fn main() {⏎⇥exit(0)⏎}
+@@fn main() {⏎⇥n := 0⏎⇥sleep(n)⏎}
+@@fn main() {⏎⇥println(time(0))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn names[T]() []string {⏎⇥mut l := []string{}⏎⇥for f in T.fields {⏎⇥⇥l << f.name⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(names[Ob]())⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥for f in Ob.fields {⏎⇥⇥println(f.name)⏎⇥}⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥for f in Ob.methods {⏎⇥⇥println(f.name)⏎⇥}⏎}
+@@enum En {⏎⇥a⏎}⏎⏎fn main() {⏎⇥for f in En.values {⏎⇥⇥println(f.name)⏎⇥}⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(Ob.fields.len)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn f[T]() int {⏎⇥return T.fields.len⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn f[T]() string {⏎⇥return T.name⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn f[T]() string {⏎⇥return T.nope⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎fn f[T]() int {⏎⇥for x in T {⏎⇥⇥return 1⏎⇥}⏎⇥return 2⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥$for m in Ob.methods {⏎⇥⇥if m.return_type is int {⏎⇥⇥⇥println(m.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥$for f in Ob.fields {⏎⇥⇥if f.typ is int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() {⏎⇥$for f in T.fields {⏎⇥⇥if f.typ is int {⏎⇥⇥⇥println(f.name)⏎⇥⇥}⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ob]()⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() {⏎⇥if T is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int]()⏎}
+@@fn main() {⏎⇥n := 1⏎⇥println(&n in [1, 2])⏎}
+@@fn main() {⏎⇥l := [1, 2]⏎⇥n := 1⏎⇥p := &n⏎⇥println(p in l)⏎}
+@@fn main() {⏎⇥l := [1, 2]⏎⇥println(&&int(3) in l)⏎}
+@@fn main() {⏎⇥l := [1, 2]⏎⇥n := 1⏎⇥p := &n⏎⇥println(*p in l)⏎}
+@@fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥f := id⏎⇥println(f(1))⏎}
+@@fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥f := id⏎⇥println(1)⏎}
+@@fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥f := id[int]⏎⇥println(f(1))⏎}
+@@fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥f := id⏎⇥println(f.name)⏎}
+@@fn id[T](v T) T {⏎⇥return v⏎}⏎⏎fn main() {⏎⇥println(id.name)⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(f.name)⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥h := f⏎⇥println(h.name)⏎}
+@@fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥h := f⏎⇥println(h.name())⏎}
+@@import json2⏎⏎fn main() {⏎⇥f := json2.decode⏎⇥println(f.name)⏎}
+@@import json2⏎⏎fn main() {⏎⇥f := json2.decode⏎⇥_ = f⏎⇥println(1)⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' { println() }⏎⇥⇥$else { println(2) }⏎⇥}⏎}
+@@fn main() {⏎⇥$if linux {⏎⇥⇥println()⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' { ('l') }⏎⇥⇥$else { println(2) }⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' { 'l' }⏎⇥⇥$else { println(2) }⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' { println(nope) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'linux' { println(1) }⏎⇥⇥$else { println(nope) }⏎⇥}⏎}
+@@fn main() {⏎⇥$match @OS {⏎⇥⇥'windows' { println(nope) }⏎⇥⇥$else { println(1) }⏎⇥}⏎}
+@@fn main() {⏎⇥match @OS {⏎⇥⇥'linux' { println(1) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}
+@@fn main() {⏎⇥if linux {⏎⇥⇥println(1)⏎⇥}⏎}
+@@fn main() {⏎⇥$if linux {⏎⇥⇥println(1)⏎⇥} else {⏎⇥⇥println(2)⏎⇥}⏎}
+@@fn main() {⏎⇥$if windows! {⏎⇥⇥println(1)⏎⇥}⏎⇥println(2)⏎}
+@@fn main() {⏎⇥$if linux! {⏎⇥⇥println(1)⏎⇥}⏎⇥println(2)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << if f.name == 'a' { f.name + '!' }⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << if f.name == 'a' { f.name + '!' }⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << .mname⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << .mname⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << if f.name == 'a' { .fname } else { f.name }⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << if f.name == 'a' { .fname } else { f.name }⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << if .len > 0 { f.name } else { 'b' }⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << if .len > 0 { f.name } else { 'b' }⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << 5⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << 5⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << f.name.len⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << f.name.len⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << nope⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << nope⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << nope + f.name⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << nope + f.name⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << f.name ++ '!'⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << f.name ++ '!'⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥l << f.nope⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥l << f.nope⏎⇥}⏎⇥println(l)⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn f[T]() []string {⏎⇥mut l := []string{}⏎⇥$for f in T.fields {⏎⇥⇥if f.name.len {⏎⇥⇥⇥l << f.name⏎⇥⇥}⏎⇥}⏎⇥return l⏎}⏎⏎fn main() {⏎⇥println(f[Ob]())⏎}
+@@struct Pa[T, U] {⏎⇥a T⏎⇥b U⏎}⏎⏎struct Leaf {}⏎⏎struct Node[T] {⏎⇥v T⏎⇥l &Tree[T]⏎}⏎⏎type Tree[T] = Leaf | Node[T]⏎⏎struct Ob {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (o Ob) one() int { return 1 }⏎⏎fn main() {⏎⇥mut l := []string{}⏎⇥$for f in Ob.fields {⏎⇥⇥if f.name.len {⏎⇥⇥⇥l << f.name⏎⇥⇥}⏎⇥}⏎⇥println(l)⏎}

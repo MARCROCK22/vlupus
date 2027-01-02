@@ -168,10 +168,29 @@ func (p *parser) joined() {
 	}
 }
 
-// comma takes the one after an element, which V does not ask for.
-func (p *parser) comma() {
-	if !p.got(Comma) {
-		p.apart()
+// lastComma refuses a comma that nothing follows in its line, before the bracket that closes some types.
+func (p *parser) lastComma() {
+	if t := p.toks[p.i-1]; p.k() == RBrack && !p.nl() && t.Kind == Comma {
+		p.errorAt(t.Pos, t.End, "expected a type after this `,`")
+	}
+}
+
+// gotMut takes a `mut`, and refuses another one after it.
+func (p *parser) gotMut() bool {
+	if !p.got(KwMut) {
+		return false
+	}
+	for p.k() == KwMut && !p.nl() {
+		p.skip()
+	}
+	return true
+}
+
+// strayDollar refuses the `$` of `if$ a`, which goes before the word.
+func (p *parser) strayDollar() {
+	if t := p.tok(); t.Kind == Dollar && !t.NL && p.peek(1).Pos > t.End {
+		p.errorAt(t.Pos, t.End, "this `$` goes before the `"+p.describe(p.toks[p.i-1])+"`")
+		p.next()
 	}
 }
 
@@ -820,6 +839,12 @@ func (p *parser) whole(f *File) {
 // besides reports a value that is in the line of another statement outside of functions, where it does nothing.
 func (p *parser) besides(all []Stmt) {
 	for i, next := range all[min(1, len(all)):] {
+		if id := called(all[i]); id != nil && !apart(p.src, all, i+1) {
+			if _, ok := next.(*Block); ok { // `main() {`
+				p.errorAt(id.P, id.E, "expected `fn` before `"+id.Name+"`, which has a body")
+				return
+			}
+		}
 		if !apart(p.src, all, i+1) && (isValue(all[i]) || isValue(next) && apart(p.src, all, i+2)) {
 			at, _ := slices.BinarySearchFunc(p.toks, next.Pos(), func(t Token, pos int) int { return int(t.Pos) - pos })
 			t := p.toks[at]
@@ -827,6 +852,17 @@ func (p *parser) besides(all []Stmt) {
 			return
 		}
 	}
+}
+
+// called returns the name of what s calls, if that is all of it.
+func called(s Stmt) *Ident {
+	if x, ok := s.(*ExprStmt); ok {
+		if c, ok := x.X.(*Call); ok {
+			id, _ := c.Fn.(*Ident)
+			return id
+		}
+	}
+	return nil
 }
 
 // Compiled reports whether a statement is done while the code is compiled, as `$check()`. It can
@@ -1019,8 +1055,7 @@ func (p *parser) importDecl() Stmt {
 			if p.k() == Name || p.k().IsKeyword() {
 				d.Syms = append(d.Syms, p.ident())
 			}
-			p.got(Comma)
-			if p.i == before {
+			if p.i == before || !p.got(Comma) && p.k() != RBrace && !p.nl() {
 				p.unexpected("name")
 				p.next()
 			}
@@ -2582,6 +2617,7 @@ func (p *parser) typePath(x Expr) Expr {
 				for p.k() == Comma {
 					p.skip()
 				}
+				p.lastComma()
 			}
 			p.want(RBrack)
 			ix.Span = p.span(start)
@@ -3058,10 +3094,10 @@ func (p *parser) binding() *Binding {
 	start := p.pos()
 	for (p.k() == KwMut || p.k() == KwShared || p.k() == KwAtomic) &&
 		(p.peek(1).Kind == Name || p.peek(1).Kind.IsKeyword() && p.peek(1).Kind != KwIn) {
-		if k := p.next().Kind; k == KwMut {
+		if p.gotMut() {
 			b.Mut = true
 		} else {
-			b.Kind = k
+			b.Kind = p.next().Kind
 		}
 	}
 	b.Name = p.name("a variable name")
@@ -3353,6 +3389,12 @@ func (p *parser) checkDirective() {
 		p.errorAt(t.Pos, t.End, "the program that runs a script goes in its first line")
 	case name == "flag" && rest == "":
 		p.errorAt(t.Pos, t.End, "expected the flags for the compiler of C after `#flag`")
+	case name == "flag" && halfFlag(rest):
+		p.errorAt(t.Pos, t.End, "the last flag is not finished")
+	case name == "include" || name == "insert" || name == "preinclude" || name == "postinclude":
+		if msg := included(name, rest); msg != "" {
+			p.errorAt(t.Pos, t.End, msg)
+		}
 	case name == "flag" && strings.Contains(rest, "`"):
 		p.errorAt(t.Pos, t.End, "V runs no command for the flags of `#flag`: write them, or use `#pkgconfig`")
 	case name == "line":
@@ -3362,6 +3404,49 @@ func (p *parser) checkDirective() {
 			p.errorAt(t.Pos, t.End, "in `#line`, "+msg)
 		}
 	}
+}
+
+// halfFlag reports whether the flags s end with one that lacks what it is for, as in `-lm -`.
+func halfFlag(s string) bool {
+	switch s[strings.LastIndexAny(s, " \t")+1:] {
+	case "-", "--", "-l", "-L", "-I", "-D", "-framework", "-isystem", "-include":
+		return true
+	}
+	return false
+}
+
+// included tells what is wrong in `<stdlib.h>`, which `#include` takes.
+func included(name, s string) string {
+	if i := strings.IndexAny(s, " \t"); i > 0 && s[0] != '<' && s[0] != '"' { // #include linux <a.h>
+		s = strings.TrimSpace(s[i:])
+	}
+	if s == "" {
+		return "expected the file after `#" + name + "`, as in `#" + name + " <stdlib.h>`"
+	}
+	end := 0
+	switch {
+	case s[0] == '<':
+		end = strings.IndexByte(s, '>')
+	case s[0] == '"':
+		end = strings.IndexByte(s[1:], '"') + 1
+	case s[0] == '@' || s[0] == '$' || s[0] >= 'A' && s[0] <= 'Z': // V or C puts the name there
+		return ""
+	default:
+		return "the file of `#" + name + "` goes between `<` and `>`, or between quotes"
+	}
+	file := ""
+	if end > 0 {
+		file = s[1:end]
+	}
+	switch rest := strings.TrimSpace(s[max(end, 0)+1:]); {
+	case end <= 0:
+		return "the name of this file is never closed"
+	case file == "" || strings.HasPrefix(file, "<"):
+		return "expected the name of a file"
+	case rest != "" && rest[0] != '#' && !strings.HasPrefix(rest, "//") && !strings.HasPrefix(rest, "/*"):
+		return "there is something after the name of the file"
+	}
+	return ""
 }
 
 // lineDirective tells what is wrong in `42 "file.v"`, which `#line` takes.
