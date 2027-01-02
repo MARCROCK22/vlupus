@@ -82,7 +82,10 @@ func (c *checker) circular(d *syntax.ConstSpec, uses []Use) {
 			continue
 		}
 		if own == nil {
-			if own = c.pkg.Lookup(Plain(d.Name.Name)); own == nil || own.Node != syntax.Node(d) || own.twin || own.Unsure {
+			if own = c.pkg.Lookup(Plain(d.Name.Name)); d.Static != nil {
+				own = c.pkg.static(Plain(d.Static.Name), Plain(d.Name.Name))
+			}
+			if own == nil || own.Node != syntax.Node(d) || own.twin || own.Unsure {
 				return
 			}
 		}
@@ -104,7 +107,7 @@ func (c *checker) circular(d *syntax.ConstSpec, uses []Use) {
 		if at == nil || o == own && addressed && fixedList(d.Value) || o != own && !o.needs(own, map[*Object]bool{}) {
 			continue
 		}
-		c.rule(at, Error, "constant-cycle", "the value of `"+own.Name+"` depends on itself")
+		c.rule(at, Error, "constant-cycle", "the value of `"+own.Full()+"` depends on itself")
 		return
 	}
 }
@@ -137,6 +140,11 @@ func (o *Object) needed() []*Object {
 			case *syntax.Binding:
 				local = true
 			case *syntax.Selector:
+				if id, ok := n.X.(*syntax.Ident); ok {
+					if x := o.Pkg.static(Plain(id.Name), Plain(n.Sel.Name)); x != nil && x.Kind == ConstObj {
+						out = append(out, x)
+					}
+				}
 				syntax.Walk(n.X, look)
 				return false
 			case *syntax.Arg:
