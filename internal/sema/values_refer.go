@@ -256,6 +256,9 @@ func (c *checker) furtherAway(x syntax.Expr, to, from Type, at spot) bool {
 	if n < 2 || m >= n || isRawPointer(c.under(inner)) || !known(of) || isVoid(of) || isRawPointer(of) || !identical(in, of) && !holds() {
 		return false
 	}
+	if _, o := c.declOf(from); c.listsItself(inner, from) || o != nil && o.Kind == AliasObj && c.interfaceOf(inner) != nil { // V gives what the name of the reference has
+		return false
+	}
 	why, off := "V reads the address in it as a `"+c.fmt(inner)+"`", n-m
 	if m == 0 {
 		why = "V makes no `" + c.fmt(inner) + "` of it"
@@ -273,6 +276,20 @@ func (c *checker) furtherAway(x syntax.Expr, to, from Type, at spot) bool {
 	}
 	c.mistake(x, "mismatch", "this is a `"+c.fmt(from)+"`, a reference to a reference, and "+why+": write "+how)
 	return true
+}
+
+// listsItself reports whether t, which is a sum type, has from among its types as it is, with each of its references.
+func (c *checker) listsItself(t, from Type) bool {
+	n, ok := c.under(t).(*Named)
+	if !ok {
+		return false
+	}
+	o := c.w.decl(c.pkg, n)
+	if o == nil || o.Kind != SumObj {
+		return false
+	}
+	args := typeArgs(o.TypeParams(), n.Args)
+	return slices.ContainsFunc(c.w.info(o).variants, func(v Type) bool { return v != nil && identical(subst(v, args), from) })
 }
 
 // pointedLast returns what t is a reference to, after all of them.
@@ -335,7 +352,7 @@ func (c *checker) givesOf(x syntax.Expr, y *tails, elem Type, isMatch bool) *giv
 		case e.t == None:
 			g.noneFirst = g.noneFirst || g.refs+g.values+g.held == 0
 			g.nones++
-		case e.t == nil || !known(e.t) || e.x == nil || isOption(e.t):
+		case e.t == nil || !known(e.t) || e.x == nil || isOption(e.t) || e.cast:
 			return nil
 		case e.t == Nil || isVoid(e.t) || c.isError(e.t) || null(unwrapUnsafe(e.x)) != "":
 		case isRawPointer(c.under(e.t)):
