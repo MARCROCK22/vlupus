@@ -655,8 +655,8 @@ func (c *checker) hasType(x syntax.Expr) {
 	switch y := x.(type) {
 	case *syntax.Lit, *syntax.StringLit, *syntax.Index:
 		c.rule(x, Error, "comptime", "a `$if` asks for the type of a type parameter or a variable: keep this in one first")
-	case *syntax.Ident:
-		if o := c.lookupQuiet(Plain(y.Name)); o != nil && o.Kind == ConstObj && c.variable(y) == nil {
+	case *syntax.Ident, *syntax.Selector:
+		if c.constantNamed(y) != nil {
 			c.rule(y, Error, "comptime", "a `$if` asks for the type of a type parameter or a variable, not of a constant")
 		}
 	case *syntax.Call:
@@ -855,6 +855,9 @@ func (c *checker) asksType(x syntax.Expr) {
 		id, ok = sel.X.(*syntax.Ident)
 	}
 	if ok && slices.Contains(c.tparams, id.Name) {
+		if c.info != nil && !slices.ContainsFunc(c.info.uses[max(0, len(c.info.uses)-8):], func(u Use) bool { return u.Span == id.Span }) {
+			c.useParam(id)
+		}
 		if sel, isSel := named.(*syntax.Selector); isSel && sel.Sel.Name != "" && !capitalized(sel.Sel.Name) && (sel.Sel.Name == "name" || !slices.Contains(typeParts, sel.Sel.Name)) {
 			c.rule(sel.Sel, Error, "unknown-type", "`"+c.text(sel)+"` is not a type: of `"+id.Name+"` there are `"+id.Name+".unaliased_typ`, `"+id.Name+".element_type`, `"+id.Name+".pointee_type` and the like")
 		}
@@ -1024,6 +1027,9 @@ func (c *checker) unfixed(x syntax.Expr, in string) bool {
 			return no(y, "V does not call `"+c.text(id)+"` while it compiles: "+instead)
 		}
 	case *syntax.Selector:
+		if o := c.constantOfType(y); o != nil {
+			return !c.isFixed(y) && no(y, "the value of `"+c.text(y)+"` is not known while the program is compiled: "+instead)
+		}
 		if id, ok := y.X.(*syntax.Ident); ok && c.variable(id) == nil {
 			if m, _ := c.env.module(Plain(id.Name)); m != nil && c.at(m.Key) != nil && y.Sel.Name != "" {
 				switch o := c.constantIn(y); {
@@ -1123,8 +1129,30 @@ func (c *checker) numbersType(x syntax.Expr) bool {
 	return computes(x) && one
 }
 
-// constantIn returns the constant of another module that x names, if it is one.
+// constantNamed returns the constant of this module that x names, by itself or after its type.
+func (c *checker) constantNamed(x syntax.Expr) *Object {
+	var o *Object
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if c.variable(x) == nil {
+			o = c.lookupQuiet(Plain(x.Name))
+		}
+	case *syntax.Selector:
+		if o = c.constantOfType(x); o != nil && !c.pkg.SameModule(o.Pkg) {
+			return nil
+		}
+	}
+	if o == nil || o.Kind != ConstObj {
+		return nil
+	}
+	return o
+}
+
+// constantIn returns the constant of another module, or of a type, that x names, if it is one.
 func (c *checker) constantIn(x *syntax.Selector) *Object {
+	if o := c.constantOfType(x); o != nil {
+		return o
+	}
 	id, ok := x.X.(*syntax.Ident)
 	if !ok || c.variable(id) != nil {
 		return nil
