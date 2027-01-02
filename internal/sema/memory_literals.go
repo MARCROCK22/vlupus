@@ -620,7 +620,7 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 		if !c.plainlyOrUnsafe() {
 			return
 		}
-		if c.safely() && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
+		if c.safely() && known(from) && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
 			c.mistake(x, "cast", "this is a `"+c.fmt(from)+"` already: write `&` before it to have a reference")
 			return
 		}
