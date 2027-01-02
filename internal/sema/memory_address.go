@@ -325,7 +325,7 @@ func (c *checker) hasPlace(x syntax.Expr) bool {
 		case *moduleRef:
 			return true
 		case *typeValue:
-			return false
+			return c.constantOfType(x) != nil
 		default:
 			if _, isFn := c.info.typeOf(x).(*Fn); isFn {
 				if u := c.lastUse(x); u != nil && u.Obj != nil && u.Obj.Kind == MethodObj {

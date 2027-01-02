@@ -53,7 +53,7 @@ func (c *checker) ofValues(x *syntax.Selector, t Type, name string) bool {
 	}
 	what := "field"
 	if m.Method {
-		if _, o := c.declOf(t); o != nil && o.Kind == InterfaceObj {
+		if _, o := c.declOf(t); m.Obj != nil && o != nil && o.Kind == InterfaceObj {
 			return true // V gives a function for it
 		}
 		what = "method"
@@ -147,4 +147,71 @@ func (c *checker) unlabeled(x *syntax.Selector, t Type) {
 		use = of + ".idx"
 	}
 	c.errorf(x.Sel, "no-member", "only sum types and interfaces have a method `"+x.Sel.Name+"`, and this is always `"+c.fmt(t)+"`: use `"+use+"`")
+}
+
+// ofParam reports x if it asks a type parameter, which is t here, for a member of t that V does not find through it: it only has
+// the constants and, in a call, the static functions of a type that has no parameters of its own.
+func (c *checker) ofParam(x *syntax.Selector, t Type, m *Member, f found, call bool) bool {
+	id, ok := x.X.(*syntax.Ident)
+	if !ok || c.given == nil || c.given[id.Name] == nil || c.typed == x && !call {
+		return false
+	}
+	name := Plain(x.Sel.Name)
+	if f != present {
+		if n, ok := t.(*Named); call && ok && (name == "from" || name == "zero") && c.enumOf(n) == nil || call && !ok && !isA[*Basic](t) {
+			c.noMember(x, x.Sel, "no-member", "`"+c.fmt(t)+"` has no static function `"+name+"`")
+			return true
+		}
+		return false
+	}
+	n, _ := t.(*Named)
+	narrow := n != nil && len(n.Args) > 0
+	isConst := m.Obj != nil && m.Obj.Kind == ConstObj
+	switch {
+	case isConst && !narrow, !isConst && call && !narrow && (m.Method || m.Obj == nil), m.Obj != nil && m.Obj.Kind == VariantObj:
+		return false
+	case isConst:
+		c.noMember(x, x.Sel, "no-member", "V does not find `"+name+"` through `"+id.Name+"`, as `"+c.fmt(t)+"` has types of its own: write `"+n.Name+"."+name+"`")
+	case m.Obj != nil && m.Obj.Kind != FnObj && m.Obj.Kind != MethodObj:
+		c.noMember(x, x.Sel, "enum-value", "V does not find the value `"+name+"` of `"+c.fmt(t)+"` through `"+id.Name+"`: write `"+c.fmt(t)+"."+name+"`")
+	case m.ofValue():
+		if call {
+			return false
+		}
+		c.noMember(x, x.Sel, "no-member", "`"+name+"` is a method of the values of `"+c.fmt(t)+"`, not of the type: write it after one of them")
+	case call:
+		c.noMember(x, x.Sel, "no-member", "V does not find `"+name+"` through `"+id.Name+"`, as `"+c.fmt(t)+"` has types of its own: write `"+n.Name+"."+name+"()`")
+	default:
+		c.noMember(x, x.Sel, "no-member", "V only calls the static functions of a type parameter: write `"+c.text(x)+"(...)`")
+	}
+	return true
+}
+
+// noSizeOf says why x, a constant of a type or something else of it, cannot be the size of an array. It is empty if it can.
+func (c *checker) noSizeOf(x *syntax.Selector) string {
+	if id, ok := x.X.(*syntax.Ident); ok && c.given[id.Name] != nil {
+		return "V does not know there what `" + id.Name + "` stands for"
+	}
+	in := x.X
+	ix, narrow := in.(*syntax.Index)
+	if narrow {
+		in = ix.X
+	}
+	if !isA[*syntax.Ident](in) || c.silent() || len(c.tparams) > 0 {
+		return ""
+	}
+	t, ok := c.asType(x.X)
+	if !ok || !known(t) {
+		return ""
+	}
+	if o := c.constantOfType(x); o != nil {
+		if narrow {
+			return "V does not find it with the types in between: write `" + c.text(in) + "." + x.Sel.Name + "`"
+		}
+		return ""
+	}
+	if n, ok := t.(*Named); !ok || c.constantElsewhere(n, Plain(x.Sel.Name)) {
+		return ""
+	}
+	return "`" + c.fmt(t) + "` has no constant `" + x.Sel.Name + "`"
 }

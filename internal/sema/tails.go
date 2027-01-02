@@ -58,6 +58,7 @@ func (c *checker) endsWith(y *tails, b *syntax.Block, t Type) {
 			y.blank = append(y.blank, b)
 		} else if t != nil {
 			u, ok := s.X.(*syntax.Unary)
+			c.keepsEnd(s.X, y.strict)
 			y.list = append(y.list, tail{s.X, s.X, t, ok && u.Op == syntax.Amp && c.fromInterface(u.X)})
 		}
 	case *syntax.Return: // several values
@@ -82,6 +83,15 @@ func (c *checker) join(y *tails, was, t Type, alike bool) Type {
 	}
 	if n := len(y.list); (y.list[n-1].held || y.list[n-2].held) && identical(deref(was), deref(t)) {
 		return all
+	}
+	if r := c.refersToSum(was, t); r != nil {
+		return r
+	}
+	if n := len(y.list); !y.strict && isAddress(c.under(was)) != isAddress(c.under(t)) && identical(deref(was), deref(t)) && (c.heldStruct(y.list[n-1].x) || c.heldStruct(y.list[n-2].x)) {
+		if isAddress(c.under(was)) { // both are references for V
+			return was
+		}
+		return t
 	}
 	if p, ok := was.(*Pointer); ok && !y.strict && c.isInterface(p.Elem) && identical(p.Elem, t) { // V makes a reference of the other one
 		return was
@@ -286,6 +296,8 @@ func (c *checker) gathered(x syntax.Expr, y *tails, want Type) {
 		if c.misfitsIn(x, y, want, isMatch) {
 			return
 		}
+	} else if want == nil && y.clash == 0 && c.oddRefers(y, isMatch) {
+		return
 	} else if isMatch {
 		c.numbersAfter(y)
 	}
@@ -467,7 +479,7 @@ func settled(t Type) Type {
 // does not take its address. An interface can be among them, unless a `match` begins with a reference.
 func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatch bool) *tail {
 	p, ok := c.under(want).(*Pointer)
-	if !ok || !c.plainlyOrUnsafe() || !(c.isStruct(p.Elem) || c.isSum(p.Elem) || isMatch && c.interfaceOf(p.Elem) != nil) {
+	if !ok || !c.plainlyOrUnsafe() || c.foreignSum(p.Elem) || !(c.isStruct(p.Elem) || c.isSum(p.Elem) || isMatch && c.interfaceOf(p.Elem) != nil) {
 		return nil
 	}
 	if y := c.taken(x); y != nil && (wrapped || c.isStruct(p.Elem) || isAddress(c.under(c.info.typeOf(y)))) { // V goes by that one
@@ -477,7 +489,7 @@ func (c *checker) valueAmong(x syntax.Expr, y *tails, want Type, wrapped, isMatc
 	refs := 0
 	for i := range y.list {
 		switch e := &y.list[i]; {
-		case e.t == nil || !known(e.t) || e.held:
+		case e.t == nil || !known(e.t) || e.held || e.x != nil && c.keptThere(e.x):
 			return nil
 		case e.t == Nil || e.t == None || isVoid(e.t) || c.isError(e.t):
 		case isAddress(c.under(e.t)), c.interfaceOf(p.Elem) != nil && e.x != nil && c.isLent(e.x):
@@ -515,6 +527,14 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 			return true
 		}
 	}
+	if e := c.oddAmong(x, y, inner, wrapped, isMatch); e != nil {
+		how := ""
+		if isAddress(c.under(e.t)) || c.heldStruct(e.x) {
+			how = ": give the value, with `*`"
+		}
+		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`"+how)
+		return true
+	}
 	if e := c.valueAmong(x, y, inner, wrapped, isMatch); e != nil {
 		c.mistake(e.n, "mismatch", "this branch must give `"+c.fmt(inner)+"`, not `"+c.fmt(settle(e.t))+"`")
 		return true
@@ -522,8 +542,9 @@ func (c *checker) misfitsIn(x syntax.Expr, y *tails, want Type, isMatch bool) bo
 	if y.clash == 0 {
 		return true
 	}
+	chosen := c.taken(x) // the other one is as if it was not there
 	for _, e := range y.list {
-		if e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
+		if isAddress(c.under(inner)) && e.x != nil && (c.keptThere(e.x) || c.heldStruct(e.x)) || chosen != nil && e.x != chosen && isAddress(c.under(inner)) || e.t == Nil || e.t == None && wrapped || c.isError(e.t) && result || c.assignable(want, e.t) || e.x != nil && c.byReference(e.x, want, e.t, "return value") {
 			continue
 		}
 		what := "`" + c.fmt(inner) + "`"
