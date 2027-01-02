@@ -1,0 +1,30 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@type Su = int | string⏎⏎fn get() Su {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println($comptime(get() as string))⏎}⏎
+@@type Su = int | string⏎⏎fn get() Su {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥println(get() as string)⏎}⏎
+@@type Su = int | string⏎⏎fn get() Su {⏎⇥return 1⏎}⏎⏎fn text() string {⏎⇥x := get()⏎⇥return x as string⏎}⏎⏎fn main() {⏎⇥println($text())⏎}⏎
+@@type Su = int | string⏎⏎fn get() Su {⏎⇥return 1⏎}⏎⏎fn size() int {⏎⇥s := get() as string⏎⇥return s.len⏎}⏎⏎fn main() {⏎⇥println($size())⏎}⏎
+@@fn get() u7 {⏎⇥return 1⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() u7 {⏎⇥return 1⏎}⏎⏎const one = get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() u7 {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥one := $get()⏎⇥println(one)⏎}⏎
+@@fn get() u128 {⏎⇥return 1⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() IError {⏎⇥return error('x')⏎}⏎⏎const one = $get()⏎⏎fn main() {⏎⇥println(one)⏎}⏎
+@@fn get() IError {⏎⇥return error('x')⏎}⏎⏎fn main() {⏎⇥one := $get()⏎⇥println(one)⏎}⏎
+@@fn size(n ...int) int {⏎⇥return n.len⏎}⏎⏎fn main() {⏎⇥println($size(1, 2))⏎⇥println($size(...[1, 2]))⏎}⏎
+@@fn size(n ...int) int {⏎⇥return n.len⏎}⏎⏎fn main() {⏎⇥println($size(...[1, 2]))⏎}⏎
+@@fn main() {⏎⇥println($comptime([1, 2].map(|x| x * 2)))⏎}⏎
+@@fn main() {⏎⇥println($comptime([1, 2].map(it * 2)))⏎⇥println($comptime([1, 2].sorted(|a, b| a > b)))⏎}⏎
+@@enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎fn main() {⏎⇥println($comptime(En.from('bb') or { En.aa }))⏎}⏎
+@@struct Foo {⏎⇥a int⏎}⏎⏎fn names() string {⏎⇥mut s := ''⏎⇥$for f in Foo.fields {⏎⇥⇥s += f.name⏎⇥}⏎⇥return s⏎}⏎⏎fn main() {⏎⇥println($names())⏎}⏎
+@@fn main() {⏎⇥println($comptime([1, 2, 3]#[-1..]))⏎}⏎
+@@fn main() {⏎⇥println([1, 2, 3]#[-1..])⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list.insert(0, u7(1))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list.prepend(u24(1))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list.insert(0, u65(1))⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥x := u7(1)⏎⇥list.insert(0, x)⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥println([]f64{len: 2, init: u65(1)})⏎}⏎
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list << [u65(1)]⏎⇥println(list)⏎}⏎
+@@fn main() {⏎⇥println($comptime('abc'.to_upper()))⏎}⏎
+@@import math⏎⏎fn main() {⏎⇥println($math.ceil(1.5))⏎}⏎
+@@fn main() {⏎⇥println($comptime([1, 2][5] or { 7 }))⏎}⏎
+@@fn main() {⏎⇥println([1, 2][5] or { 7 })⏎}⏎

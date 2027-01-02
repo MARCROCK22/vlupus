@@ -165,7 +165,7 @@ func (c *checker) noPointer(x syntax.Expr, to, from Type, what string) bool {
 		}
 		switch bad = isNumber(f) || c.isThing(f) || f == Byteptr || f == Charptr; {
 		case f == Nil, null(x) != "":
-			bad = !isA[*syntax.Unsafe](bare(x)) && !c.inC()
+			bad = c.unsafe == 0 && !isA[*syntax.Unsafe](bare(x)) && !c.inC()
 		case isA[*Fn](f):
 			bad = given || what == "return value"
 		case c.fnAddress(x):
@@ -353,6 +353,12 @@ func (c *checker) noneInMatch(x syntax.Expr, want Type, set bool) bool {
 			return false
 		}
 	case !c.isInterface(opt.Elem) || set:
+		return false
+	}
+	if !slices.ContainsFunc(blocksOf(bare(x)), func(b *syntax.Block) bool { // each is written as what it is for
+		e := endOf(b, nil)
+		return e.x != nil && !isNone(e.x) && !identical(c.typeQuietly(e.x), opt.Elem)
+	}) {
 		return false
 	}
 	for _, b := range blocksOf(bare(x)) {
