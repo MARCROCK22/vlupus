@@ -68,11 +68,89 @@ func (c *checker) isSeveral(x syntax.Expr) bool {
 	return c.isEach(x) || c.isAny(x) || len(c.eachOne(x)) > 1
 }
 
+// narrowsAgain reports whether x, which can have several types in a branch for them, has only one of them where an `is` tells which:
+// V does not see that for an element of a sum type, nor for the field that holds an interface.
+func (c *checker) narrowsAgain(x syntax.Expr) bool {
+	switch x := bare(x).(type) {
+	case *syntax.Ident:
+		return !c.isCopy(x)
+	case *syntax.Selector:
+		return c.isSum(c.whole(x))
+	case *syntax.Index:
+		return c.isInterface(c.whole(x))
+	}
+	return false
+}
+
 // takesOne reports x, which is asked for the one of its types that it has, if it can have several in a branch for them: what V
 // writes for that does not compile.
 func (c *checker) takesOne(x syntax.Expr) {
 	if c.isSeveral(x) || c.isCopy(x) {
 		c.untold(x)
+	}
+}
+
+// setsElement reports x, of type t, which is assigned to an element of a list or a map that is known to hold something else here: V
+// takes the element for a variable of the type that it was found to have. An interface takes nothing at all, nor does a map take a
+// field of it that is assigned alone.
+func (c *checker) setsElement(to, x syntax.Expr, t Type, alone bool) bool {
+	to = bare(to)
+	sel, field := to.(*syntax.Selector)
+	if field {
+		to = bare(sel.X)
+	}
+	ix, ok := to.(*syntax.Index)
+	if !ok || !known(t) || !c.plainlyOrUnsafe() {
+		return false
+	}
+	k, ok := c.findCast(path(ix))
+	if !ok || k.t == nil || k.anew || k.opened || k.empty || len(k.any) > 0 || len(k.also) > 0 || !known(k.t) {
+		return false
+	}
+	of := c.whole(ix)
+	if field {
+		if _, isMap := c.base(c.typeQuietly(ix.X)).(*Map); !isMap || !alone || c.interfaceOf(of) == nil {
+			return false
+		}
+		c.mistake(sel, "mismatch", "V does not write into `"+c.text(ix)+"`, which a map holds as an interface: put another `"+c.fmt(k.t)+"` in its place")
+		return true
+	}
+	if c.isSum(of) && (c.assignable(k.t, t) || isA[*Map](c.base(c.typeQuietly(ix.X)))) || !c.isSum(of) && c.interfaceOf(of) == nil {
+		return false
+	}
+	is := "`" + c.text(ix) + "` is known to be `" + c.fmt(k.t) + "` here, and V "
+	if c.isSum(of) {
+		c.mistake(x, "mismatch", is+"takes nothing else for it: assign the `"+c.fmt(settle(t))+"` after this")
+	} else {
+		c.mistake(x, "mismatch", is+"takes nothing for it then: assign the `"+c.fmt(settle(t))+"` after this")
+	}
+	return true
+}
+
+// swapsKnown reports what s, which assigns several, gives of a field that it changes too and that is known to hold something here: V keeps it
+// as something else than what it is then.
+func (c *checker) swapsKnown(s *syntax.AssignStmt) {
+	if s.Op != syntax.Assign || len(s.Lhs) < 2 || len(s.Lhs) != len(s.Rhs) || c.casts == 0 || !c.plainlyOrUnsafe() {
+		return
+	}
+	for _, l := range s.Lhs {
+		sel, ok := bare(l).(*syntax.Selector)
+		if !ok {
+			continue
+		}
+		p := path(sel)
+		if k, ok := c.findCast(p); !ok || k.opened || !known(k.t) || !c.isSum(c.whole(sel)) && !c.isInterface(c.whole(sel)) {
+			continue
+		}
+		for _, r := range s.Rhs {
+			syntax.Walk(r, func(n syntax.Node) bool {
+				if x, ok := n.(*syntax.Selector); ok && path(x) == p {
+					c.mistake(x, "mismatch", "V does not keep `"+c.text(x)+"` right while this changes it, as its type is known here: give what it is a name first")
+					return false
+				}
+				return true
+			})
+		}
 	}
 }
 
@@ -82,13 +160,17 @@ func (c *checker) declaresOne(x syntax.Expr) {
 	if as, ok := bare(x).(*syntax.AsExpr); ok && c.isSeveral(as.X) && !c.isSum(c.whole(as.X)) {
 		c.untold(as.X)
 	}
+	if k, ok := c.findCast(path(bare(x))); ok && k.again && c.casts > 0 {
+		c.untold(x)
+	}
 }
 
 // asksCopy reports x, which is asked for its type, if it is a copy of what can have several in a branch for them: V takes it for
-// a value of a sum type there, and the C that it writes does not. Nor does V ask it of an element, or in a `match` of a field.
+// a value of a sum type there, and the C that it writes does not. Nor does V ask it of an element of a sum type, or in a `match` of
+// any element or field.
 func (c *checker) asksCopy(x syntax.Expr, match bool) {
 	_, name := bare(x).(*syntax.Ident)
-	if c.isCopy(x) || (match && !name || isA[*syntax.Index](bare(x))) && c.casts > 0 && c.isSeveral(x) {
+	if c.isCopy(x) || (match && !name || isA[*syntax.Index](bare(x)) && !c.isInterface(c.whole(x))) && c.casts > 0 && c.isSeveral(x) {
 		c.untold(x)
 	}
 }

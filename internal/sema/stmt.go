@@ -324,8 +324,8 @@ func (c *checker) unhandledAs(sev Severity, x syntax.Expr, t Type) {
 	what := "this is"
 	if call, ok := x.(*syntax.Call); ok {
 		what = "`" + calleeName(call) + "()` returns"
-	} else if p := path(x); p != "" {
-		what = "`" + p + "` is"
+	} else if path(x) != "" {
+		what = "`" + c.text(x) + "` is"
 	}
 	c.report(x, sev, "unhandled", what+" `"+c.fmt(t)+"`: handle the error with an `or {}` block, or propagate it with `"+
 		map[bool]string{true: "?", false: "!"}[isOption(t)]+"`")
@@ -347,7 +347,7 @@ func (c *checker) option(t Type) Type {
 }
 
 func calleeName(x *syntax.Call) string {
-	if p := path(x.Fn); p != "" {
+	if p := path(x.Fn); p != "" && !strings.Contains(p, "'") {
 		return p
 	}
 	switch f := x.Fn.(type) {
@@ -390,6 +390,7 @@ func (c *checker) push(x *syntax.Binary, lt Type, arr *Array) {
 			want = arr
 		}
 	}
+	c.pushed = bare(x.Y)
 	rt := c.value(x.Y, alone(x.Y, want))
 	c.outlasts(x.Y)
 	if rt == Nil && c.besideNil(x, lt, rt) || arr.Elem != nil && isAddress(c.under(arr.Elem)) && c.notReference(x.Y, arr.Elem, rt, "element") {
@@ -646,7 +647,10 @@ func (c *checker) define(s *syntax.DefineStmt) {
 					c.takesMut(r)
 				}
 			}
+			judged := c.judged
+			c.judged = r
 			t := c.valued(r, nil)
+			c.judged = judged
 			c.unsafeNone(r)
 			c.assignsGeneric(r)
 			c.lends(r, s.Vars[i].Mut)
@@ -739,6 +743,18 @@ func (c *checker) define(s *syntax.DefineStmt) {
 		if c.casts > 0 && len(s.Rhs) == len(s.Vars) && isPlace(s.Rhs[i]) && c.isSeveral(s.Rhs[i]) {
 			o.several, o.apart, o.ofField = true, !isA[*syntax.Ident](s.Rhs[i]), isA[*syntax.Selector](s.Rhs[i])
 		}
+		if len(s.Rhs) == len(s.Vars) {
+			u := c.refersHeld(s.Rhs[i])
+			if from := c.variable(s.Rhs[i]); from != nil && u == nil {
+				u = c.twice[from]
+			}
+			if u != nil {
+				if c.twice == nil {
+					c.twice = map[*Object]*syntax.Unary{}
+				}
+				c.twice[o] = u
+			}
+		}
 		if same {
 			c.fn.selves = append(c.fn.selves, o)
 		}
@@ -815,20 +831,18 @@ func (c *checker) lends(x syntax.Expr, mut bool) {
 	if !ok || u.Op != syntax.Amp || len(c.tparams) > 0 {
 		return
 	}
-	id, ok := bare(u.X).(*syntax.Ident)
-	if !ok {
-		return
-	}
-	name := Plain(id.Name)
-	if o, _ := c.local(name); o != nil {
+	of := bare(u.X)
+	if id, ok := of.(*syntax.Ident); ok && c.variable(id) != nil {
 		if mut {
 			c.mutable(id, "have a `mut` reference to it")
 		}
-	} else if o := c.lookupQuiet(name); o != nil && o.Kind == FnObj && mut {
-		c.noChangeToFn(id)
-	} else if o != nil && o.Kind == ConstObj {
-		if t := c.under(c.typeQuietly(id)); known(t) && elemOf(t) == nil {
-			c.errorf(id, "immutable", "a constant such as `"+name+"` cannot have a reference that is kept")
+	} else if o := c.constantNamed(of); o != nil {
+		if t := c.under(c.typeQuietly(of)); known(t) && elemOf(t) == nil {
+			c.errorf(of, "immutable", "a constant such as `"+o.Full()+"` cannot have a reference that is kept")
+		}
+	} else if ok && mut {
+		if o := c.lookupQuiet(Plain(id.Name)); o != nil && o.Kind == FnObj {
+			c.noChangeToFn(id)
 		}
 	}
 }
@@ -1204,6 +1218,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 		return
 	}
 	c.givenTwice(s)
+	c.swapsKnown(s)
 	lts := make([]Type, len(s.Lhs))
 	for i, l := range s.Lhs {
 		if id, ok := l.(*syntax.Ident); ok && id.Name == "_" {
@@ -1266,6 +1281,7 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 				c.left = r
 			}
 		}
+		c.putIn = inUnsafe(r)
 		rt := c.valued(r, lt)
 		if _, isType := rt.(*typeValue); isType {
 			rt = nil
@@ -1315,6 +1331,9 @@ func (c *checker) assignStmt(s *syntax.AssignStmt) {
 			}
 			if c.casts > 0 {
 				c.setsCopy(o, r)
+				if c.setsElement(s.Lhs[i], r, rt, len(s.Lhs) == 1) {
+					continue
+				}
 			}
 			if c.storesReference(s.Lhs[i], r, lt, rt) {
 				continue
@@ -1490,6 +1509,7 @@ func (c *checker) returnStmt(s *syntax.Return) {
 				want = tup.Elems[i]
 			}
 			c.holdsWhat(r)
+			c.fellow = bare(r)
 			t := c.value(r, want)
 			c.returned(r, ret)
 			if len(s.Results) == len(tup.Elems) {
@@ -1603,7 +1623,7 @@ func (c *checker) assignReturn(x syntax.Expr, want, got Type) {
 		c.errorf(x, "mismatch", "return value: expected `"+c.fmt(want)+"`, not `"+c.fmt(got)+"`: give the function without the `&`")
 		return
 	}
-	if c.fnFromAddress(x, want, got, "return value") {
+	if c.fnFromAddress(x, want, got, "return value") || c.heldReturned(x, want) {
 		return
 	}
 	if !c.nullResult(x, want) && !c.constantReference(x, want, got) && !c.handsOnOthers(x, want, got) {
@@ -2062,7 +2082,7 @@ func (c *checker) comptimeFor(s *syntax.ForIn, bind func(int, Type)) {
 		case "fields", "methods", "values", "variants":
 			c.membersOf(s.Vars[0].Name.Name, t, s.Body, from)
 		case "attributes":
-			c.attrMembers(s.Vars[0].Name.Name, s.Body)
+			c.attrMembers(s.Vars[0].Name.Name, s.X, s.Body)
 		}
 	}
 	if known && of != nil {
@@ -2363,7 +2383,8 @@ func (c *checker) casting(cond syntax.Expr, truth bool) []cast {
 					p = Plain(id.Name) + ".typ"
 				}
 			}
-			return []cast{{path: p, t: t, split: c.casts > 0 && c.isSeveral(x.X)}}
+			several, again := c.casts > 0 && c.isSeveral(x.X), c.narrowsAgain(x.X)
+			return []cast{{path: p, t: t, split: several && !again, again: several && again && isA[*syntax.Index](bare(x.X))}}
 		case syntax.Ne, syntax.Eq:
 			of, nothing := besideNothing(x)
 			if of != nil && (x.Op == syntax.Ne) == truth {
@@ -3067,7 +3088,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	c.sure = g.X
 	t := c.gives(g.X, nil)
 	if k, ok := c.findCast(path(g.X)); ok && k.plain && len(c.tparams) == 0 {
-		c.rule(g.X, Error, "guard", "an `if` tells before that `"+k.path+"` is not `none`, so it cannot be tested with `:=`")
+		c.rule(g.X, Error, "guard", "an `if` tells before that `"+c.text(bare(g.X))+"` is not `none`, so it cannot be tested with `:=`")
 	}
 	if _, wrapped := unwrap(c.option(t)); !wrapped && c.casts > 0 && path(g.X) != "" { // tested against none before
 		casts := c.casts
@@ -3084,7 +3105,7 @@ func (c *checker) guard(g *syntax.Guard) Type {
 	} else if !canFail(g.X) {
 		c.errorf(g.X, "guard", "this is neither an option nor a result, so it cannot be tested with `:=`")
 	} else if !wrapped && known(t) && t != Void {
-		switch x := g.X.(type) {
+		switch x := bare(g.X).(type) {
 		case *syntax.Call, *syntax.Ident, *syntax.Selector, *syntax.Unary: // the rest may have a key that is missing
 			of, unary := x.(*syntax.Unary)
 			if _, isCall := x.(*syntax.Call); (isCall || len(c.tparams) == 0) && !(unary && of.Op == syntax.Arrow) { // a closed channel
@@ -3240,7 +3261,10 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 	typed, hasElse := false, false
 	var first *syntax.Block // the one that says the type, if nothing else does
 	_, many := want.(*Tuple)
-	values := tails{strict: true, free: free, several: many || c.several == syntax.Expr(x)}
+	values := tails{strict: true, free: free, several: many || c.several == syntax.Expr(x), on: p}
+	if lit, ok := bare(x.Subject).(*syntax.Lit); ok && lit.Kind == syntax.KwTrue {
+		values.on = lit.Text
+	}
 	seen := map[string]bool{}
 	_, byName := x.Subject.(*syntax.Ident)
 	byName = byName && c.namesVariants(subject)
@@ -3356,12 +3380,18 @@ func (c *checker) matchExpr(x *syntax.Match, want Type, valued bool) Type {
 		if len(casts) > 0 && b == x.Branches[0] {
 			c.asksCopy(x.Subject, true)
 		}
+		several := len(casts) > 0 && c.casts > 0 && c.isSeveral(x.Subject)
+		if _, isName := bare(x.Subject).(*syntax.Ident); several && isName && !c.isCopy(x.Subject) {
+			if several = false; c.isSum(c.whole(x.Subject)) { // V reads each branch with all the types that it has outside of this one
+				casts = nil
+			}
+		}
 		if len(casts) == 1 {
-			casts[0].split = c.casts > 0 && c.isSeveral(x.Subject)
+			casts[0].split = several
 			c.narrow(casts, b.Body.Pos())
 		}
 		if len(casts) > 1 {
-			one := cast{path: p, split: c.casts > 0 && c.isSeveral(x.Subject)}
+			one := cast{path: p, split: several}
 			if named, ok := subject.(*Named); ok && len(casts) == len(b.Conds) {
 				o := c.w.decl(c.pkg, named)
 				if o != nil && o.Kind == SumObj {
