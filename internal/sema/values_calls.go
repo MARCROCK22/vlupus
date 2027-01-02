@@ -25,6 +25,9 @@ func (c *checker) inserts(x *syntax.Call, name string, recv Type) {
 		c.mistake(value, "unhandled", "`"+c.fmt(t)+"` must be unwrapped first, for example with `or { ... }`")
 		return
 	}
+	if c.furtherAway(value, arr.Elem, t) {
+		return
+	}
 	call, _ := value.(*syntax.Call)
 	switch {
 	case c.misreads(arr.Elem, t, call == nil || !c.isTypeExpr(call.Fn)): // V converts a variable, and not `u7(1)`

@@ -270,6 +270,9 @@ func (c *checker) fnRules(d *syntax.FnDecl) {
 			c.notBrought(d.Name)
 		}
 	}
+	if what == "function" && c.pkg.Name == "main" && len(d.TypeParams) == 0 {
+		c.notOfC(d.Name, what, namesInC.functions)
+	}
 	if mod := c.unit.Module; d.Body != nil && mod != "os" && mod != "strconv" { // what has no body is of other code
 		c.lower(d.Name, what)
 	}
@@ -337,12 +340,66 @@ func (c *checker) constRules(d *syntax.ConstSpec) {
 	case hasCapital(name) && !f.Translated && (!f.Generated || isCapital(name[0])):
 		c.rule(d.Name, Error, "name", "the name of a constant has no capital letters: `"+snake(name)+"`")
 	}
+	if d.Static != nil {
+		return
+	}
 	c.notReserved(d.Name)
 	c.notImported(d.Name)
 	if c.pkg.Name != "main" {
 		c.ownModule(d.Name)
 	}
 }
+
+// ofType reads the names of the constant d, which belongs to a type: `const User.max_age = 150`. It reports what V does not let
+// it be called.
+func (c *checker) ofType(d *syntax.ConstSpec) {
+	recv, name := Plain(d.Static.Name), Plain(d.Name.Name)
+	o := c.pkg.static(recv, name)
+	if o == nil || o.Span != d.Name.Span || o.Unit != c.unit {
+		o = c.twin(c.unit, d.Name.Span)
+	}
+	if o != nil {
+		c.def(d.Name, o, nil)
+	}
+	of := c.pkg.Lookup(recv)
+	if of == nil || !of.Kind.IsType() {
+		if c.lookupQuiet(recv) != nil || basicType(recv) != nil {
+			c.rule(d.Static, Error, "unknown-type", "only a type that this module declares can have constants, and `"+recv+"` is not one of them")
+		} else {
+			c.rule(d.Static, Error, "unknown-type", "unknown type `"+recv+"`")
+		}
+		return
+	}
+	c.use(d.Static, of)
+	if name == "" {
+		return
+	}
+	isFn := func(o *Object) bool { return o != nil && o.Kind == FnObj && o.Name == name && receiverOf(o) == recv }
+	what := ""
+	switch _, _, ranged := c.bounds(named(of, nil)); {
+	case slices.Contains(ofEveryType, name):
+		c.rule(d.Name, Error, "name", "`"+name+"` is what V tells of every type: give the constant another name")
+		return
+	case c.pkg.method(recv, name) != nil:
+		what = "a method"
+	case isFn(c.pkg.static(recv, name)) || slices.ContainsFunc(c.pkg.others, isFn):
+		what = "a function"
+	case of.Kind == EnumObj && slices.ContainsFunc(c.w.info(of).fields, func(f *Object) bool { return f.Name == name }):
+		what = "a value"
+	case ranged && slices.Contains([]string{"min", "max", "range"}, name):
+		c.rule(d.Name, Error, "redefined", "V gives `"+recv+"` a `"+name+"` already: give the constant another name")
+		return
+	default:
+		return
+	}
+	c.rule(d.Name, Error, "redefined", "`"+name+"` is already the name of "+what+" of `"+recv+"`")
+}
+
+// ofEveryType is what V tells of a type after its name, which no constant can be called.
+var ofEveryType = strings.Fields("element_type idx indirections key_type name payload_type pointee_type typ unaliased_typ value_type variant_types")
+
+// OfEveryType reports whether V tells what is called name of every type, so that no constant of one can have that name.
+func OfEveryType(name string) bool { return slices.Contains(ofEveryType, name) }
 
 // fieldRules reports fields with the name of another one, or with one that V does not take.
 func (c *checker) fieldRules(list []*syntax.Field) {
@@ -358,6 +415,7 @@ func (c *checker) fieldRules(list []*syntax.Field) {
 		seen[name] = true
 		if !c.foreign {
 			c.lower(f.Name, "field")
+			c.notOfC(f.Name, "field", namesInC.fields)
 		}
 	}
 }
