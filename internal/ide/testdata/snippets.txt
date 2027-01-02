@@ -2143,7 +2143,7 @@
 4:10 a pointer cannot be cast to the struct `Lo`: use `*` to get what it points to	@@struct Me { x int }⏎type Lo = Me⏎fn main() { p := &Me{}⏎ a := Lo(p)⏎ println(a) }
 4:43 `m` is a reference to what the interface has: use `Lo(*m)`	@@struct Me { x int }⏎interface Im { x int }⏎type Lo = Me⏎fn f(mut m Im) { if mut m is Me { a := Lo(m)⏎ println(a) } }⏎fn main() { mut m := Me{}⏎ f(mut m) }
 4:35 `m` is a reference to what the interface has: use `Lo(*m)`	@@struct Me { x int }⏎interface Im { x int }⏎type Lo = Me⏎fn f(m Im) { if m is Me { a := Lo(m)⏎ println(a) } }⏎fn main() { f(Me{}) }
-3:46 `FunctionData` has no field `foo`	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { println(m.foo) } }
+3:46 `FunctionData` has no field or method `foo`	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { println(m.foo) } }
 -	@@struct Aa { x int }⏎fn (a Aa) f() {}⏎fn main() { $for m in Aa.methods { println(m.name) } }
 2:45 `FieldData` has no field or method `foo`	@@struct Aa { x int }⏎fn main() { $for m in Aa.fields { println(m.foo) } }
 2:45 `EnumData` has no field or method `foo`	@@enum Ea { a b }⏎fn main() { $for m in Ea.values { println(m.foo) } }
@@ -2534,7 +2534,7 @@
 3:6 the value of `s` is not known while the program is compiled: use a constant, or an `if` without the `$`	@@fn f() int { return 1 }⏎fn main() { s := 'abc'[f()..]⏎ $if s == 'posts' { println(1) } }
 -	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { $if m.is_pub { println(m.name) } } }
 -	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { println(m.params) } }
-3:47 `FunctionData` has no field `is_pu`	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { println(m.is_pu) } }
+3:47 `FunctionData` has no field or method `is_pu`	@@struct App {}⏎pub fn (a App) hi() {}⏎fn main() { $for m in App.methods { println(m.is_pu) } }
 -	@@struct App { a ?int }⏎fn main() { $for m in App.fields { println(m.is_opt) } }
 -	@@fn f[T](x T) { $if T is isize { println(1) } $else $if T is usize { println(2) } }⏎fn main() { f(1) }
 -	@@fn f[T](x T) { $if T.unaliased_typ is isize { println(1) } }⏎fn main() { f(1) }
@@ -2790,7 +2790,7 @@
 -	@@#flag -I/usr/include⏎fn main() {}
 -	@@#flga -I/usr/include⏎fn main() {}
 -	@@#inclde <a.h>⏎fn main() {}
--	@@#include⏎fn main() {}
+1:1 expected the file after `#include`, as in `#include <stdlib.h>`	@@#include⏎fn main() {}
 -	@@#⏎fn main() {}
 -	@@#include "nope.h"⏎fn main() {}
 -	@@#include <nope.h>⏎fn main() {}
@@ -2911,7 +2911,7 @@
 1:1 `mut` declares a variable, with `:=`: leave it out to change one that is there	@@mut x = 1
 -	@@return
 1:1 unexpected `strut`, expected a declaration	@@strut Foo {⏎	a int⏎}⏎fn main() {}
-2:4 `int` is a type, not a value	@@Foo {⏎	a int⏎}
+1:1 undefined name `Foo`	@@Foo {⏎	a int⏎}
 1:10 unexpected `:`, expected an expression	@@def foo():⏎	println(1)
 1:11 unexpected `println`, expected the end of the line: each `import` takes one module	@@import os println(1)
 2:6 expected module name	@@import os⏎import⏎
@@ -3071,7 +3071,7 @@
 4:42 the condition of `assert` must be a `bool`, not `int`	@@struct St {⏎	b string⏎}⏎fn main() { $for f in St.fields { assert 1 } }
 -	@@enum En { a = C.nope + 1 }⏎fn main() { println(En.a) }
 -	@@enum En { a = C.nope + C.nopf⏎ b = int(C.noo) }⏎fn main() { println(En.a) }
--	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { println(m.name + 1) } }
+5:44 `+` cannot be applied to `string` and `int`	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { println(m.name + 1) } }
 -	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { println(m.params.len)⏎ println(m.attrs)⏎ println(m.is_pub)⏎ println(m.typ)⏎ println(m.return_type)⏎ println(m.location) } }
 -	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { for p in m.params { println(p.name) } } }
 -	@@struct St {⏎	b string⏎}⏎fn (s St) a(x int) int { return x }⏎fn main() { $for m in St.methods { for i, p in m.params { println('${i} ${p.name} ${p.typ}') } } }
@@ -3254,7 +3254,7 @@
 1:31 `U` is not a type parameter of this interface	@@interface Ex[R] { accept[U](v U) R }⏎fn main() {}
 2:21 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { println(Pa('a')) }
 -	@@type Pa[T] = T | string⏎fn main() { println(Pa[int]('a')) }
--	@@type Pa[T] = T | string⏎fn f(p Pa) {}⏎fn main() {}
+2:8 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn f(p Pa) {}⏎fn main() {}
 3:9 `Pa` needs its type parameters: `Pa[T]`, or types in their place	@@type Pa[T] = T | string⏎fn main() { x := 'a'⏎println(Pa(x)) }
 -	@@type Pa[T] = []T⏎fn main() { println(Pa([1])) }
 3:9 `Bo` needs its type parameters: `Bo[T]`, or types in their place	@@struct Bo[T] { a T }⏎fn main() { x := Bo[int]{1}⏎println(Bo(x)) }
@@ -5379,7 +5379,7 @@
 2:13 `a.delete` expects 1 argument, got 2	@@fn main() { mut a := [1, 2]⏎a.delete(0, 1) }
 2:1 `a` is immutable: declare it with `mut` to call `delete` on it	@@fn main() { a := [1, 2]⏎a.delete(0) }
 2:10 `a.delete` expects `int` for `i`, not `string`	@@fn main() { mut a := [1, 2]⏎a.delete('a') }
-2:1 the value of this is not used	@@fn main() { mut a := [1, 2]⏎a.delete }
+2:3 `delete` is a method of a list, which V only calls: write `()` after it	@@fn main() { mut a := [1, 2]⏎a.delete }
 2:14 `a.delete_many` expects 2 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.delete_many(0) }
 2:15 `a.delete_last` expects 0 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.delete_last(1) }
 2:9 `a.clear` expects 0 arguments, got 1	@@fn main() { mut a := [1, 2]⏎a.clear(1) }

@@ -87,6 +87,9 @@ func (c *checker) assign(x syntax.Expr, to, from Type, what string) {
 			return
 		}
 		c.unfilled(x, to, what)
+		if c.isInterface(to) {
+			c.callsNothing(x, from, to)
+		}
 		return
 	}
 	if c.byReference(x, to, from, what) || what == "assignment" && c.sumHoldsList(to, from) {
@@ -193,6 +196,7 @@ func (c *checker) readsAs(to, from *Pointer, any bool) bool {
 // byReference reports whether V takes the address of x by itself where a pointer
 // is expected.
 func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
+	_, result := c.under(to).(*Result)
 	to, wrapped := unwrap(c.under(to))
 	if wrapped {
 		from, _ = unwrap(from)
@@ -205,6 +209,11 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && c.isReference(u.X) && c.assignable(p.Elem, from) {
 		return true // that of a `mut` parameter is a pointer to a pointer
 	}
+	if u, ok := x.(*syntax.Unary); ok && u.Op == syntax.Amp && what == "argument" && isA[*Pointer](p.Elem) && isA[*syntax.Ident](u.X) && known(from) && len(c.tparams) == 0 {
+		if f, ok := from.(*Pointer); ok && !c.isPtr(f.Elem) && !c.isHeld(u.X) && c.plain() { // it is only one
+			return false
+		}
+	}
 	if f, both := c.under(from).(*Pointer); both && !c.isPtr(p.Elem) && !c.isPtr(f.Elem) && !c.refers(p, f) {
 		return c.readsAs(p, f, what == "assignment")
 	}
@@ -216,8 +225,19 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		return false
 	}
 	if n, ok := c.under(elem).(*Named); ok {
-		if o := c.w.decl(c.pkg, n); o == nil || o.Kind == InterfaceObj || o.Kind == SumObj {
+		switch o := c.w.decl(c.pkg, n); {
+		case o == nil:
 			return true
+		case o.Kind == InterfaceObj && (what != "return value" || wrapped && !result || isAddress(c.under(from)) || !c.plainlyOrUnsafe()):
+			return true
+		case o.Kind == InterfaceObj:
+			return c.isHeld(x) || c.isReference(x) && (!result || identical(elem, from))
+		case o.Kind == SumObj && wrapped && !result && what == "return value" && !isAddress(c.under(from)) && c.plainlyOrUnsafe():
+			return isPlace(bare(x)) || c.isReference(x) || c.isHeld(x) // V makes the reference to a variable only
+		case o.Kind == SumObj && (wrapped && !result || !c.plainlyOrUnsafe() || what == "argument" || what == "element"):
+			return true
+		case o.Kind == SumObj:
+			return what != "return value" && (c.isReference(x) || c.isHeld(x))
 		}
 	}
 	if wrapped && (what == "assignment" || isPlace(x)) {
@@ -230,7 +250,7 @@ func (c *checker) byReference(x syntax.Expr, to, from Type, what string) bool {
 		switch y := bare(x).(type) {
 		case *syntax.StructLit:
 			return isListType(y.Type)
-		case *syntax.Call, *syntax.OrExpr:
+		case *syntax.Call, *syntax.OrExpr, *syntax.AsExpr, *syntax.If, *syntax.Match:
 			return false
 		}
 		return true

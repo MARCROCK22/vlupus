@@ -26,7 +26,10 @@ func (c *checker) addressed(x *syntax.Unary, t Type) {
 		if x.X != at && c.mayConvert(v) { // &(int(x)) is not &int(x)
 			break
 		}
-		if c.mayConvert(v) {
+		if u := c.under(t); c.mayConvert(v) && !((isA[*Fixed](u) || isA[*Map](u)) && len(v.Args) == 1 && null(v.Args[0].X) == "") { // V makes a place for no array
+			if isA[*Array](u) && len(v.Args) == 1 && null(v.Args[0].X) == "nil" && c.safely() {
+				c.noNull(v.Args[0].X, "nil")
+			}
 			return
 		}
 	case *syntax.Index:

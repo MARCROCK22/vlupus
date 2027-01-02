@@ -6174,3 +6174,139 @@ fn main() {
 	}
 	println((NamedOrText[NamedOrText(n), 'a'])) // ERROR `NamedOrText` has no type parameters
 }
+-- what_is_left_half_written.v --
+struct Holder[T, U] {
+	a T
+	b U
+}
+
+struct Leafy {}
+
+struct Branchy[T] {
+	v T
+	l &Treed[T]
+}
+
+type Treed[T] = Branchy[T] | Leafy
+
+type LeafyOrCount = Leafy | int
+
+type LeafyOrMap = Leafy | map[string]int
+
+type OpOfTwo = fn (lowa, lowb int) int // ERROR unknown type `lowa`
+
+struct Maker {
+	n   int
+	pos struct {
+		x int
+	}
+}
+
+fn Maker.other() string
+
+fn C.half_written(lown, int) int // ERROR unknown type `lown`: what a function of C takes has its type after the name, as in `a int`
+
+fn C.half_named(C) int // ERROR write which type of `C` this is, as in `C.name_t`
+
+fn (h Holder[T, U]) flipped() Holder { // ERROR `Holder` needs its type parameters: `Holder[T, U]`, or types in their place
+	return Holder[U, T]{h.b, h.a}
+}
+
+fn first_of(h Holder[int]) int { // ERROR `Holder` has 2 type parameters, got 1 type
+	return h.a
+}
+
+fn nothing_said[T](a T) {
+	return a // ERROR `nothing_said` does not return a value
+}
+
+fn list_said[T](a T) {
+	return [a] // ERROR `list_said` does not return a value
+}
+
+fn asked[T](l []T) int {
+	if l { // ERROR the condition of `if` must be a `bool`, not `[]T`
+		return 1
+	}
+	return 2
+}
+
+fn main() {
+	println(LeafyOrCount({})) // ERROR `{}` is a `map[string]int` here, which is not a variant of `LeafyOrCount`: write the type of the map, as in `map[string]string{}`
+	println(LeafyOrMap({}))
+	println(Treed[int]({})) // ERROR `{}` is a `map[string]int` here, which is not a variant of `Treed[int]`: write the type of the map, as in `map[string]string{}`
+	println(Maker.other()) // ERROR `other` has no body, so there is nothing to call
+	m := Maker{}
+	println(m.pos.x)
+	println(m.pos.y) // ERROR `struct` has no field or method `y`
+	list := [1, 2]
+	all := list.filter // ERROR `filter` is a method of a list, which V only calls: write `()` after it
+	println(typeof(all).name)
+	leaf := Leafy{}
+	println(&Treed[int](leaf)) // ERROR V casts nothing to a reference of a generic sum type: cast it to `Treed[int]`, keep that in a variable, and write `&` before its name
+	$if windows! { // ERROR the condition of a `$if` is a flag, a type or a comparison
+		println(1)
+	}
+}
+-- what_is_no_value.v --
+struct Placed {
+	name string
+}
+
+struct Roundish {}
+
+type RoundOrPlaced = Placed | Roundish
+
+struct Holding {
+	l &RoundOrPlaced
+}
+
+struct HoldingByDefault {
+	l &RoundOrPlaced = Roundish{} // ERROR field default: expected `&RoundOrPlaced`, not `Roundish`
+}
+
+fn C.sleepy(seconds u32) u32
+fn C.strlen(s &char) int
+
+fn given_without_body() int
+
+fn takes_given(f fn () int) int {
+	return f()
+}
+
+fn returned() &RoundOrPlaced {
+	r := RoundOrPlaced(Roundish{})
+	return r // ERROR return value: expected `&RoundOrPlaced`, not `RoundOrPlaced`
+}
+
+fn parts_of[T]() {
+	for f in T.fields { // ERROR only a `$for` goes through `T.fields`, as in `$for a in T.fields { ... }`
+		println(f)
+	}
+	println(T.methods.len) // ERROR only a `$for` goes through `T.methods`, as in `$for a in T.methods { ... }`
+	$for f in T.fields {
+		if f.typ is int { // ERROR only a `$if` asks which type `f.typ` is, as in `$if f.typ is int { ... }`
+			println(f.name)
+		}
+		$if f.typ is int {
+			println(f.name)
+		}
+		twice := 1
+		twice := 2 // ERROR `twice` is already defined
+	}
+}
+
+fn main() {
+	r := RoundOrPlaced(Roundish{})
+	println(Holding{ l: r }) // ERROR field `l`: expected `&RoundOrPlaced`, not `RoundOrPlaced`
+	println(Holding{ l: &r })
+	sleepy(0)
+	sleepy('a') // ERROR `sleepy` expects `u32` for `seconds`, not `string`
+	sleepy() // ERROR `sleepy` expects 1 argument, got 0
+	strlen(c'a') // ERROR `strlen` is a function of C: write `C.strlen`
+	println(takes_given(given_without_body)) // ERROR `given_without_body` has no body, so there is nothing to call
+	n := 1
+	println(&n in [1, 2]) // ERROR this is a list of addresses, and `1` is a `int`
+	println(Placed({})) // ERROR `{}` is an empty map, and this has to be `Placed`: use `Placed{}`
+	println(int({})) // ERROR `{}` is an empty map, and this has to be `int`
+}

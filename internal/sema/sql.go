@@ -124,7 +124,11 @@ func (c *checker) table(b *sqlBlock, x syntax.Expr) Type {
 	if d := c.wrong(func() { t = c.typ(x) }); d.Msg != "" {
 		// V does not look at what a generic struct is given, and takes one with that name from any
 		// module.
-		if of, ok := x.(*syntax.Index); !ok {
+		if of, ok := x.(*syntax.Index); d.Code == "type-parameter" {
+			if n, _ := t.(*Named); n != nil && len(c.w.decl(c.pkg, n).TypeParams()) > 0 { // what is said of the others is below
+				c.sqlError(d.Span, d.Code, d.Msg)
+			}
+		} else if !ok {
 			b.drop(x, "there is no struct `"+name+"`: V leaves out the queries about it, and does not tell")
 		} else if d.Span.Pos() < of.X.End() {
 			b.drop(x, "there is no struct `"+name+"`: V may leave out the queries about it, and does not tell")
@@ -187,6 +191,11 @@ func (c *checker) sqlStmt(s *syntax.SqlStmt, block *sqlBlock, tables []Type, fir
 	for _, x := range s.By {
 		if c.column(x, tables); seen != nil {
 			c.order(x, tables, seen, !lost && !block.full)
+		}
+	}
+	for _, x := range s.Calls { // V writes it as it is
+		if m, f := c.member(tables[0], Plain(x.Name)); f == present && !m.Method {
+			c.sqlError(x, "sql", "`"+x.Name+"` is a column, and no function: write it without the `()`")
 		}
 	}
 	for _, b := range s.Sets {
@@ -394,8 +403,10 @@ func (c *checker) order(x syntax.Expr, tables []Type, seen Type, plain bool) {
 			c.sqlError(x, "sql", "the query is about one table, so V only takes the name of the column here: write `"+x.Sel.Name+"`")
 			return
 		}
-		if q != nil && t == nil && !c.lists(seen, Plain(q.Name)) {
-			c.owns(x, tables)
+		if q != nil && t == nil {
+			if _, f := c.member(tables[0], Plain(q.Name)); f == present || !c.lists(seen, Plain(q.Name)) {
+				c.owns(x, tables)
+			}
 		}
 		if q != nil && t != nil && !c.lists(t, Plain(x.Sel.Name)) && !c.lists(seen, Plain(q.Name)) {
 			c.notColumn(x.Sel, t)
