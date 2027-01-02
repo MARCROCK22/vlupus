@@ -11,6 +11,26 @@ import (
 )
 
 func (c *checker) call(x *syntax.Call, want Type) Type {
+	if p, ok := x.Fn.(*syntax.PrefixType); ok && p.Op == syntax.Amp && len(x.Args) == 1 && !c.silent() {
+		if id, ok := p.X.(*syntax.Ident); ok && id.Name == "map" { // the map of the runtime
+			c.value(x.Args[0].X, nil)
+			return nil
+		}
+	}
+	if id, ok := x.Fn.(*syntax.Ident); ok && id.Name == "map" && len(x.Args) == 1 && c.ruled() {
+		told := c.told()
+		how := ""
+		switch t := c.value(x.Args[0].X, nil); {
+		case c.pkg.Lookup("map") != nil:
+			return nil
+		case !known(t) || c.failed(told):
+			return nil
+		case isA[*Map](c.under(t)):
+			how = ": use `" + c.text(x.Args[0].X) + "` as it is"
+		}
+		c.errorf(x, "cast", "V casts nothing to `map`, which is a type of the runtime"+how)
+		return nil
+	}
 	var ft Type
 	var m *Member
 	c.callee = x.Fn
@@ -76,6 +96,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 			c.calledUnlocked(sel.X, m)
 		}
 		if m != nil && m.Obj == nil && sel.Sel.Name == "str" {
+			c.strOfDrawn(sel.X, recv)
 			c.noText(sel, recv)
 		}
 		if c.casts > 0 && (c.isApart(sel.X) || sel.Sel.Name == "type_name" && c.isSeveral(sel.X) && !c.isSum(c.whole(sel.X))) {
@@ -295,7 +316,7 @@ func (c *checker) call(x *syntax.Call, want Type) Type {
 		if len(c.bare) > 0 {
 			c.losesBare(x, t, obj)
 		}
-		if c.told() == told {
+		if c.told() == told && !c.printsDrawn(x, obj) {
 			c.printsChar(x, obj)
 		}
 		if c.fn != nil && c.fn.self != nil {
@@ -1033,6 +1054,9 @@ func (c *checker) callFn(x *syntax.Call, f *Fn, obj *Object, as map[string]Type)
 				continue
 			}
 		}
+		if !variadic && !a.Mut && !p.Mut && c.writtenFixed(x, a.X, p, pt, at, obj) {
+			continue
+		}
 		if last := variadic && p == &f.Params[len(f.Params)-1]; last && !a.Mut && c.isSum(at) && c.turning(a.X) != nil && isA[*Pointer](c.under(pt)) && c.plainlyOrUnsafe() {
 			c.misfit(a.X, pt, at, name, p, pos) // V gives the value itself
 			continue
@@ -1232,7 +1256,7 @@ func (c *checker) argument(a *syntax.Arg, pt, at Type, name string, p *Param, po
 		c.misfit(a.X, pt, at, name, p, pos)
 		return
 	}
-	if !a.Mut && !p.Mut && !strings.HasPrefix(name, "C.") && c.furtherAway(a.X, pt, at, argued) {
+	if u, ok := a.X.(*syntax.Unary); (!a.Mut && !p.Mut || ok && u.Op == syntax.Amp && c.isInterface(pt)) && !strings.HasPrefix(name, "C.") && c.furtherAway(a.X, pt, at, argued) {
 		return
 	}
 	if pt == Voidptr && isOption(at) && c.lasts(a.X) {
@@ -1462,6 +1486,13 @@ func (c *checker) overUnknown(sel *syntax.Selector, x *syntax.Call, recv Type) b
 	return true
 }
 
+// staleOption reports whether x is an option that is known to have a value, and that is given another one somewhere in the function:
+// V only takes it for that value in `list.map(x)` if nothing can have changed it by then.
+func (c *checker) staleOption(x syntax.Expr) bool {
+	id, ok := bare(x).(*syntax.Ident)
+	return ok && c.fn != nil && c.wasOption(id) && slices.ContainsFunc(c.fn.body, func(s syntax.Stmt) bool { return sets(s, Plain(id.Name)) })
+}
+
 func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Member, elem, want Type) Type {
 	fixed, _ := c.base(c.recv).(*Fixed)
 	if f, ok := ft.(*Fn); ok && c.info != nil {
@@ -1554,7 +1585,7 @@ func (c *checker) arrayCall(x *syntax.Call, sel *syntax.Selector, ft Type, m *Me
 				b.lost = ret != nil && has(ret.Ret, isParam)
 			}
 		}
-		if at == Void {
+		if at == Void || c.staleOption(arg) {
 			at = nil
 		}
 		if _, list := c.base(want).(*Array); fixed != nil && !list {

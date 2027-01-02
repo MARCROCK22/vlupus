@@ -1554,7 +1554,7 @@ fn main() {
 	fii([Item{}, Item{}]!)
 	fi([i64(1), 2]!)
 	l8([1, 2])
-	l8([1, 2]!)
+	l8([1, 2]!) // ERROR V makes no `[]u8` of an array of fixed size that is written in the call: leave out the `!`
 	li([i64(1), 2])
 	li([u8(1), 2])
 	l8([`a`, `b`])
