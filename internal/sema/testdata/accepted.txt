@@ -2279,11 +2279,11 @@ struct Size {
 	height int
 }
 
-fn C.abs(a int) int
+fn C.getpid() int
 
 fn area(color Color) int {
 	match color {
-		red { return abs(-1) }
+		red { return getpid() }
 		.green { return 2 }
 	}
 	return 0
@@ -4431,4 +4431,250 @@ fn main() {
 	no_list := unsafe { &[]int(nil) }
 	println(weighs_it(&w))
 	println(no_list == unsafe { nil })
+}
+-- does_it_without_a_word.v --
+struct HasPulse {
+	bpm int
+}
+
+interface AnyNumberToo {}
+
+type PulseOrText = HasPulse | string
+
+enum FromTheC {
+	few = if C.INT_MAX > 9 { 1 } else { 2 }
+}
+
+struct KeepsAny {
+mut:
+	any &voidptr
+}
+
+fn emptied(c chan int) {
+	for _ in 0 .. 2 {
+		<-c
+	}
+}
+
+fn whole_of(a AnyNumberToo) int {
+	match a {
+		int, i64 { return int(a) }
+		else {}
+	}
+	return 0
+}
+
+fn either_pulse(p &PulseOrText, c bool) string {
+	q := match c {
+		true { *p }
+		else { p }
+	}
+	return typeof(q).name
+}
+
+fn main() {
+	c := chan int{cap: 2}
+	c <- 1
+	c <- 2
+	emptied(c)
+	mut k := KeepsAny{unsafe { nil }}
+	unsafe {
+		k.any = nil
+	}
+	println('${FromTheC.few} ${k.any == unsafe { nil }}')
+	println('${either_pulse(&PulseOrText('c'), true)} ${whole_of(3)}')
+}
+-- references_that_v_makes.v --
+struct RvSquare {
+	side int
+}
+
+interface RvShape {
+	side int
+}
+
+type RvEither = RvSquare | int
+
+fn rv_kept(mut s RvShape) !&RvShape {
+	return s
+}
+
+fn rv_maybe(s RvSquare) ?&RvShape {
+	return s
+}
+
+fn rv_made() ?&RvShape {
+	return RvSquare{1}
+}
+
+fn rv_either(s RvSquare) ?&RvEither {
+	return s
+}
+
+fn rv_sends(mut s RvEither) {
+	c := chan &RvEither{cap: 1}
+	c <- s
+}
+
+fn rv_lists(mut m RvShape) {
+	o := RvShape(RvSquare{1})
+	s := RvShape(RvSquare{1})
+	println([&o, s])
+	println([&o, m])
+	mut l := [&o]
+	l[0] = s
+	l << s
+	mut all := [RvShape(RvSquare{1})]
+	for mut t in all {
+		l << t
+	}
+	mut sums := [RvEither(RvSquare{1})]
+	first := RvEither(RvSquare{1})
+	for mut t in sums {
+		mut r := [&first, t]
+		r[0] = t
+	}
+}
+-- gives_what_the_branches_refer_to.v --
+struct GwSquare {
+	side int
+}
+
+type GwEither = GwSquare | int
+
+struct GwPlain {
+mut:
+	l &GwSquare
+}
+
+struct GwSum {
+	l &GwEither
+}
+
+struct GwMaybe {
+	l ?&GwSquare
+}
+
+struct GwBegins[T] {
+	l T = 1
+	m []T
+	n ?T = none
+	o map[string]T = {}
+}
+
+fn gw_lists(mut s GwSquare) {
+	o := GwSquare{1}
+	println([&o, if s.side > 1 { s } else { s }])
+}
+
+fn gw_sum(mut s GwEither) {
+	n := GwSum{ l: unsafe { s } }
+	_ = n
+}
+
+fn gw_finds(mut all []GwSquare) &GwSquare {
+	for mut s in all {
+		unsafe {
+			return s
+		}
+	}
+	panic('none')
+}
+
+fn gw_branches() {
+	mut p := GwSquare{1}
+	mut all := [GwSquare{1}]
+	mut n := GwPlain{ l: if p.side > 1 { p } else { p } }
+	n.l = if p.side > 1 { p } else { p }
+	println(GwMaybe{ l: if p.side > 1 { p } else { p } })
+	println(gw_finds(mut all).side)
+	o := GwEither(1)
+	mut sums := [GwEither(1)]
+	for mut s in sums {
+		println([&o, if p.side > 1 { s } else { s }])
+	}
+	x := unsafe { &[]int(0) }
+	_ = x
+	println(GwBegins[int]{})
+	println(GwBegins[f64]{})
+	println(GwBegins[u8]{})
+	println(u24(1) + 1)
+	println(typeof[[]int]().element_type)
+	println(typeof[map[string]int]().key_type)
+}
+-- first_branches_that_are_variables.v --
+module main
+
+struct FbSpot {
+	x int
+}
+
+struct FbHolder {
+mut:
+	l &FbSpot = unsafe { nil }
+	m ?&FbSpot
+}
+
+fn fb_lists(mut s FbSpot) int {
+	o := FbSpot{1}
+	l := [&o, if o.x == 1 { s } else { o }]
+	return l.len
+}
+
+fn fb_fields() FbHolder {
+	p := FbSpot{1}
+	return FbHolder{
+		l: if p.x == 1 { p } else { FbSpot{2} }
+		m: if p.x == 1 { p } else { FbSpot{2} }
+	}
+}
+
+fn fb_early(n int) int {
+	for i in 0 .. n {
+		if i == 2 {
+			break
+		}
+	}
+	if n > 1 && n < 5 {
+		return 1
+	}
+	println(n)
+	return n
+}
+
+fn fb_packed(v [8]u7{packed: true}) u7 {
+	mut a := [8]u7{packed: true}
+	a[0] = v[1]
+	for x in a {
+		println(x)
+	}
+	return a[0]
+}
+
+fn fb_use() {
+	mut s := FbSpot{1}
+	println(fb_lists(mut s))
+	println(fb_fields().l.x)
+	println($fb_early(3))
+	println(fb_packed([8]u7{packed: true}))
+}
+
+struct FbBytes {
+	a [4]u8{packed: true}
+	b [4]u8
+}
+
+fn fb_bytes(b FbBytes) bool {
+	return b.a == b.b
+}
+
+struct FbZero[T] {
+	n T = 0
+	b T = false
+}
+
+fn fb_zero() {
+	println(FbZero[string]{})
+	println(FbZero[FbSpot]{})
+	println(fb_bytes(FbBytes{}))
 }

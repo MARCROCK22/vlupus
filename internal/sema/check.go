@@ -380,6 +380,14 @@ func (c *checker) told() int {
 	return len(c.info.diags)
 }
 
+// usesHere are the names that have been read so far. There are none while only the type of something is wanted.
+func (c *checker) usesHere() []Use {
+	if c.info == nil {
+		return nil
+	}
+	return c.info.uses
+}
+
 // failed tells whether there is an error among what has been reported after the first told.
 func (c *checker) failed(told int) bool {
 	return c.told() > told && slices.ContainsFunc(c.info.diags[told:], func(d Diag) bool { return d.Severity == Error })
@@ -960,7 +968,15 @@ func (c *checker) fields(fields []*syntax.Field, objs []*Object, asked bool) {
 			}
 			if got == None {
 				c.noneByDefault(f.Default, t)
-			} else if !c.noFunction(nil, f.Default, t, got, "field default") {
+			} else if l, ok := bare(f.Default).(*syntax.ArrayLit); ok && isParam(t) && len(l.Elems) == 0 && c.ruled() {
+				c.errorf(l, "field-default", "`[]` says nothing of what it holds, and `"+c.fmt(t)+"` may be no list: leave it out, which gives the same")
+			} else if u, ok := bare(f.Default).(*syntax.Unary); ok && u.Op == syntax.Amp && isParam(t) && isA[*syntax.StructLit](bare(u.X)) && c.ruled() {
+				c.errorf(f.Default, "field-default", "`"+c.fmt(t)+"` may be no reference, so V does not take one for it")
+			} else if in, wrapped := unwrap(t); wrapped && isParam(in) && null(unwrapUnsafe(f.Default)) == "nil" && c.ruled() {
+				c.errorf(f.Default, "field-default", "`"+c.fmt(in)+"` may be no reference, so V does not take `nil` for it: leave it out, which gives `none`")
+			} else if isParam(t) && null(unwrapUnsafe(f.Default)) == "nil" && c.ruled() {
+				c.errorf(f.Default, "field-default", "`"+c.fmt(t)+"` may be no reference, so V does not take `nil` for it: leave it out, or make it an option, `?"+c.fmt(t)+"`")
+			} else if !c.noAddressByDefault(f.Default, t, got) && !c.noFunction(nil, f.Default, t, got, "field default") {
 				c.assign(f.Default, t, got, "field default")
 				c.numberForPointer(f.Default, t, got)
 				if i := slices.IndexFunc(objs, func(o *Object) bool { return f.Name != nil && o.Span == f.Name.Span }); i >= 0 {

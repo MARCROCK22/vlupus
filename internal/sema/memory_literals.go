@@ -94,6 +94,7 @@ func (c *checker) lacksElements(x *syntax.StructLit, t Type) {
 	if !long || !c.plainlyOrUnsafe() {
 		return
 	}
+	c.unfitInside(x.Type, elemOf(t), "give each one a value with `init:`")
 	list, written := x.Type.(*syntax.ArrayType)
 	ofShared := written && isShared(list.Elem)
 	if n, ok := c.under(elemOf(t)).(*Named); ok && !ofShared {
@@ -307,19 +308,129 @@ func (c *checker) mixesReferences(one, e syntax.Expr, first, t Type) bool {
 	}
 	p, far := first.(*Pointer)
 	q, farToo := t.(*Pointer)
+	if far && !farToo && identical(p.Elem, t) {
+		if c.interfaceOf(t) != nil {
+			if isA[*syntax.Match](bare(e)) && c.lendsInAll(e) {
+				c.errorf(e, "mismatch", "this array holds `"+c.fmt(first)+"`, not `"+c.fmt(t)+"`")
+				return true
+			}
+			return c.turnsInto(e, first, t, "element")
+		}
+		if c.refersInAll(e, !c.isSum(t)) {
+			return true // V gives what the variables refer to
+		}
+		if v := c.variable(e); isA[*syntax.Unsafe](bare(e)) || v != nil && v.Refers() && !v.captured && !c.isHeld(e) && !c.isHeld(one) { // V only takes those of a loop
+			c.errorf(e, "mismatch", "this array holds `"+c.fmt(first)+"`, not `"+c.fmt(t)+"`")
+			return true
+		}
+	}
 	a, b := c.under(first), c.under(t)
+	v := c.variable(one)
+	turned := farToo && !far && identical(first, q.Elem) && c.interfaceOf(first) == nil && (c.turning(one) != nil || v != nil && v.Refers())
 	switch {
+	case turned:
+	case first == Voidptr && t != Voidptr && b == Voidptr: // type Aa = voidptr
+	case far && !farToo && identical(first, b): // type Aa = &char
 	case far && !farToo && (isNumber(b) || identical(p.Elem, t)), (first == Voidptr || first == Nil) && isValue(b):
 	case farther(first, t):
-	case farToo && !far && (isNumber(a) && first != Voidptr || identical(first, q.Elem) && !c.isSum(first) && c.interfaceOf(first) == nil):
+	case farToo && !far && (isNumber(a) && first != Voidptr || identical(first, q.Elem) && c.interfaceOf(first) == nil):
 	default:
 		return false
 	}
-	if c.referring(e) || c.isHeld(one) { // V takes what it refers to
+	if (c.referring(e) || c.isHeld(one)) && !turned { // V takes what it refers to
 		return false
 	}
 	c.errorf(e, "mismatch", "this array holds `"+c.fmt(settle(first))+"`, not `"+c.fmt(settle(t))+"`")
 	return true
+}
+
+// refersInAll reports whether V takes the references that the branches of x give, which are variables. Those of an `if` can be of
+// any kind, or begin with that of a `for mut` if the values are not plain, and those of a `match` are of a `for mut`.
+func (c *checker) refersInAll(x syntax.Expr, plain bool) bool {
+	if first, rest := c.branchesRefer(x); first != nil && *first != rest {
+		return false // V finds that they are of two types
+	}
+	if of, isIf := bare(x).(*syntax.If); isIf && (plain || c.turning(lastOf(of.Branches[0].Body)) != nil) && c.placesIn(x) {
+		return true
+	}
+	return c.eachGives(x, func(v *Object) bool { return v.turns && v.Refers() })
+}
+
+// lendsInAll reports whether every branch of x gives a parameter that is `mut`.
+func (c *checker) lendsInAll(x syntax.Expr) bool {
+	return c.eachGives(x, func(v *Object) bool { return !v.turns && v.Refers() })
+}
+
+// eachGives reports whether every branch of x, an `if` or a `match`, gives a variable that is one of those that is tells.
+func (c *checker) eachGives(x syntax.Expr, is func(*Object) bool) bool {
+	var blocks []*syntax.Block
+	switch x := bare(x).(type) {
+	case *syntax.If:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	case *syntax.Match:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	}
+	return len(blocks) > 0 && !slices.ContainsFunc(blocks, func(b *syntax.Block) bool {
+		v := c.variable(lastOf(b))
+		return v == nil || !is(v)
+	})
+}
+
+// lastOf is the value that b gives, nil if it ends in something else.
+func lastOf(b *syntax.Block) syntax.Expr {
+	if b == nil || len(b.Stmts) == 0 {
+		return nil
+	}
+	s, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return nil
+	}
+	return s.X
+}
+
+// turning returns the variable of a `for mut` that x is, nil if it is none.
+func (c *checker) turning(x syntax.Expr) *Object {
+	if v := c.variable(x); v != nil && v.turns && v.ref {
+		return v
+	}
+	return nil
+}
+
+// turnsInto reports x, the variable of a `for mut` over interfaces, if a reference to one is expected: V gives the
+// value itself there, and it does not compile.
+func (c *checker) turnsInto(x syntax.Expr, to, from Type, what string) bool {
+	if isA[*syntax.Unsafe](bare(x)) || !c.givesTurned(x, to, from) {
+		return false
+	}
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`")
+	return true
+}
+
+// unsafelyTurns is turnsInto for an x that is in an `unsafe` block, where V makes the reference if it is without one and it is
+// not for an option.
+func (c *checker) unsafelyTurns(x syntax.Expr, to, from Type, what string) bool {
+	if !isA[*syntax.Unsafe](bare(x)) && !isOption(c.under(to)) || !c.givesTurned(x, to, from) {
+		return false
+	}
+	c.errorf(x, "mismatch", what+": expected `"+c.fmt(to)+"`, not `"+c.fmt(from)+"`")
+	return true
+}
+
+// givesTurned reports whether x is the variable of a `for mut` over interfaces, and to is a reference to one.
+func (c *checker) givesTurned(x syntax.Expr, to, from Type) bool {
+	to, _ = unwrap(c.under(to))
+	p, ok := c.under(to).(*Pointer)
+	return ok && known(from) && c.turning(x) != nil && c.interfaceOf(p.Elem) != nil && identical(p.Elem, from) && c.plainlyOrUnsafe()
+}
+
+// refersHere reports whether x is a variable that is a reference although its type does not say it.
+func (c *checker) refersHere(x syntax.Expr) bool {
+	v := c.variable(x)
+	return v != nil && v.Refers()
 }
 
 // notFar reports x, of type t, that goes into a list of elem, if those are references and it is a value. V makes no reference of it.
@@ -526,6 +637,232 @@ func (c *checker) defaults(x syntax.Expr, o *Object, t, got Type) {
 	}
 }
 
+// noAddressByDefault reports x, the value of a field whose type t is a reference if none is given, when it is
+// a value that is in no variable. V looks at it in generic structs too, and asks it of interfaces, for which
+// it makes the reference everywhere else.
+func (c *checker) noAddressByDefault(x syntax.Expr, t, got Type) bool {
+	p, ok := c.under(t).(*Pointer)
+	if !ok || len(c.tparams) == 0 && c.interfaceOf(p.Elem) == nil || c.silent() || c.unit.File.Translated {
+		return false
+	}
+	if how := null(x); how != "" && len(c.tparams) > 0 {
+		if c.unsafe > 0 || c.inC() {
+			return false
+		}
+		c.noNull(x, how)
+		return true
+	}
+	sum := c.isSum(p.Elem) // V makes none for it
+	switch y := bare(x).(type) {
+	case *syntax.StructLit, *syntax.Ident, *syntax.Selector:
+	case *syntax.If, *syntax.Match:
+		if !sum {
+			return false
+		}
+	case *syntax.Call:
+		if !c.isType(y.Fn) {
+			if !sum {
+				return false
+			}
+			break
+		}
+		if at, ok := y.Fn.(*syntax.PrefixType); ok && len(c.tparams) > 0 && at.Op == syntax.Amp && isA[*syntax.Index](at.X) && len(y.Args) == 1 {
+			if from := c.info.typeOf(y.Args[0].X); Known(from, c.tparams...) && !isAddress(c.under(from)) && !isNumber(c.under(from)) {
+				c.rule(x, Error, "address", "a cast to a generic struct has no address: write `&` before the value")
+				return true
+			}
+		}
+	default:
+		return false
+	}
+	if !Known(got, c.tparams...) || isAddress(c.under(got)) || isParam(got) || isFn(c.under(got)) || isA[*Option](got) || isA[*Result](got) {
+		return false
+	}
+	c.rule(x, Error, "mismatch", "field default: expected `"+c.fmt(t)+"`, not `"+c.fmt(settle(got))+"`")
+	return true
+}
+
+// unfitDefault reports x, which makes an n without its field f, if the value that the field has by itself is for other types
+// than the ones in args. V says nothing, and the C that it writes does not compile.
+func (c *checker) unfitDefault(x *syntax.StructLit, n *Named, f *Object, args map[string]Type) {
+	if c.given == nil && !c.plainlyOrUnsafe() {
+		return
+	}
+	if d, t := c.unfit(f, args, 0); d != nil {
+		field := f.Name
+		if f != d {
+			field = d.Name + "` of its `" + f.Name
+		}
+		c.errorf(x.Type, "mismatch", "field `"+field+"` of `"+c.fmt(n)+"` begins as `"+d.byDefault()+"`, which is no `"+c.fmt(t)+"`: give it a value here")
+	}
+}
+
+// unfitInside is unfitDefault for x, which makes a t, or several, as `[2]Foo[int]{}` and `$zero(Foo[int])` do. how tells what
+// to do.
+func (c *checker) unfitInside(x syntax.Node, t Type, how string) {
+	if c.given == nil && !c.plainlyOrUnsafe() {
+		return
+	}
+	if d, is := c.unfitIn(t, 0); d != nil {
+		c.errorf(x, "mismatch", "field `"+d.Name+"` of `"+c.fmt(t)+"` begins as `"+d.byDefault()+"`, which is no `"+c.fmt(is)+"`: "+how)
+	}
+}
+
+// byDefault is how the value that the field o has by itself is written.
+func (o *Object) byDefault() string {
+	by := o.Node.(*syntax.Field).Default
+	return o.Unit.File.Src[by.Pos():by.End()]
+}
+
+// unfit returns the field whose own value does not fit the type that it is given by args, if f is that field or has it inside.
+func (c *checker) unfit(f *Object, args map[string]Type, depth int) (*Object, Type) {
+	d, ok := f.Node.(*syntax.Field)
+	if !ok || f.Unit == nil || depth > 4 {
+		return nil, nil
+	}
+	t := subst(f.Type, args)
+	if d.Default != nil {
+		if len(args) > 0 && known(t) && c.unfitValue(f, f.Type, t, d.Default) {
+			return f, t
+		}
+		return nil, nil
+	}
+	return c.unfitIn(t, depth+1)
+}
+
+// unfitIn is unfit for the fields of t, a generic struct with its types, or an array of them.
+func (c *checker) unfitIn(t Type, depth int) (*Object, Type) {
+	if list, ok := t.(*Fixed); ok {
+		return c.unfitIn(list.Elem, depth+1)
+	}
+	n, ok := t.(*Named)
+	if !ok || len(n.Args) == 0 || !known(n) || depth > 5 {
+		return nil, nil
+	}
+	o := c.structOf(n)
+	if o == nil || o.Lang != "" {
+		return nil, nil
+	}
+	in, info := typeArgs(o.TypeParams(), n.Args), c.w.info(o)
+	for _, f := range info.fields {
+		if bad, t := c.unfit(f, in, depth); bad != nil {
+			return bad, t
+		}
+	}
+	for _, e := range info.embeds {
+		if bad, t := c.unfitIn(subst(e, in), depth+1); bad != nil {
+			return bad, t
+		}
+	}
+	return nil, nil
+}
+
+// unfitValue reports whether v, which the field f, declared as a p, has by itself, is for other types than t, the one that p is here.
+func (c *checker) unfitValue(f *Object, p, t Type, v syntax.Expr) bool {
+	v = bare(v)
+	if !isParam(p) {
+		switch p := p.(type) {
+		case *Option:
+			to, ok := t.(*Option)
+			if l, isWord := v.(*syntax.Lit); isWord && l.Kind == syntax.KwNone {
+				return false
+			}
+			return ok && c.unfitValue(f, p.Elem, to.Elem, v)
+		case *Array:
+			to, ok := t.(*Array)
+			l, isList := v.(*syntax.ArrayLit)
+			return ok && isList && slices.ContainsFunc(l.Elems, func(e syntax.Expr) bool { return c.unfitValue(f, p.Elem, to.Elem, e) })
+		case *Fixed:
+			to, ok := t.(*Fixed)
+			l, isList := v.(*syntax.ArrayLit)
+			return ok && isList && slices.ContainsFunc(l.Elems, func(e syntax.Expr) bool { return c.unfitValue(f, p.Elem, to.Elem, e) })
+		case *Map:
+			to, ok := t.(*Map)
+			m, isMap := v.(*syntax.MapLit)
+			return ok && isMap && (slices.ContainsFunc(m.Keys, func(e syntax.Expr) bool { return c.unfitValue(f, p.Key, to.Key, e) }) ||
+				slices.ContainsFunc(m.Vals, func(e syntax.Expr) bool { return c.unfitValue(f, p.Val, to.Val, e) }))
+		}
+		return false
+	}
+	inner, _ := unwrap(t)
+	u := c.under(inner)
+	number := isNumber(u) || u == Bool || c.enumOf(u) != nil
+	// The zero of what V takes for another type is the zero of the others too, but not of the sum types: it is none of theirs.
+	zeroed := u == String || isA[*Array](u) || c.isStruct(u) || isAddress(u)
+	switch v := v.(type) {
+	case *syntax.StringLit:
+		return u == Voidptr || !c.assignable(t, String)
+	case *syntax.MapLit:
+		if len(v.Keys)+len(v.Spread) > 0 {
+			return c.unfitMade(f, t, v)
+		}
+		return !isA[*Map](u)
+	case *syntax.ArrayLit, *syntax.StructLit, *syntax.Selector:
+		return c.unfitMade(f, t, v)
+	case *syntax.Lit:
+		of, zero := Type(Bool), v.Kind == syntax.KwFalse
+		switch v.Kind {
+		case syntax.KwNone:
+			return !isOption(c.option(t)) && !c.isError(t)
+		case syntax.Number:
+			of, zero = IntLit, strings.Trim(v.Text, "0._") == ""
+			if strings.Contains(v.Text, ".") {
+				of = FloatLit
+			} else if isAddress(u) && u != Voidptr {
+				return !zero
+			}
+		case syntax.Rune:
+			of = Rune
+		case syntax.KwTrue, syntax.KwFalse:
+		default:
+			return false
+		}
+		switch {
+		case zero && zeroed:
+			return false
+		case u == Voidptr:
+			return of == FloatLit
+		}
+		return !number && !c.assignable(t, of)
+	case *syntax.Call: // T(0)
+		to, ok := v.Fn.(*syntax.Ident)
+		if !ok || to.Name != p.(*TypeParam).Name || len(v.Args) != 1 || !isNumeral(v.Args[0].X) {
+			return false
+		}
+		return u == String || isA[*Array](u) || isA[*Map](u) || isA[*Fixed](u) || c.isStruct(u)
+	}
+	return false
+}
+
+// unfitMade is unfitValue for a v that says itself what it is, as `[1]` or `Foo{}`.
+func (c *checker) unfitMade(f *Object, t Type, v syntax.Expr) bool {
+	of := settle(c.w.envOf(f).quiet().expr(v, nil))
+	to, wrapped := unwrap(t)
+	u := c.under(to)
+	if !known(of) {
+		return false
+	}
+	number := isNumber(u) || u == Bool
+	if c.enumOf(c.under(of)) != nil && (number || u == Voidptr || c.enumOf(u) != nil) {
+		return false
+	}
+	if s, ok := v.(*syntax.StructLit); ok && len(s.Fields) == 0 && !wrapped && (number && u != Rune && u != Char || isA[*Fixed](u)) { // all of it is 0
+		return false
+	}
+	if u == Voidptr {
+		return !isAddress(c.under(of))
+	}
+	if p := pointed(u); p != nil && identical(p, of) {
+		return false
+	}
+	if list, ok := of.(*Array); ok {
+		if fixed, isFixed := u.(*Fixed); isFixed {
+			return !c.assignable(fixed.Elem, list.Elem)
+		}
+	}
+	return !c.assignable(t, of)
+}
+
 // noneByDefault reports x, a `none` that is the value of a field of type t if none is given, if that is no option.
 // V says nothing, and it does not compile.
 func (c *checker) noneByDefault(x syntax.Expr, t Type) {
@@ -588,6 +925,10 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 	if c.isSum(to) && c.lambdaFor(x.Args[0].X, to, "element") {
 		return
 	}
+	if p, ok := to.(*Pointer); ok && isA[*Map](p.Elem) && isA[*Map](c.under(pointed(c.under(from)))) && c.plainlyOrUnsafe() {
+		c.rule(x, Error, "cast", "V casts nothing to a reference of a map: `"+c.text(x.Args[0].X)+"` is one already")
+		return
+	}
 	if _, ok := c.under(from).(*Fixed); ok && isAddress(c.under(to)) && c.safely() {
 		if p, ok := c.under(to).(*Pointer); ok && (c.isSum(p.Elem) || c.interfaceOf(p.Elem) != nil) || c.isHeld(x.Args[0].X) {
 			return // it makes one that holds the array, or there is a reference already
@@ -620,7 +961,8 @@ func (c *checker) recast(x *syntax.Call, to, from Type) {
 		if !c.plainlyOrUnsafe() {
 			return
 		}
-		if c.safely() && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) {
+		if known(from) && c.interfaceOf(t.Elem) != nil && identical(t.Elem, from) && c.turning(x.Args[0].X) != nil ||
+			c.safely() && known(from) && c.isSum(t.Elem) && identical(c.under(t.Elem), c.under(from)) && !c.isCast(x.Args[0].X) && c.turning(x.Args[0].X) == nil {
 			c.mistake(x, "cast", "this is a `"+c.fmt(from)+"` already: write `&` before it to have a reference")
 			return
 		}
