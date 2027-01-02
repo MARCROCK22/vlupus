@@ -93,6 +93,7 @@ type (
 		X     Expr
 		Args  []Expr
 		Gated bool
+		Key   uint32 // what tells the text that is the only one of Args from others, if it is one that is known
 	}
 	Range struct {
 		exprNode
@@ -429,11 +430,12 @@ type (
 	}
 	ConstSpec struct {
 		Span
-		Attrs []*Attr
-		Lang  string // "C" in `const C.X int`
-		Name  *Ident
-		Type  Expr // of a constant of C, which has no value
-		Value Expr
+		Attrs  []*Attr
+		Lang   string // "C" in `const C.X int`
+		Static *Ident // T of `const T.name = 1`
+		Name   *Ident
+		Type   Expr // of a constant of C, which has no value
+		Value  Expr
 	}
 	ConstDecl struct {
 		stmtNode

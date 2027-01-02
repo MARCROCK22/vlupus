@@ -148,3 +148,32 @@ func (c *checker) notItself(d *syntax.ImportDecl, im *Import) {
 		c.rule(at, Error, "import", "`"+im.Name+"` is the name of this module: give another one to what is imported, with `as`")
 	}
 }
+
+// namesInC has the names of types and of macros that the headers of C which every program brings have, and those of the functions of V that
+// it writes in C without changing them. It gives another name to what the program calls as a function of C, and not to these.
+var namesInC = struct{ both, functions, globals, fields map[string]bool }{
+	both: setOf(`int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t intptr_t uintptr_t intmax_t uintmax_t size_t ssize_t ptrdiff_t
+		va_list clock_t time_t pid_t off_t mode_t sigset_t fd_set sem_t pthread_key_t pthread_once_t pthread_attr_t pthread_rwlock_t pthread_cond_t
+		pthread_condattr_t tm timeval timespec addrinfo termios errno array_push array_delete array_slice array_get int_str v_exit v_panic
+		g_main_argc g_main_argv`),
+	functions: setOf("offsetof va_start va_arg va_copy array_set array_push_many_ptr bool_str chan mapnode"),
+	globals: setOf(`pthread_t pthread_mutex_t stat sigaction environ feof ferror isdigit tolower toupper getchar putchar v_malloc chan i386
+		mapnode`),
+	fields: setOf("errno array_push array_slice array_get"),
+}
+
+func setOf(words string) map[string]bool {
+	set := map[string]bool{}
+	for w := range strings.FieldsSeq(words) {
+		set[w] = true
+	}
+	return set
+}
+
+// notOfC reports the name of a function or of a global variable of the program, as what tells, if C has something else with it: V joins
+// the names of other modules with that of the module. Those of fields are only changed by macros.
+func (c *checker) notOfC(id *syntax.Ident, what string, some map[string]bool) {
+	if name := Plain(id.Name); (c.pkg.Name == "main" && namesInC.both[name] && what != "field" || some[name]) && !c.unit.File.Translated {
+		c.rule(id, Error, "name", "`"+name+"` has another meaning in the C code that V writes, which does not compile: give the "+what+" another name")
+	}
+}

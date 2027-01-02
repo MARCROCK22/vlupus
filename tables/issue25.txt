@@ -1,0 +1,12 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}⏎
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for mut square in squares {⏎⇥⇥show(&square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for mut square in squares {⏎⇥⇥show(square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for square in squares {⏎⇥⇥show(&square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥mut squares := [Square{5}]⏎⇥for mut square in squares {⏎⇥⇥show(&square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn show(square &Square) {⏎⇥println(square.side)⏎}⏎⏎fn main() {⏎⇥mut squares := {⏎⇥⇥'a': &Square{5}⏎⇥}⏎⇥for _, mut square in squares {⏎⇥⇥show(&square)⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥mut first := &Square{1}⏎⇥for mut square in squares {⏎⇥⇥first = &square⏎⇥}⏎⇥println(first.side)⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥mut others := []&Square{}⏎⇥for mut square in squares {⏎⇥⇥others << &square⏎⇥}⏎⇥println(others[0].side)⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn show(s Shape) {⏎⇥println(s.area())⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for mut square in squares {⏎⇥⇥show(&square)⏎⇥}⏎}⏎
+@@interface Shape {⏎⇥area() int⏎}⏎⏎struct Square {⏎⇥side int⏎}⏎⏎fn (s Square) area() int {⏎⇥return s.side * s.side⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for mut square in squares {⏎⇥⇥println((&square).area())⏎⇥}⏎}⏎
+@@struct Square {⏎⇥side int⏎}⏎⏎fn main() {⏎⇥mut squares := [&Square{5}]⏎⇥for mut square in squares {⏎⇥⇥copy := &square⏎⇥⇥println(copy.side)⏎⇥}⏎}⏎
