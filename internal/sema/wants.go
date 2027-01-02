@@ -48,6 +48,19 @@ func (c *checker) notBool(x syntax.Expr, t Type) bool {
 	return c.certainly(t) != nil
 }
 
+// isMany reports whether a value of type t is surely made of several, whatever its type parameters are. Any other can be the
+// condition of an `if` in generic code, where V does not look at it and C takes whatever is not 0.
+func (c *checker) isMany(t Type) bool {
+	switch u := c.under(t).(type) {
+	case *Array, *Map:
+		return true
+	case *Named:
+		o := c.w.decl(c.pkg, u)
+		return o != nil && !o.Unsure && o.Lang == "" && (o.Kind == StructObj || o.Kind == SumObj || o.Kind == InterfaceObj)
+	}
+	return false
+}
+
 // isReferenceType reports whether t is a pointer, of any kind.
 func (c *checker) isReferenceType(t Type) bool {
 	switch u := c.under(t).(type) {
