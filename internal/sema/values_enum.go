@@ -104,6 +104,13 @@ func (c *checker) powers(d *syntax.EnumDecl, x syntax.Expr) {
 // onlyRunning returns what V does not compute, while it compiles, of x, the value of a flag. nil means
 // that it does, or that it is not certain.
 func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
+	runs := func(o *Object) bool {
+		if o == nil || o.Kind != ConstObj || depth >= 9 {
+			return false
+		}
+		spec, _ := o.Node.(*syntax.ConstSpec)
+		return spec != nil && spec.Value != nil && (c.onlyRunning(spec.Value, depth+1) != nil || c.givenByCall(spec.Value))
+	}
 	syntax.Walk(x, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.Builtin, *syntax.Index:
@@ -118,15 +125,13 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 				found = n
 			}
 		case *syntax.Selector:
-			if id, ok := n.X.(*syntax.Ident); ok && id.Name == "C" || n.Sel.Name == "len" || c.givenByC(n, depth) {
+			if id, ok := n.X.(*syntax.Ident); ok && id.Name == "C" || n.Sel.Name == "len" || c.givenByC(n, depth) || runs(c.constantNamed(n)) {
 				found = n
 			}
 			return false
 		case *syntax.Ident:
-			if o := c.lookup(Plain(n.Name)); o != nil && o.Kind == ConstObj && depth < 9 {
-				if spec, _ := o.Node.(*syntax.ConstSpec); spec != nil && spec.Value != nil && (c.onlyRunning(spec.Value, depth+1) != nil || c.givenByCall(spec.Value)) {
-					found = n
-				}
+			if runs(c.lookup(Plain(n.Name))) {
+				found = n
 			}
 		case *syntax.ComptimeCall:
 			return false
@@ -138,6 +143,17 @@ func (c *checker) onlyRunning(x syntax.Expr, depth int) (found syntax.Expr) {
 
 // leftToC returns what the C that V writes cannot compute of x, the value of an enum: V leaves the whole of it to that.
 func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
+	left := func(o *Object) bool {
+		if o == nil || o.Kind != ConstObj || depth >= 9 {
+			return false
+		}
+		spec, _ := o.Node.(*syntax.ConstSpec)
+		if spec == nil || spec.Value == nil {
+			return false
+		}
+		sel, _ := bare(spec.Value).(*syntax.Selector)
+		return sel != nil && path(sel.X) == "C" || c.givenByCall(spec.Value) || c.leftToC(spec.Value, depth+1) != nil
+	}
 	syntax.Walk(x, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.If:
@@ -160,20 +176,13 @@ func (c *checker) leftToC(x syntax.Expr, depth int) (found syntax.Expr) {
 		case *syntax.ComptimeCall:
 			return false
 		case *syntax.Selector:
-			if n.Sel.Name == "len" {
+			if n.Sel.Name == "len" || left(c.constantNamed(n)) {
 				found = n
 			}
 			return false
 		case *syntax.Ident:
-			if o := c.lookup(Plain(n.Name)); o != nil && o.Kind == ConstObj && depth < 9 {
-				spec, _ := o.Node.(*syntax.ConstSpec)
-				if spec == nil || spec.Value == nil {
-					break
-				}
-				sel, _ := bare(spec.Value).(*syntax.Selector)
-				if sel != nil && path(sel.X) == "C" || c.givenByCall(spec.Value) || c.leftToC(spec.Value, depth+1) != nil {
-					found = n
-				}
+			if left(c.lookup(Plain(n.Name))) {
+				found = n
 			}
 		}
 		return found == nil

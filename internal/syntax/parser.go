@@ -1073,6 +1073,10 @@ func (p *parser) constDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		from := p.pos()
 		s := &ConstSpec{Attrs: p.attrs()}
 		s.Name = p.newName("constant name")
+		if of := s.Name.Name; p.k() == Dot && of != "" && 'A' <= of[0] && of[0] <= 'Z' && !isForeign(of) { // const User.max = 1
+			p.next()
+			s.Static, s.Name = s.Name, p.name("constant name")
+		}
 		if s.Lang = p.lang(&s.Name); (s.Lang != "" || p.translated) && p.k() != Assign { // const C.X int
 			if !p.nl() && p.startsType() {
 				s.Type = p.typ()
@@ -1137,9 +1141,12 @@ func (p *parser) globalDecl(start int32, attrs []*Attr, pub bool) Stmt {
 		}
 		s.Lang = p.lang(&s.Name)
 		for p.k() == Dot && p.attached() {
+			of := s.Name
 			p.next()
-			s.Lang = cmp.Or(s.Lang, s.Name.Name)
-			s.Name = p.name("variable name")
+			s.Lang = cmp.Or(s.Lang, of.Name)
+			if s.Name = p.name("variable name"); of.Name != "" && 'A' <= of.Name[0] && of.Name[0] <= 'Z' && !isForeign(of.Name) {
+				p.errorAt(of.P, s.Name.E, "only a constant can belong to a type: write the name of the variable alone")
+			}
 		}
 		if !p.nl() && p.startsType() {
 			s.Type = p.restOfType()
