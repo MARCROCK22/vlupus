@@ -156,7 +156,7 @@ func (c *checker) covering(y *tails) Type {
 func (c *checker) onlyOneRefers(y *tails, was, t Type) bool {
 	p, one := c.under(was).(*Pointer)
 	q, other := c.under(t).(*Pointer)
-	if one == other || one && !identical(p.Elem, t) || other && !identical(q.Elem, was) {
+	if one == other || one && !identical(p.Elem, t) || other && (!identical(q.Elem, was) || y.strict && c.isSum(was)) {
 		return false
 	}
 	for _, e := range y.list[len(y.list)-2:] {
@@ -319,7 +319,7 @@ func (c *checker) oddBranch(y *tails, isMatch bool) {
 		if first.t == None {
 			first = e
 		} else if e.t != None && e.x != nil && first.x != nil && known(first.t) && known(e.t) &&
-			!((first.held || e.held) && identical(deref(first.t), deref(e.t))) && c.standsApart(first.t, e.t, isMatch) {
+			!((first.held || e.held || isMatch && c.isSum(first.t) && !c.isPtr(first.t)) && identical(deref(first.t), deref(e.t))) && (c.standsApart(first.t, e.t, isMatch) || !isFloat(c.under(first.t)) && c.tooWide(first.t, e.t)) {
 			c.unlikeBefore(e, first.t, i+1)
 			return
 		}

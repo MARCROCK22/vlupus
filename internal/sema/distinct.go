@@ -77,6 +77,24 @@ func (c *checker) mixedNumbers(x *syntax.Binary, a, b Type) bool {
 	return true
 }
 
+// packedWithDecimal reports an operation x between an integer such as u24 and a decimal number.
+func (c *checker) packedWithDecimal(x *syntax.Binary, a, b Type) bool {
+	side, t, other := x.X, a, b
+	if !packed(c.under(t)) {
+		side, t, other = x.Y, b, a
+	}
+	n, ok := c.under(t).(*Basic)
+	if !ok || !packed(n) || !isFloat(c.under(other)) {
+		return false
+	}
+	msg := "`" + x.Op.String() + "` does not take a `" + c.fmt(t) + "` with a decimal number"
+	if n.bits <= 64 {
+		msg += ": write `f64(" + c.text(bare(side)) + ")`"
+	}
+	c.errorf(x, "mismatch", msg)
+	return true
+}
+
 // bounds returns the first and the last number of t, if it has only some of them.
 func (e *env) bounds(t Type) (low, high int64, ok bool) {
 	d := e.aliasDecl(t)
@@ -305,8 +323,24 @@ func (c *checker) surelyOf(x syntax.Expr) bool {
 	return false
 }
 
+// partOf reports whether x is the type that a type parameter has inside, as in `T.element_type`.
+func (e *env) partOf(x syntax.Expr) bool {
+	s, ok := x.(*syntax.Selector)
+	if !ok || s.Sel.Name == "unaliased_typ" {
+		return false
+	}
+	id, isName := s.X.(*syntax.Ident)
+	return isName && slices.Contains(e.tparams, id.Name) && slices.Contains(typeParts, s.Sel.Name)
+}
+
 // notInside reports x, which is part of another type, if it is an array with an enum for its length.
 func (e *env) notInside(x syntax.Expr) {
+	if isA[*syntax.Selector](x) {
+		if e.c != nil && e.partOf(x) {
+			e.c.errorf(x, "unknown-type", "`"+e.c.text(x)+"` cannot be part of another type")
+		}
+		return
+	}
 	a, ok := x.(*syntax.ArrayType)
 	if !ok || a.Len == nil || e.c == nil {
 		return

@@ -1,0 +1,44 @@
+@@fn main() {⏎⇥println(@VHASH)⏎}
+@@import os⏎⏎fn main() {⏎⇥println(os.execute('${@VEXE} doctor').output)⏎}
+@@struct Box[T] {⏎⇥value T = 'a'⏎}⏎⏎fn main() {⏎⇥b := Box[int]{}⏎⇥println(b.value)⏎}
+@@struct Box[T] {⏎⇥value T = 1⏎}⏎⏎fn main() {⏎⇥b := Box[string]{}⏎⇥println(b)⏎}
+@@struct Box[T] {⏎⇥values []T = ['a', 'b']⏎}⏎⏎fn main() {⏎⇥b := Box[int]{}⏎⇥println(b)⏎}
+@@struct Foo {⏎⇥a int⏎}⏎⏎struct Box[T] {⏎⇥value T = 1⏎}⏎⏎fn main() {⏎⇥b := Box[&Foo]{}⏎⇥println(b.value.a)⏎}
+@@struct Box[T] {⏎⇥value T = 'a'⏎}⏎⏎fn main() {⏎⇥b := Box[string]{}⏎⇥println(b.value)⏎}
+@@struct Foo {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(typeof[Foo]().fields)⏎}
+@@fn main() {⏎⇥x := 1⏎⇥println(typeof(x).to_upper)⏎}
+@@struct Foo {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥println(typeof[Foo]().fields())⏎}
+@@fn main() {⏎⇥x := 'a'⏎⇥println(x.to_upper)⏎}
+@@type Num = int | f64⏎⏎fn count[T](a T) int {⏎⇥return T.variant_types.len⏎}⏎⏎fn main() {⏎⇥println(count(Num(1)))⏎}
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list << u65(1)⏎⇥println(list)⏎}
+@@fn main() {⏎⇥mut list := [1.5]⏎⇥list << u24(1)⏎⇥println(list)⏎}
+@@fn main() {⏎⇥println(1.5 in [u65(1)])⏎}
+@@fn main() {⏎⇥println(1.5 in [u24(1)])⏎}
+@@fn main() {⏎⇥mut f := 1.5⏎⇥f += u65(1)⏎⇥println(f)⏎}
+@@fn main() {⏎⇥println(1.5 + u65(1))⏎}
+@@fn main() {⏎⇥println([1.5, u65(1)])⏎}
+@@fn main() {⏎⇥mut f := 1.5⏎⇥f = u65(1)⏎⇥println(f)⏎}
+@@interface Named {⏎⇥name string⏎}⏎⏎struct Foo {⏎⇥name string⏎}⏎⏎fn show(n &Named) {⏎⇥println(n.name)⏎}⏎⏎fn main() {⏎⇥mut list := [Named(Foo{'a'})]⏎⇥for mut n in list {⏎⇥⇥show(n)⏎⇥}⏎}
+@@interface Named {⏎⇥name string⏎}⏎⏎struct Foo {⏎⇥name string⏎}⏎⏎struct Keeper {⏎mut:⏎⇥last ?&Named⏎}⏎⏎fn main() {⏎⇥mut keeper := Keeper{}⏎⇥mut list := [Named(Foo{'a'})]⏎⇥for mut n in list {⏎⇥⇥keeper.last = n⏎⇥}⏎⇥println(keeper.last != none)⏎}
+@@type Num = int | f64⏎⏎fn count(list ...&Num) int {⏎⇥return list.len⏎}⏎⏎fn main() {⏎⇥mut list := [Num(1)]⏎⇥for mut n in list {⏎⇥⇥println(count(n))⏎⇥}⏎}
+@@struct Foo {}⏎⏎fn (f Foo) up() {⏎⇥println('up')⏎}⏎⏎fn main() {⏎⇥foo := Foo{}⏎⇥foo.$('up')()⏎}
+@@struct Foo {}⏎⏎fn (f Foo) up() {⏎⇥println('up')⏎}⏎⏎fn main() {⏎⇥foo := Foo{}⏎⇥name := 'up'⏎⇥foo.$(name)()⏎}
+@@struct Foo {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥foo := Foo{}⏎⇥name := 'a'⏎⇥println(foo.$(name))⏎}
+@@fn size[T](list T) int {⏎⇥return sizeof(T.element_type)⏎}⏎⏎fn main() {⏎⇥println(size([1]))⏎}
+@@fn count[T](m T) int {⏎⇥seen := map[T.key_type]bool{}⏎⇥return seen.len⏎}⏎⏎fn main() {⏎⇥println(count({'a': 1}))⏎}
+@@fn count[T](m T) int {⏎⇥seen := map[string]T.value_type{}⏎⇥return seen.len⏎}⏎⏎fn main() {⏎⇥println(count({'a': 1}))⏎}
+@@fn first[T](list T) {⏎⇥println(T.element_type(1))⏎}⏎⏎fn main() {⏎⇥first([1])⏎}
+@@fn first[T](list T) {⏎⇥x := &T.element_type{}⏎⇥println(x)⏎}⏎⏎fn main() {⏎⇥first([1])⏎}
+@@fn first[T](list T) {⏎⇥x := []T.element_type{}⏎⇥println(x.len)⏎}⏎⏎fn main() {⏎⇥first([1])⏎}
+@@fn first[T](list T) {⏎⇥println(typeof[T.element_type]().name)⏎}⏎⏎fn main() {⏎⇥first([1])⏎}
+@@fn first[T](list T) {⏎⇥x := T.element_type{}⏎⇥println(x)⏎}⏎⏎fn main() {⏎⇥first([1])⏎}
+@@fn small(n int) ?int {⏎⇥if n > 1 {⏎⇥⇥return none⏎⇥}⏎⇥return n⏎}⏎⏎fn main() {⏎⇥println($small(2)?)⏎}
+@@fn small(n int) ?int {⏎⇥if n > 1 {⏎⇥⇥return none⏎⇥}⏎⇥return n⏎}⏎⏎fn main() {⏎⇥println($small(1)?)⏎}
+@@fn small(n int) ?int {⏎⇥if n > 1 {⏎⇥⇥return none⏎⇥}⏎⇥return n⏎}⏎⏎fn main() {⏎⇥println($small(2) or { 7 })⏎}
+@@fn small(n int) !int {⏎⇥if n > 1 {⏎⇥⇥return error('big')⏎⇥}⏎⇥return n⏎}⏎⏎fn main() {⏎⇥println($small(2)!)⏎}
+@@interface Named {⏎⇥name string⏎}⏎⏎struct Foo {⏎⇥name string⏎}⏎⏎fn both(mut n Named, a int) {⏎⇥other := Named(Foo{'b'})⏎⇥list := [&other, match a {⏎⇥⇥1 { n }⏎⇥⇥else { n }⏎⇥}]⏎⇥println(list.len)⏎}⏎⏎fn main() {⏎⇥mut n := Named(Foo{'a'})⏎⇥both(mut n, 1)⏎}
+@@fn main() {⏎⇥println(atoi(c'5'))⏎}
+@@fn main() {⏎⇥println(C.atoi(c'5'))⏎}
+@@fn main() {⏎⇥m := ?map[string]int(none)⏎⇥println(typeof(m).key_type)⏎}
+@@fn main() {⏎⇥m := map[string]int{}⏎⇥println(typeof(m).key_type)⏎}
+@@struct Foo {⏎⇥a [4]u7{packed: true}⏎⇥b int⏎}⏎⏎fn main() {⏎⇥f := Foo{ b: 1 }⏎⇥println(f.b)⏎}

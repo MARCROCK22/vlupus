@@ -10,3 +10,6 @@
 ^V refuses (for|var)!: cannot (iterate over|clone) .*\tvlib/v/tests/builtin_strings_and_interpolation/ownership_for_mut_string_range_test\.v:	only the V that checks the ownership minds
 ^V refuses or!: cannot compare with .*\tvlib/v/tests/builtin_maps/map_values_test\.v:	the test compares with `none` what an `or` gives, which a value does not go with
 ^V refuses x << value: function `…` must be called from an `…` block	a function that is `@[unsafe]`: vlupus offers it, and reports that it has to be called in an `unsafe` block
+^V refuses or!: undefined ident: .*\tvlib/v/tests/generics/generic_fn_type_value_explicit_call_issue_28945_test\.v:	the option or result that a function in a field gives, whose type is that of the struct
+^V refuses return!: unreachable code\tvlib/v/gen/fastc/types\.v:	the call comes before the code that the function already has
+^V refuses return!: elsewhere: .*aliases mutable data	what the function returns is then a part of what a test changes

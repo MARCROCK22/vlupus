@@ -325,6 +325,9 @@ func (e *env) typ(x syntax.Expr) Type {
 		case *syntax.Selector:
 			t = e.typeSelector(b, args)
 		}
+		if e.c != nil {
+			e.c.fewArgs(x, t)
+		}
 		e.c.allowedType(x, t)
 		return t
 	case *syntax.PrefixType:
@@ -400,8 +403,9 @@ func (e *env) typ(x syntax.Expr) Type {
 				e.c.size(x.Len, 0) // V finds most of this only when it compiles the C that it writes
 			}
 		}
-		return &Fixed{Elem: t, Len: n}
+		return &Fixed{Elem: t, Len: n, Packed: x.Packed}
 	case *syntax.MapType:
+		e.notInside(x.Key)
 		e.notInside(x.Val)
 		return &Map{e.typ(x.Key), e.typ(x.Val)}
 	case *syntax.ComptimeType: // $comptime(f(1)), which gives the type
@@ -493,6 +497,19 @@ func (e *env) typ(x syntax.Expr) Type {
 const inlineStruct = "struct"
 
 func (o *Object) inline() bool { return o.Name == inlineStruct }
+
+// inForeign reports whether o is a struct without a name that one of another language has inside.
+func (o *Object) inForeign() bool {
+	if !o.inline() || o.Unit == nil {
+		return false
+	}
+	for _, d := range o.Unit.File.Decls {
+		if s, ok := d.(*syntax.StructDecl); ok && s.P <= o.Span.P && o.Span.P < s.E {
+			return s.Lang != ""
+		}
+	}
+	return false
+}
 
 // union reports whether o is a union, with a name or without it.
 func (o *Object) union() bool {
@@ -664,6 +681,10 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 		return nil
 	}
 	if e.c != nil && slices.Contains(e.tparams, id.Name) && x.Sel.Name != "" && !isCapital(x.Sel.Name[0]) { // is T.pointee_type
+		if e.c.heading.what != "" && e.partOf(x) {
+			e.c.errorf(x, "unknown-type", "V does not know `"+e.c.text(x)+"` here, only in the body of a function")
+			return nil
+		}
 		if slices.Contains(typeParts, x.Sel.Name) && x.Sel.Name != "name" {
 			if v, ok := e.c.expr(x, nil).(*typeValue); ok {
 				return v.T
@@ -677,8 +698,12 @@ func (e *env) typeSelector(x *syntax.Selector, args []Type) Type {
 			return nil
 		}
 		if e.variant(x) {
-			if e.c != nil && e.c.which != x && e.isVariant(x) {
-				e.c.variantAsType(x)
+			if e.c != nil && e.c.which != x {
+				if e.isVariant(x) {
+					e.c.variantAsType(x)
+				} else if _, o := e.c.declOf(e.typ(x.X)); o != nil && (o.Kind == EnumObj || o.Kind == StructObj) {
+					e.c.rule(x, Error, "unknown-type", "`"+e.c.text(x)+"` is not a type")
+				}
 			}
 			return nil
 		}
