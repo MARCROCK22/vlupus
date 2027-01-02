@@ -188,6 +188,8 @@ func (c *checker) looksUp(x *syntax.Index, m *Map) {
 		why = "this file is `@[strict_map_index]`, and the key may be missing"
 	case c.unsafe > 0:
 		return
+	case c.nature(m.Val) == aFn && isA[*syntax.Paren](c.callee) && bare(c.callee) == syntax.Expr(x): // V lets `(m[key])()` fail when it runs
+		return
 	case c.nature(m.Val) == aSum, c.nature(m.Val) == aFn:
 		why = "there is no `" + c.fmt(m.Val) + "` for a key that is missing"
 	case c.points(m.Val, 0):
@@ -280,7 +282,4 @@ func (c *checker) emptyAs(x *syntax.MapLit, t Type) {
 }
 
 // strict reports whether every look into a map of this file needs an `or`.
-func (c *checker) strict() bool {
-	m := c.unit.File.Module
-	return m != nil && hasAttr(m.Attrs, c.unit.File.Src, "strict_map_index")
-}
+func (c *checker) strict() bool { return c.unit.says("strict_map_index") }

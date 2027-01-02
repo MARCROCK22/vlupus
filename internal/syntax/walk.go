@@ -210,6 +210,7 @@ func Children(n Node, f func(Node)) {
 		each(n.Syms, f)
 	case *ConstSpec:
 		each(n.Attrs, f)
+		one(n.Static, f)
 		one(n.Name, f)
 		node(n.Type, f)
 		node(n.Value, f)

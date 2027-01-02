@@ -1,0 +1,838 @@
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u24(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u24(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u24(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u24(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u24(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u24(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u24(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u24(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u24(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u24(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u24(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u24(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u24(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u24(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u24(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u24(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u24(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u24(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u24(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u24(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u24(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u25(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u25(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u25(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u25(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u25(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u25(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u25(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u25(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u25(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u25(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u25(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u25(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u25(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u25(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u25(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u25(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u25(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u25(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u25(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u25(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u25(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u49(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u49(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u49(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u49(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u49(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u49(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u49(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u49(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u49(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u49(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u49(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u49(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u49(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u49(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u49(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u49(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u49(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u49(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u49(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u49(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u49(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u56(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u56(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u56(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u56(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u56(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u56(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u56(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u56(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u56(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u56(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u56(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u56(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u56(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u56(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u56(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u56(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u56(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u56(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u56(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u56(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u56(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u57(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u57(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u57(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u57(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u57(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u57(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u57(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u57(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u57(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u57(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u57(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u57(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u57(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u57(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u57(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u57(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u57(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u57(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u57(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u57(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u57(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u65(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u65(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u65(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u65(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u65(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u65(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u65(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u65(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u65(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u65(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u65(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u65(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u65(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u65(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u65(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u65(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u65(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u65(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u65(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u65(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u65(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u121(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u121(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u121(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u121(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u121(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u121(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u121(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u121(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u121(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u121(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u121(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u121(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u121(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u121(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u121(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u121(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u121(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u121(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u121(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u121(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u121(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u125(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u125(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u125(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u125(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u125(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u125(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u125(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u125(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u125(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u125(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u125(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u125(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u125(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u125(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u125(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u125(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u125(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u125(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u125(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u125(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u125(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u127(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u127(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u127(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u127(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u127(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u127(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u127(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u127(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u127(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u127(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u127(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u127(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u127(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u127(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u127(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u127(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u127(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u127(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u127(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u127(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u127(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u192(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u192(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u192(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u192(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u192(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u192(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u192(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u192(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u192(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u192(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u192(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u192(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u192(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u192(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u192(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u192(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u192(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u192(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u192(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u192(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u192(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(i40(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == i40(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + i40(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := i40(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := i40(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += i40(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(i40(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [i40(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := i40(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := i40(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(i40(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := i40(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, i40(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([i40(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(i40(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := i40(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(i40(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-i40(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { i40(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{i40(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(i40(1) == 1.0)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u12(1) == 1.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 == u12(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥f := 1.5⏎⇥println(f + u12(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u12(1)⏎⇥a += 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u12(1)⏎⇥f := 2.0⏎⇥a *= f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut f := 1.5⏎⇥f += u12(1)⏎⇥println(f)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u12(1) in [1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(1.5 in [u12(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u12(1)⏎⇥a = 1.5⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥mut a := u12(1)⏎⇥f := 1.5⏎⇥a = f⏎⇥println(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u12(1.5))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u12(1)⏎⇥println(f32(a))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([1.5, u12(1)])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println([u12(1), 1.5])⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥ff(u12(1))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥a := u12(1)⏎⇥ff(a)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(gg(u12(1)))⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(-u12(1) * 0.5)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(if true { u12(1) } else { 1.5 })⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥x := Fi{u12(1)}⏎⇥println(x)⏎}
+@@fn ff(a f64) {⏎⇥println(a)⏎}⏎⏎fn gg[T](x T) bool {⏎⇥return x == 1.5⏎}⏎⏎struct Fi {⏎⇥a f64⏎}⏎⏎fn main() {⏎⇥println(u12(1) == 1.0)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is $int {⏎⇥⇥println(1)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is $int {⏎⇥⇥println(1)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is $int {⏎⇥⇥println(1)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T.unaliased_typ is $int {⏎⇥⇥println(1)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if typeof[T]().unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if typeof[T]().unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if typeof[T]().unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if typeof[T]().unaliased_typ is int {⏎⇥⇥println(1)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$match T.unaliased_typ {⏎⇥⇥int { println(1) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$match T.unaliased_typ {⏎⇥⇥int { println(1) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$match T.unaliased_typ {⏎⇥⇥int { println(1) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$match T.unaliased_typ {⏎⇥⇥int { println(1) }⏎⇥⇥$else { println(2) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[[]T]().unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[[]T]().unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[[]T]().unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[[]T]().unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).key_type)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(x).element_type)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $map {⏎⇥⇥println(typeof[T]().key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$if T is $array {⏎⇥⇥println(T.element_type)⏎⇥} $else {⏎⇥⇥println(2)⏎⇥}⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥if T.name.len > 2 {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥if T.name.len > 2 {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥if T.name.len > 2 {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥if T.name.len > 2 {⏎⇥⇥println(T.key_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥$for f in typeof[T]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof[T]().fields)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.variant_types.len)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.unaliased_typ).name)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(typeof(T.key_type).name)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.key_type))⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.element_type))⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.unaliased_typ))⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.unaliased_typ))⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.unaliased_typ))⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println($zero(T.unaliased_typ))⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[Ma](Ma({'a': 1}))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[Su](Su(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[Ob](Ob{})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.element_type{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥nn := 1⏎⇥f[&int](&nn)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.unaliased_typ{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.unaliased_typ{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.unaliased_typ{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥mut l := []T.unaliased_typ{}⏎⇥println(l.len)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ(1))⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ(1))⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ(1))⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ(1))⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ == typeof[int]().idx)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ == typeof[int]().idx)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ == typeof[int]().idx)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.unaliased_typ == typeof[int]().idx)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.typ == T.unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.typ == T.unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.typ == T.unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥println(T.typ == T.unaliased_typ)⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥for _ in 0 .. 1 {⏎⇥⇥println(T.element_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[int](1)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥for _ in 0 .. 1 {⏎⇥⇥println(T.element_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[[]int]([1])⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥for _ in 0 .. 1 {⏎⇥⇥println(T.element_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[map[string]int]({'a': 1})⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn f[T](x T) {⏎⇥for _ in 0 .. 1 {⏎⇥⇥println(T.element_type)⏎⇥}⏎}⏎⏎fn main() {⏎⇥f[Al](Al(1))⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := ?map[string]int(none)⏎⇥println(typeof(a).key_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := ?map[string]int(none)⏎⇥println(typeof(a).payload_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[Ma]().key_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := ?[]int(none)⏎⇥println(typeof(a).element_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := ?&int(none)⏎⇥println(typeof(a).pointee_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := &[1]⏎⇥println(typeof(a).element_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof("a").element_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[string]().element_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[Su]().variant_types.len)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥a := Su(1)⏎⇥println(typeof(a).variant_types)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[Ob]().fields)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥$for f in typeof[Ob]().fields {⏎⇥⇥println(f.name)⏎⇥}⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[voidptr]().pointee_type)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎type Al = int⏎⏎type Ma = map[string]int⏎⏎fn main() {⏎⇥println(typeof[byteptr]().pointee_type)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pr(1))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pr(2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pr2(0))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pr2(2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($g())⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($g2())⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($g3(0))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($g3(2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pan(1))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($pan(2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($time.is_leap_year(2020))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($time.days_in_month(2, 2020)!)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($comptime(time.is_leap_year(2020)))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($math.max(1, 2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($strings.repeat(`a`, 2))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥x := $hi⏎⇥println(x)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥x := $hi⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥x := $h⏎⇥println(x)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥x := $comptime(hi)⏎⇥println(x)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($comptime(f()))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($comptime(h(2)))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println($comptime(h(f())))⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎const ca = $f()⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥println(ca)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥x := $comptime {⏎⇥⇥panic('a')⏎⇥⇥1⏎⇥}⏎⇥println(x)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥a := 2⏎⇥x := $a⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥a := 2⏎⇥x := $a⏎⇥y := 3⏎⇥println(x + y)⏎}
+@@import time⏎import math⏎import strings⏎import os⏎⏎fn pr(a int) int {⏎⇥if a > 1 {⏎⇥⇥println(7)⏎⇥}⏎⇥return 1⏎}⏎⏎fn pr2(a int) int {⏎⇥if a < 1 {⏎⇥⇥return 2⏎⇥}⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn f() int {⏎⇥println(7)⏎⇥return 1⏎}⏎⏎fn g() string {⏎⇥return os.getwd()⏎}⏎⏎fn g2() int {⏎⇥a := f()⏎⇥return a⏎}⏎⏎fn g3(n int) int {⏎⇥for _ in 0 .. n {⏎⇥⇥println(1)⏎⇥}⏎⇥return n⏎}⏎⏎fn pan(n int) int {⏎⇥if n > 1 {⏎⇥⇥panic("a")⏎⇥}⏎⇥return n⏎}⏎⏎fn h(a int) int {⏎⇥return a⏎}⏎⏎const hi = 5⏎⏎fn main() {⏎⇥_ = os.args⏎⇥_ = time.now()⏎⇥_ = math.pi⏎⇥_ = strings.repeat(`a`, 1)⏎⇥a := 2⏎⇥x := $a + 1⏎⇥println(x)⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥p.$meth()⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥p.$method()⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥name := 'up'⏎⇥p.$name()⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥name := 'up'⏎⇥p.$(name)()⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥p.$up()⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥$for m in St.methods {⏎⇥⇥if m.name == "up" {⏎⇥⇥⇥p.$other()⏎⇥⇥}⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥p := St{}⏎⇥$for m in St.methods {⏎⇥⇥println(p.$(m.name)())⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥$for a in St.fields {⏎⇥⇥b := St{}⏎⇥⇥println(b.$a)⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥b := St{}⏎⇥$for a in St.fields {⏎⇥⇥println(b.$(a.name))⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥a := St{}⏎⇥$for f in St.fields {⏎⇥⇥x := a.$(f.name) + 1⏎⇥⇥println(x)⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥a := St{}⏎⇥$for f in St.fields {⏎⇥⇥if a.$(f.name) == 1 {⏎⇥⇥⇥println(1)⏎⇥⇥}⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥$for x in St.fields {⏎⇥⇥println(s.$x.name)⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎⇥b string⏎}⏎⏎fn (s St) up() int {⏎⇥return s.a⏎}⏎⏎fn (s St) dn() int {⏎⇥return s.a⏎}⏎⏎fn main() {⏎⇥a := St{}⏎⇥$for f in St.fields {⏎⇥⇥$if f.typ is int {⏎⇥⇥⇥x := a.$(f.name) + 1⏎⇥⇥⇥println(x)⏎⇥⇥}⏎⇥}⏎}
+@@struct Aa {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥b := Aa{}⏎⇥$for a in Aa.fields {⏎⇥⇥println(b.$a)⏎⇥}⏎}
+@@struct Aa {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥s := Aa{}⏎⇥$for x in Aa.fields {⏎⇥⇥println(s.$x.name)⏎⇥}⏎}
+@@struct Aa {⏎⇥a int⏎}⏎⏎fn main() {⏎⇥s := Aa{}⏎⇥$for x in Aa.fields {⏎⇥⇥println(s.$(x.name) + 1)⏎⇥}⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = 1.5⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = true⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = none⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T(0)⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = `a`⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[bool]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[f64]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[rune]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[[]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[map[string]int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[Su]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[En]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[?int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[voidptr]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[&Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = T{}⏎}⏎⏎fn main() {⏎⇥d := Df[u8]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = [1]⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = [1]⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = [1]⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = ['a']⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = ['a']⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = ['a']⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = []⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = []⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l []T = []⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 1}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 1}⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 1}⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 'b'}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 'b'}⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {'a': 'b'}⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l map[string]T = {}⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = 1⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = none⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = none⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l ?T = none⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l [2]T = ['a', 'b']!⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l [2]T = ['a', 'b']!⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l [2]T = ['a', 'b']!⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = []⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = []⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l T = []⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l fn () T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l fn () T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Ob {⏎⇥a int⏎}⏎⏎type Su = int | string⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎enum En {⏎⇥aa⏎⇥bb⏎}⏎⏎struct Df[T] {⏎⇥l fn () T = unsafe { nil }⏎}⏎⏎fn main() {⏎⇥d := Df[Ob]{}⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[int]{l: 1}⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[int]{1}⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥k T⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df{k: 1}⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎struct Dg {⏎⇥d Df[int]⏎}⏎⏎fn main() {⏎⇥d := Dg{}⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn mk[T]() Df[T] {⏎⇥return Df[T]{}⏎}⏎⏎fn main() {⏎⇥d := mk[int]()⏎⇥println(d)⏎}
+@@struct Df[T] {⏎⇥l T = 'a'⏎}⏎⏎fn main() {⏎⇥d := Df[string]{}⏎⇥println(d)⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎⇥println(1)⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎⇥println(1)⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥a := Bu{}⏎⇥assert a == Bu{}⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥a := Bu{}⏎⇥assert a == Bu{}⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string {⏎⇥return "a"⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string {⏎⇥return "a"⏎}⏎⏎fn main() {⏎⇥assert Bu{} == Bu{}⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥a := Bu{}⏎⇥c := Bu{}⏎⇥assert a == c⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥a := Bu{}⏎⇥c := Bu{}⏎⇥assert a == c⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string {⏎⇥return "a"⏎}⏎⏎fn main() {⏎⇥println({'a': Bu{}})⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string {⏎⇥return "a"⏎}⏎⏎fn main() {⏎⇥println({'a': Bu{}})⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥m := {'a': Bu{}}⏎⇥println('${m}')⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥m := {'a': Bu{}}⏎⇥println('${m}')⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥m := {'a': Bu{}}⏎⇥println(m.len)⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥m := {'a': Bu{}}⏎⇥println(m.len)⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥x := dump(Bu{})⏎⇥println(1)⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) str() string⏎⏎fn main() {⏎⇥x := dump(Bu{})⏎⇥println(1)⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥gf(Bu{})⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥gf(Bu{})⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥gf(Bu{})⏎⇥println(1)⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥gf(Bu{})⏎⇥println(1)⏎}
+@@struct Bu {}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥x := Bu{}⏎⇥println(1)⏎}
+@@struct Bu {⏎⇥a int⏎}⏎⏎interface Fe {⏎⇥f() int⏎}⏎⏎fn gf(x Fe) int {⏎⇥return 1⏎}⏎⏎fn (b Bu) f() int⏎⏎fn main() {⏎⇥x := Bu{}⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn main() {⏎⇥s := Hs(Sq{1})⏎⇥o := Hs(Sq{1})⏎⇥l := [s, &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn main() {⏎⇥o := Hs(Sq{1})⏎⇥l := [Hs(Sq{1}), &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn main() {⏎⇥s := Hs(Sq{1})⏎⇥o := Hs(Sq{1})⏎⇥l := Nl{ l: [s, &o] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn main() {⏎⇥s := Hs(Sq{1})⏎⇥l := Nl{ l: [s] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn main() {⏎⇥s := Hs(Sq{1})⏎⇥l := Nl{ l: [unsafe { s }] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥mut p := Hs(Sq{1})⏎⇥mut n := Nn{ l: &p }⏎⇥n.l = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut p := Hs(Sq{1})⏎⇥⇥mut n := Nn{ l: &p }⏎⇥⇥n.l = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥mut p := Hs(Sq{1})⏎⇥mut r := &p⏎⇥r = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut p := Hs(Sq{1})⏎⇥⇥mut r := &p⏎⇥⇥r = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥c := chan &Hs{cap: 1}⏎⇥c <- s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥c := chan &Hs{cap: 1}⏎⇥⇥c <- s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥c := chan &Hs{cap: 1}⏎⇥c <- unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥c := chan &Hs{cap: 1}⏎⇥⇥c <- unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥mut l := []&Hs{}⏎⇥l << s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Hs{}⏎⇥⇥l << s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥mut l := []&Hs{}⏎⇥l << unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Hs{}⏎⇥⇥l << unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥o := Hs(Sq{1})⏎⇥l := [&o, if true { s } else { s }]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥o := Hs(Sq{1})⏎⇥⇥l := [&o, if true { s } else { s }]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥o := Hs(Sq{1})⏎⇥l := [&o, *&s]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥o := Hs(Sq{1})⏎⇥⇥l := [&o, *&s]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥n := Nn{ l: s }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: s }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥n := Nn{ l: unsafe { s } }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: unsafe { s } }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Hs) {⏎⇥n := rr(s)⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Hs(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Hs⏎}⏎⏎struct Nl {⏎⇥l []&Hs⏎}⏎⏎fn rr(s &Hs) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Hs(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := rr(s)⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) &Hs {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) &Hs {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) &Hs {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) &Hs {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) &Hs {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) &Hs {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) ?&Hs {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) ?&Hs {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) ?&Hs {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) ?&Hs {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) ?&Hs {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) ?&Hs {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) !&Hs {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) !&Hs {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Hs) !&Hs {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) !&Hs {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) !&Hs {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Hs) !&Hs {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Hs(Sq{1})⏎⇥mut l := [Hs(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Hs = match 1 {⏎⇥⇥1 { Hs(Sq{1}) }⏎⇥⇥else { Hs(Sq{1}) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Hs = match 1 {⏎⇥⇥1 { Hs(Sq{1}) }⏎⇥⇥else { Hs(Sq{1}) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Hs = if true { Hs(Sq{1}) } else { Hs(Sq{1}) }⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Hs = if true { Hs(Sq{1}) } else { Hs(Sq{1}) }⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn main() {⏎⇥s := Sh(Sq{1})⏎⇥o := Sh(Sq{1})⏎⇥l := [s, &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn main() {⏎⇥o := Sh(Sq{1})⏎⇥l := [Sh(Sq{1}), &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn main() {⏎⇥s := Sh(Sq{1})⏎⇥o := Sh(Sq{1})⏎⇥l := Nl{ l: [s, &o] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn main() {⏎⇥s := Sh(Sq{1})⏎⇥l := Nl{ l: [s] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn main() {⏎⇥s := Sh(Sq{1})⏎⇥l := Nl{ l: [unsafe { s }] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥mut p := Sh(Sq{1})⏎⇥mut n := Nn{ l: &p }⏎⇥n.l = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut p := Sh(Sq{1})⏎⇥⇥mut n := Nn{ l: &p }⏎⇥⇥n.l = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥mut p := Sh(Sq{1})⏎⇥mut r := &p⏎⇥r = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut p := Sh(Sq{1})⏎⇥⇥mut r := &p⏎⇥⇥r = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥c := chan &Sh{cap: 1}⏎⇥c <- s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥c := chan &Sh{cap: 1}⏎⇥⇥c <- s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥c := chan &Sh{cap: 1}⏎⇥c <- unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥c := chan &Sh{cap: 1}⏎⇥⇥c <- unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥mut l := []&Sh{}⏎⇥l << s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Sh{}⏎⇥⇥l << s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥mut l := []&Sh{}⏎⇥l << unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Sh{}⏎⇥⇥l << unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥o := Sh(Sq{1})⏎⇥l := [&o, if true { s } else { s }]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥o := Sh(Sq{1})⏎⇥⇥l := [&o, if true { s } else { s }]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥o := Sh(Sq{1})⏎⇥l := [&o, *&s]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥o := Sh(Sq{1})⏎⇥⇥l := [&o, *&s]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥n := Nn{ l: s }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: s }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥n := Nn{ l: unsafe { s } }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: unsafe { s } }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sh) {⏎⇥n := rr(s)⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sh(Sq{1})⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sh⏎}⏎⏎struct Nl {⏎⇥l []&Sh⏎}⏎⏎fn rr(s &Sh) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sh(Sq{1})]⏎⇥for mut s in a {⏎⇥⇥n := rr(s)⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) &Sh {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) &Sh {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) &Sh {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) &Sh {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) &Sh {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) &Sh {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) ?&Sh {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) ?&Sh {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) ?&Sh {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) ?&Sh {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) ?&Sh {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) ?&Sh {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) !&Sh {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) !&Sh {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sh) !&Sh {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) !&Sh {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) !&Sh {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sh) !&Sh {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sh(Sq{1})⏎⇥mut l := [Sh(Sq{1})]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Sh = match 1 {⏎⇥⇥1 { Sh(Sq{1}) }⏎⇥⇥else { Sh(Sq{1}) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Sh = match 1 {⏎⇥⇥1 { Sh(Sq{1}) }⏎⇥⇥else { Sh(Sq{1}) }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Sh = if true { Sh(Sq{1}) } else { Sh(Sq{1}) }⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Sh = if true { Sh(Sq{1}) } else { Sh(Sq{1}) }⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Sh = msh()⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Sh = msh()⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn main() {⏎⇥s := Sq{1}⏎⇥o := Sq{1}⏎⇥l := [s, &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn main() {⏎⇥o := Sq{1}⏎⇥l := [Sq{1}, &o]⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn main() {⏎⇥s := Sq{1}⏎⇥o := Sq{1}⏎⇥l := Nl{ l: [s, &o] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn main() {⏎⇥s := Sq{1}⏎⇥l := Nl{ l: [s] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn main() {⏎⇥s := Sq{1}⏎⇥l := Nl{ l: [unsafe { s }] }⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥mut p := Sq{1}⏎⇥mut n := Nn{ l: &p }⏎⇥n.l = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥mut p := Sq{1}⏎⇥⇥mut n := Nn{ l: &p }⏎⇥⇥n.l = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥mut p := Sq{1}⏎⇥mut r := &p⏎⇥r = unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥mut p := Sq{1}⏎⇥⇥mut r := &p⏎⇥⇥r = unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥c := chan &Sq{cap: 1}⏎⇥c <- s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥c := chan &Sq{cap: 1}⏎⇥⇥c <- s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥c := chan &Sq{cap: 1}⏎⇥c <- unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥c := chan &Sq{cap: 1}⏎⇥⇥c <- unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥mut l := []&Sq{}⏎⇥l << s⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Sq{}⏎⇥⇥l << s⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥mut l := []&Sq{}⏎⇥l << unsafe { s }⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥mut l := []&Sq{}⏎⇥⇥l << unsafe { s }⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥o := Sq{1}⏎⇥l := [&o, if true { s } else { s }]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥o := Sq{1}⏎⇥⇥l := [&o, if true { s } else { s }]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥o := Sq{1}⏎⇥l := [&o, *&s]⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥o := Sq{1}⏎⇥⇥l := [&o, *&s]⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥n := Nn{ l: s }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: s }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥n := Nn{ l: unsafe { s } }⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥n := Nn{ l: unsafe { s } }⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn g(mut s Sq) {⏎⇥n := rr(s)⏎⇥_ = n⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut a := Sq{1}⏎⇥g(mut a)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Nn {⏎mut:⏎⇥l &Sq⏎}⏎⏎struct Nl {⏎⇥l []&Sq⏎}⏎⏎fn rr(s &Sq) int {⏎⇥return 1⏎}⏎⏎fn main() {⏎⇥mut a := [Sq{1}]⏎⇥for mut s in a {⏎⇥⇥n := rr(s)⏎⇥⇥_ = n⏎⇥⇥println(1)⏎⇥}⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) &Sq {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) &Sq {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) &Sq {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) &Sq {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) &Sq {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) &Sq {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) ?&Sq {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) ?&Sq {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) ?&Sq {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) ?&Sq {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) ?&Sq {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) ?&Sq {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)?⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) !&Sq {⏎⇥for mut s in l {⏎⇥⇥return unsafe { s }⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) !&Sq {⏎⇥for mut s in l {⏎⇥⇥unsafe {⏎⇥⇥⇥return s⏎⇥⇥}⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut l []Sq) !&Sq {⏎⇥for mut s in l {⏎⇥⇥return &s⏎⇥}⏎⇥panic("a")⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut l)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) !&Sq {⏎⇥return unsafe { s }⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) !&Sq {⏎⇥return s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎fn h(mut s Sq) !&Sq {⏎⇥return &s⏎}⏎⏎fn main() {⏎⇥mut q := Sq{1}⏎⇥mut l := [Sq{1}]⏎⇥r := h(mut q)!⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Sq = match 1 {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{1} }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Sq = match 1 {⏎⇥⇥1 { Sq{1} }⏎⇥⇥else { Sq{1} }⏎⇥}⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df {⏎⇥l &Sq = if true { Sq{1} } else { Sq{1} }⏎}⏎⏎fn main() {⏎⇥d := Df{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct Sq {⏎⇥a int⏎}⏎⏎type Sh = Sq | int⏎⏎interface Hs {⏎⇥a int⏎}⏎⏎fn msh() Sh {⏎⇥return Sq{1}⏎}⏎⏎struct Df[T] {⏎⇥v T⏎⇥l &Sq = if true { Sq{1} } else { Sq{1} }⏎}⏎⏎fn main() {⏎⇥d := Df[int]{}⏎⇥_ = d⏎⇥println(1)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut s := St{}⏎⇥fm(mut s)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥mut l := [St{}]⏎⇥for mut s in l {⏎⇥⇥f2(&s)⏎⇥}⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥f3(&s)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥f3(&s)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥s.me(&s)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := &St{}⏎⇥s.me(&s)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥fn2(&n)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥p := &n⏎⇥fn2(&p)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥n := 1⏎⇥p := &n⏎⇥fn2(p)⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥l := [St{}]⏎⇥f2(&l[0])⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥l := [&St{}]⏎⇥f2(&l[0])⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥unsafe { f2(&s) }⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥f2(&St{})⏎}
+@@struct St {⏎⇥a int⏎}⏎⏎fn f2(x &&St) {⏎⇥println(1)⏎}⏎⏎fn f3[T](x &&T) {⏎⇥println(1)⏎}⏎⏎fn (s St) me(x &&St) {⏎⇥println(1)⏎}⏎⏎fn fm(mut s St) {⏎⇥f2(&s)⏎}⏎⏎fn fn2(x &&int) {⏎⇥println(1)⏎}⏎⏎fn main() {⏎⇥s := St{}⏎⇥q := &s⏎⇥f2(q)⏎}
+@@type Ma = map[string]int⏎⏎fn main() {⏎⇥r := &Ma({})⏎⇥println(r)⏎}
+@@type Ma = map[string]int⏎⏎fn main() {⏎⇥r := &map[string]int({})⏎⇥println(r)⏎}
+@@type Ma = map[string]int⏎⏎fn main() {⏎⇥x := Ma({})⏎⇥r := &x⏎⇥println(r)⏎}
+@@type Ma = map[string]int⏎⏎fn main() {⏎⇥r := Ma({})⏎⇥println(r)⏎}

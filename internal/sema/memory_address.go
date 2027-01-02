@@ -325,7 +325,7 @@ func (c *checker) hasPlace(x syntax.Expr) bool {
 		case *moduleRef:
 			return true
 		case *typeValue:
-			return false
+			return c.constantOfType(x) != nil
 		default:
 			if _, isFn := c.info.typeOf(x).(*Fn); isFn {
 				if u := c.lastUse(x); u != nil && u.Obj != nil && u.Obj.Kind == MethodObj {
@@ -408,6 +408,10 @@ func (c *checker) elementAddress(x *syntax.Unary, at *syntax.Index) bool {
 		if o == nil || !o.Mut && !slices.Contains(c.locked, path(id)) {
 			return false
 		}
+	}
+	if c.refersHeld(x) != nil {
+		c.rule(x, Error, "mismatch", "`"+c.text(at)+"` is a reference already, to what the interface holds: write it without `&`")
+		return true
 	}
 	c.rule(x, Error, "unsafe", "`"+id.Name+"` can grow and move its elements: a reference to one needs an `unsafe` block")
 	return true
