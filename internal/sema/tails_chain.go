@@ -176,16 +176,21 @@ func (c *checker) refersLater(x syntax.Expr, y *tails, want Type) bool {
 	return false
 }
 
-// noConstant reports x, the value of a constant, if it is a `match`, or an `if` that gives `none` in a branch: V makes no C of it.
+// noConstant reports x, the value of a constant, if it is a `match` without parentheses, or an `if` that gives `none` in a branch: V
+// makes no C of it.
 func (c *checker) noConstant(x syntax.Expr) {
-	x = inUnsafe(x)
 	if !c.ruled() {
 		return
+	}
+	if u, ok := x.(*syntax.Unsafe); ok && len(u.Body.Stmts) == 1 {
+		if s, ok := u.Body.Stmts[0].(*syntax.ExprStmt); ok {
+			x = s.X
+		}
 	}
 	switch y := x.(type) {
 	case *syntax.Match:
 		if !y.Comptime {
-			c.rule(syntax.Span{P: y.P, E: y.P + int32(len("match"))}, Error, "constant", "V cannot give a constant the value of a `match`: write an `if`, or a function that returns it, and call that here")
+			c.rule(syntax.Span{P: y.P, E: y.P + int32(len("match"))}, Error, "constant", "V makes no constant of a `match` alone: put parentheses around it, as in `(match "+c.text(y.Subject)+" { ... })`")
 		}
 	case *syntax.If:
 		if y.Comptime {
@@ -193,7 +198,7 @@ func (c *checker) noConstant(x syntax.Expr) {
 		}
 		for _, b := range y.Branches {
 			if s, ok := last(b.Body).(*syntax.ExprStmt); ok && c.info.typeOf(s.X) == None {
-				c.rule(s.X, Error, "constant", "V cannot give a constant the value of an `if` with `none` in a branch: write a function that returns it, and call that here")
+				c.rule(s.X, Error, "constant", "V makes no constant of an `if` with `none` in a branch: write a function that returns it, and call that here")
 				return
 			}
 		}
